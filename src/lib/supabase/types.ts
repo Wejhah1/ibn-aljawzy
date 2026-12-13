@@ -1126,6 +1126,9 @@ export type Database = {
           birth_date: string | null
           code: string
           created_at: string
+          family_name: string | null
+          father_name: string | null
+          first_name: string | null
           full_name: string
           guardian_name: string | null
           guardian_phone: string
@@ -1145,6 +1148,9 @@ export type Database = {
           birth_date?: string | null
           code: string
           created_at?: string
+          family_name?: string | null
+          father_name?: string | null
+          first_name?: string | null
           full_name: string
           guardian_name?: string | null
           guardian_phone: string
@@ -1164,6 +1170,9 @@ export type Database = {
           birth_date?: string | null
           code?: string
           created_at?: string
+          family_name?: string | null
+          father_name?: string | null
+          first_name?: string | null
           full_name?: string
           guardian_name?: string | null
           guardian_phone?: string
@@ -1279,7 +1288,7 @@ export type Database = {
       attendance_status: "present" | "absent" | "late" | "excused"
       enrollment_status: "active" | "dropped_out" | "transferred"
       flag_severity: "info" | "warning" | "critical"
-      id_document_type: "national_id" | "iqama" | "passport"
+      id_document_type: "national_id" | "iqama" | "passport" | "border_number"
       point_source: "manual" | "auto_attendance" | "achievement" | "adjustment"
       season_status: "current" | "archived"
       student_status: "active" | "dropped_out"
@@ -1419,7 +1428,7 @@ export const Constants = {
       attendance_status: ["present", "absent", "late", "excused"],
       enrollment_status: ["active", "dropped_out", "transferred"],
       flag_severity: ["info", "warning", "critical"],
-      id_document_type: ["national_id", "iqama", "passport"],
+      id_document_type: ["national_id", "iqama", "passport", "border_number"],
       point_source: ["manual", "auto_attendance", "achievement", "adjustment"],
       season_status: ["current", "archived"],
       student_status: ["active", "dropped_out"],

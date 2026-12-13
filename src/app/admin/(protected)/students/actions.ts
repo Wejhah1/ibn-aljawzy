@@ -3,23 +3,48 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { cleanText, composeFullName, toEnglishDigits } from "@/lib/text";
+import { normalizePhone } from "@/lib/phone";
+import { parseNationalId, type IdType } from "@/lib/student-import";
 
 export type FormState = { error?: string; success?: boolean } | null;
 
-function normalizePhone(phone: string) {
-  return phone.trim().replace(/[^\d+]/g, "");
+const ID_TYPES: IdType[] = ["national_id", "iqama", "passport", "border_number"];
+
+/** قراءة حقول هوية الطالب من النموذج بعد التنظيف (أرقام إنجليزية، اسم مركّب من أجزائه) */
+function readIdentity(formData: FormData) {
+  const get = (k: string) => cleanText(formData.get(k));
+  const first = get("first_name");
+  const father = get("father_name");
+  const family = get("family_name");
+  // النماذج القديمة كانت ترسل full_name فقط
+  const fullName = first || family ? composeFullName(first, father, family) : get("full_name");
+
+  const idRaw = get("national_id");
+  const parsedId = parseNationalId(idRaw);
+  const chosenType = String(formData.get("id_type") ?? "") as IdType;
+  const idType: IdType = ID_TYPES.includes(chosenType) ? chosenType : parsedId.type ?? "iqama";
+
+  return {
+    full_name: fullName,
+    first_name: first || null,
+    father_name: father || null,
+    family_name: family || null,
+    // نحفظ الرقم منظفاً (بلا مسافات/شرطات، أحرف كبيرة) — وإن كان نصاً غير رقمي نحفظه كما كُتب
+    national_id: parsedId.id ?? (idRaw || null),
+    id_type: idType,
+    nationality: get("nationality") || null,
+    personal_number: toEnglishDigits(get("personal_number")) || null,
+  };
 }
 
 export async function createStudentAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const fullName = String(formData.get("full_name") ?? "").trim();
+  const identity = readIdentity(formData);
+  const fullName = identity.full_name;
   const guardianPhone = normalizePhone(String(formData.get("guardian_phone") ?? ""));
   const guardianName = String(formData.get("guardian_name") ?? "").trim();
   const guardianRelation = String(formData.get("guardian_relation") ?? "").trim();
   const birthDate = String(formData.get("birth_date") ?? "");
-  const nationalId = String(formData.get("national_id") ?? "").trim();
-  const idType = String(formData.get("id_type") ?? "national_id") as "national_id" | "iqama" | "passport";
-  const nationality = String(formData.get("nationality") ?? "").trim();
-  const personalNumber = String(formData.get("personal_number") ?? "").trim();
   const address = String(formData.get("address") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim();
   const circleId = String(formData.get("circle_id") ?? "");
@@ -27,7 +52,7 @@ export async function createStudentAction(_prev: FormState, formData: FormData):
   const seasonId = String(formData.get("season_id") ?? "");
 
   if (!fullName || !guardianPhone) {
-    return { error: "الاسم الكامل وجوال ولي الأمر مطلوبان." };
+    return { error: "اسم الطالب وجوال ولي الأمر مطلوبان." };
   }
 
   const supabase = await createClient();
@@ -40,15 +65,11 @@ export async function createStudentAction(_prev: FormState, formData: FormData):
     .from("students")
     .insert({
       code: codeData,
-      full_name: fullName,
+      ...identity,
       guardian_phone: guardianPhone,
       guardian_name: guardianName || null,
       guardian_relation: guardianRelation || null,
       birth_date: birthDate || null,
-      national_id: nationalId || null,
-      id_type: idType,
-      nationality: nationality || null,
-      personal_number: personalNumber || null,
       address: address || null,
       notes: notes || null,
     })
@@ -83,35 +104,28 @@ export async function createStudentAction(_prev: FormState, formData: FormData):
 
 export async function updateStudentAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = String(formData.get("id") ?? "");
-  const fullName = String(formData.get("full_name") ?? "").trim();
+  const identity = readIdentity(formData);
+  const fullName = identity.full_name;
   const guardianPhone = normalizePhone(String(formData.get("guardian_phone") ?? ""));
   const guardianName = String(formData.get("guardian_name") ?? "").trim();
   const guardianRelation = String(formData.get("guardian_relation") ?? "").trim();
   const birthDate = String(formData.get("birth_date") ?? "");
-  const nationalId = String(formData.get("national_id") ?? "").trim();
-  const idType = String(formData.get("id_type") ?? "national_id") as "national_id" | "iqama" | "passport";
-  const nationality = String(formData.get("nationality") ?? "").trim();
-  const personalNumber = String(formData.get("personal_number") ?? "").trim();
   const address = String(formData.get("address") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim();
 
   if (!id || !fullName || !guardianPhone) {
-    return { error: "الاسم الكامل وجوال ولي الأمر مطلوبان." };
+    return { error: "اسم الطالب وجوال ولي الأمر مطلوبان." };
   }
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("students")
     .update({
-      full_name: fullName,
+      ...identity,
       guardian_phone: guardianPhone,
       guardian_name: guardianName || null,
       guardian_relation: guardianRelation || null,
       birth_date: birthDate || null,
-      national_id: nationalId || null,
-      id_type: idType,
-      nationality: nationality || null,
-      personal_number: personalNumber || null,
       address: address || null,
       notes: notes || null,
     })

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 import type { CertificateConfig, StudentCardConfig } from "@/lib/print/types";
+import { studentSearchFilter } from "@/lib/text";
 
 export async function saveCertificateConfigAction(config: CertificateConfig) {
   const supabase = await createClient();
@@ -35,11 +36,12 @@ export async function saveCardConfigAction(config: StudentCardConfig) {
 
 export async function searchStudentsForPrintAction(query: string) {
   const supabase = await createClient();
-  if (!query.trim()) return [];
+  const filter = studentSearchFilter(query);
+  if (!filter) return [];
   const { data } = await supabase
     .from("students")
     .select("id, full_name, code")
-    .or(`full_name.ilike.%${query}%,code.eq.${query}`)
+    .or(filter)
     .limit(10);
   return data ?? [];
 }

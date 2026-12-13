@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { studentSearchFilter } from "@/lib/text";
 
 export interface GlobalSearchStudent {
   id: string;
@@ -9,13 +10,13 @@ export interface GlobalSearchStudent {
 }
 
 export async function globalSearchStudentsAction(query: string): Promise<GlobalSearchStudent[]> {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
+  const filter = studentSearchFilter(query, { phone: true });
+  if (!filter) return [];
   const supabase = await createClient();
   const { data } = await supabase
     .from("students")
     .select("id, code, full_name")
-    .or(`full_name.ilike.%${trimmed}%,code.eq.${trimmed}`)
+    .or(filter)
     .limit(8);
   return data ?? [];
 }

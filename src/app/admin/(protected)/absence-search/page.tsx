@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { studentSearchFilter, toEnglishDigits } from "@/lib/text";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -30,15 +31,15 @@ export default async function AbsenceSearchPage({
     const { data } = await supabase.from("students").select("id, full_name, code").eq("id", id).maybeSingle();
     student = data ?? null;
   } else if (q.trim()) {
-    const safe = q.trim().replace(/[%,()*\\]/g, " ").trim();
+    const safe = toEnglishDigits(q).trim().replace(/[%,()*\\]/g, " ").trim();
     const { data: students } = await supabase
       .from("students")
       .select("id, full_name, code")
-      .or(`full_name.ilike.%${safe}%,code.eq.${safe}`)
+      .or(studentSearchFilter(safe) ?? `full_name.ilike.%${safe}%`)
       .order("code")
       .limit(30);
     const found = students ?? [];
-    const exactCode = found.find((s) => s.code === safe);
+    const exactCode = found.find((s) => s.code === (/^\d{1,3}$/.test(safe) ? safe.padStart(3, "0") : safe));
     if (exactCode) student = exactCode;
     else if (found.length === 1) student = found[0];
     else candidates = found;

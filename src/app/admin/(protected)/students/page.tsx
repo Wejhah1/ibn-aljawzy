@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
 import { StudentsListClient } from "./students-list-client";
+import { studentSearchFilter } from "@/lib/text";
 
 export default async function StudentsPage({
   searchParams,
@@ -28,7 +29,8 @@ export default async function StudentsPage({
     .order("full_name");
 
   if (status !== "all") query = query.eq("status", status as "active" | "dropped_out");
-  if (q) query = query.or(`full_name.ilike.%${q}%,code.eq.${q},guardian_phone.ilike.%${q}%`);
+  const searchFilter = q ? studentSearchFilter(q, { phone: true }) : null;
+  if (searchFilter) query = query.or(searchFilter);
 
   const { data: students } = await query;
 

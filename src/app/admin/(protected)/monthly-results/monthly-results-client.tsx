@@ -20,6 +20,8 @@ import {
 import { WhatsappExportModal } from "./whatsapp-export-modal";
 import { UploadCloud, CheckCircle2, Eye, EyeOff, AlertTriangle, CalendarDays, Pencil, Trash2, MessageCircle, Loader2 } from "lucide-react";
 import { LottieLoader } from "@/components/ui/lottie-loader";
+import { normalizeCode } from "@/lib/student-import";
+import { toEnglishDigits } from "@/lib/text";
 
 interface Period {
   label: string;
@@ -93,9 +95,9 @@ export function MonthlyResultsClient({
 
     const parsed: MonthlyResultRow[] = raw
       .map((r) => {
-        const code = String(r["كود"] ?? r["الكود"] ?? "").trim();
+        const code = normalizeCode(String(r["كود"] ?? r["الكود"] ?? "")) ?? "";
         const name = String(r["الاسم"] ?? r["اسم الطالب"] ?? "").trim();
-        const rawVal = String(r["النسبة"] ?? r["النسبة المئوية"] ?? "").trim().replace("%", "").trim();
+        const rawVal = toEnglishDigits(String(r["النسبة"] ?? r["النسبة المئوية"] ?? "")).trim().replace("%", "").trim();
         // ثلاث حالات: رقم | نص (مثل لم يختبر) | فارغ (يُتجاهل)
         const num = rawVal !== "" && !Number.isNaN(Number(rawVal)) ? Number(rawVal) : null;
         return {

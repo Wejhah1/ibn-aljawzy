@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { notifyAchievementUnlocked, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
+import { studentSearchFilter } from "@/lib/text";
 
 export type FormState = { error?: string; success?: boolean } | null;
 
@@ -101,12 +102,13 @@ export async function toggleActiveAction(table: "achievements" | "badges" | "fla
 
 export async function searchStudentsAction(query: string) {
   const supabase = await createClient();
-  if (!query.trim()) return [];
+  const filter = studentSearchFilter(query);
+  if (!filter) return [];
   const { data } = await supabase
     .from("students")
     .select("id, full_name, code")
     .eq("status", "active")
-    .or(`full_name.ilike.%${query}%,code.eq.${query}`)
+    .or(filter)
     .limit(10);
   return data ?? [];
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { createStudentAction, type FormState } from "../actions";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { StudentIdentityFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
 
 interface Group {
   id: string;
@@ -14,12 +15,6 @@ interface Circle {
   id: string;
   name: string;
 }
-
-const ID_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "national_id", label: "هوية وطنية" },
-  { value: "iqama", label: "إقامة" },
-  { value: "passport", label: "جواز سفر" },
-];
 
 export function NewStudentForm({
   currentSeason,
@@ -31,60 +26,14 @@ export function NewStudentForm({
   groups: Group[];
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createStudentAction, null);
-  const [idType, setIdType] = useState("national_id");
 
   return (
     <Card>
       <form action={formAction} className="space-y-(--space-4)">
+        <StudentIdentityFields autoFocus />
         <div>
-          <Label htmlFor="full_name">الاسم الكامل</Label>
-          <Input id="full_name" name="full_name" required autoFocus />
-        </div>
-        <div className="grid sm:grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="birth_date">تاريخ الميلاد</Label>
-            <Input id="birth_date" name="birth_date" type="date" />
-          </div>
-          <div>
-            <Label htmlFor="personal_number">الرقم الشخصي للطالب</Label>
-            <Input id="personal_number" name="personal_number" />
-          </div>
-        </div>
-
-        <div>
-          <Label>نوع الهوية</Label>
-          <div className="flex gap-(--space-2) mt-1">
-            {ID_TYPE_OPTIONS.map((opt) => (
-              <label
-                key={opt.value}
-                className={`flex-1 h-11 flex items-center justify-center rounded-(--radius-sm) border text-[13px] font-semibold cursor-pointer transition-colors ${
-                  idType === opt.value
-                    ? "border-brand bg-brand-soft text-brand-hover"
-                    : "border-line text-ink-muted"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="id_type"
-                  value={opt.value}
-                  checked={idType === opt.value}
-                  onChange={() => setIdType(opt.value)}
-                  className="sr-only"
-                />
-                {opt.label}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="national_id">رقم الهوية / الإقامة / الجواز</Label>
-            <Input id="national_id" name="national_id" dir="ltr" />
-          </div>
-          <div>
-            <Label htmlFor="nationality">الجنسية</Label>
-            <Input id="nationality" name="nationality" placeholder="سعودي" />
-          </div>
+          <Label htmlFor="personal_number">الرقم الشخصي للطالب <span className="text-ink-faint font-normal">(اختياري)</span></Label>
+          <Input id="personal_number" name="personal_number" dir="ltr" onInput={convertDigitsOnInput} />
         </div>
 
         <div className="pt-(--space-2) border-t border-line">
@@ -101,7 +50,15 @@ export function NewStudentForm({
           </div>
           <div className="mt-(--space-3)">
             <Label htmlFor="guardian_phone">جوال ولي الأمر (لدخول بوابة ولي الأمر)</Label>
-            <Input id="guardian_phone" name="guardian_phone" required dir="ltr" placeholder="05xxxxxxxx" />
+            <Input
+              id="guardian_phone"
+              name="guardian_phone"
+              required
+              dir="ltr"
+              inputMode="tel"
+              placeholder="05xxxxxxxx"
+              onInput={convertDigitsOnInput}
+            />
           </div>
         </div>
 

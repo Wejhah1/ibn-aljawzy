@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { StudentIdentityFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
+import { ID_TYPE_LABELS } from "@/lib/student-import";
 import {
   updateStudentAction,
   updateEnrollmentAction,
@@ -40,17 +42,15 @@ import {
   Minus,
 } from "lucide-react";
 
-const ID_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "national_id", label: "هوية وطنية" },
-  { value: "iqama", label: "إقامة" },
-  { value: "passport", label: "جواز سفر" },
-];
-const ID_TYPE_LABEL: Record<string, string> = Object.fromEntries(ID_TYPE_OPTIONS.map((o) => [o.value, o.label]));
+const ID_TYPE_LABEL: Record<string, string> = ID_TYPE_LABELS;
 
 interface Student {
   id: string;
   code: string;
   full_name: string;
+  first_name: string | null;
+  father_name: string | null;
+  family_name: string | null;
   birth_date: string | null;
   national_id: string | null;
   id_type: string;
@@ -183,7 +183,7 @@ export function StudentProfileClient({
                 ولي الأمر: {student.guardian_name ?? "—"} ({student.guardian_relation ?? "—"}) · {student.guardian_phone}
               </p>
               <p className="text-[12px] text-ink-faint mt-1">
-                {ID_TYPE_LABEL[student.id_type] ?? "هوية"}: {student.national_id ?? "—"}
+                {student.national_id ? `${ID_TYPE_LABEL[student.id_type] ?? "هوية"}: ${student.national_id}` : "بدون رقم هوية"}
                 {student.nationality ? ` · ${student.nationality}` : ""}
                 {student.personal_number ? ` · رقم شخصي: ${student.personal_number}` : ""}
               </p>
@@ -501,60 +501,20 @@ function PointsLog({ transactions }: { transactions: PointTransaction[] }) {
 
 function EditStudentModal({ student, onClose }: { student: Student; onClose: () => void }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(updateStudentAction, null);
-  const [idType, setIdType] = useState(student.id_type);
 
-  if (state?.success) onClose();
+  // نغلق النافذة بعد نجاح الحفظ (ليس أثناء العرض — React يمنع تحديث مكوّن أب أثناء رسم ابن)
+  useEffect(() => {
+    if (state?.success) onClose();
+  }, [state, onClose]);
 
   return (
     <Modal title="تعديل بيانات الطالب" onClose={onClose} maxWidth="560px">
       <form action={formAction} className="space-y-(--space-4)">
         <input type="hidden" name="id" value={student.id} />
+        <StudentIdentityFields defaults={student} />
         <div>
-          <Label htmlFor="full_name">الاسم الكامل</Label>
-          <Input id="full_name" name="full_name" required defaultValue={student.full_name} />
-        </div>
-        <div className="grid sm:grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="birth_date">تاريخ الميلاد</Label>
-            <Input id="birth_date" name="birth_date" type="date" defaultValue={student.birth_date ?? ""} />
-          </div>
-          <div>
-            <Label htmlFor="personal_number">الرقم الشخصي للطالب</Label>
-            <Input id="personal_number" name="personal_number" defaultValue={student.personal_number ?? ""} />
-          </div>
-        </div>
-        <div>
-          <Label>نوع الهوية</Label>
-          <div className="flex gap-(--space-2) mt-1">
-            {ID_TYPE_OPTIONS.map((opt) => (
-              <label
-                key={opt.value}
-                className={`flex-1 h-11 flex items-center justify-center rounded-(--radius-sm) border text-[13px] font-semibold cursor-pointer transition-colors ${
-                  idType === opt.value ? "border-brand bg-brand-soft text-brand-hover" : "border-line text-ink-muted"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="id_type"
-                  value={opt.value}
-                  checked={idType === opt.value}
-                  onChange={() => setIdType(opt.value)}
-                  className="sr-only"
-                />
-                {opt.label}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="national_id">رقم الهوية / الإقامة / الجواز</Label>
-            <Input id="national_id" name="national_id" dir="ltr" defaultValue={student.national_id ?? ""} />
-          </div>
-          <div>
-            <Label htmlFor="nationality">الجنسية</Label>
-            <Input id="nationality" name="nationality" defaultValue={student.nationality ?? ""} />
-          </div>
+          <Label htmlFor="personal_number">الرقم الشخصي للطالب</Label>
+          <Input id="personal_number" name="personal_number" dir="ltr" defaultValue={student.personal_number ?? ""} onInput={convertDigitsOnInput} />
         </div>
         <div className="grid sm:grid-cols-2 gap-(--space-3)">
           <div>
@@ -568,7 +528,15 @@ function EditStudentModal({ student, onClose }: { student: Student; onClose: () 
         </div>
         <div>
           <Label htmlFor="guardian_phone">جوال ولي الأمر</Label>
-          <Input id="guardian_phone" name="guardian_phone" required dir="ltr" defaultValue={student.guardian_phone} />
+          <Input
+            id="guardian_phone"
+            name="guardian_phone"
+            required
+            dir="ltr"
+            inputMode="tel"
+            defaultValue={student.guardian_phone}
+            onInput={convertDigitsOnInput}
+          />
         </div>
         <div>
           <Label htmlFor="address">العنوان</Label>

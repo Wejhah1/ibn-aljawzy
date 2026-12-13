@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
 import { notifyAttendanceUpdate, notifyBadgeAwarded, notifyPointsChanged } from "@/app/admin/notifications-actions";
+import { studentSearchFilter } from "@/lib/text";
 
 export interface StudentSearchResult {
   id: string;
@@ -17,8 +18,8 @@ export interface StudentSearchResult {
 
 export async function searchStudentsAction(query: string): Promise<StudentSearchResult[]> {
   const supabase = await createClient();
-  const trimmed = query.trim();
-  if (!trimmed) return [];
+  const filter = studentSearchFilter(query, { phone: true });
+  if (!filter) return [];
 
   const { data: currentSeason } = await supabase.from("seasons").select("id").eq("status", "current").maybeSingle();
 
@@ -27,7 +28,7 @@ export async function searchStudentsAction(query: string): Promise<StudentSearch
     .select(
       "id, code, full_name, guardian_phone, status, student_season_enrollments(season_id, circles(name))"
     )
-    .or(`full_name.ilike.%${trimmed}%,code.eq.${trimmed},guardian_phone.ilike.%${trimmed}%`)
+    .or(filter)
     .eq("status", "active")
     .limit(15);
 
