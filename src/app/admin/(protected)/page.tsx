@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Users, MessageSquare, Flag, Trophy, Calendar, AlertTriangle, ClipboardList, ListChecks } from "lucide-react";
 import Link from "next/link";
-import { hijriDateTime, hijriWeekday } from "@/lib/date";
+import { hijriDateTime, hijriWeekday, todayRiyadh } from "@/lib/date";
 
 const TODAY_STATUSES = [
   { key: "present", label: "حاضر", tone: "success" },
@@ -16,7 +16,7 @@ const TODAY_STATUSES = [
 export default async function DashboardPage() {
   const supabase = await createClient();
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayRiyadh();
   const [{ data: currentSeason }, { count: totalStudents }, { count: unreadNotes }] = await Promise.all([
     supabase.from("seasons").select("id, name, end_date, start_date").eq("status", "current").maybeSingle(),
     supabase.from("students").select("id", { count: "exact", head: true }).eq("status", "active"),

@@ -254,3 +254,11 @@ body {
 .animate-loader-dot {
   animation: loader-dot-bounce 1.2s ease-in-out infinite;
 }
+
+/* شريط تمرير أفقي بدون مقبض ظاهر (شرائح التصفية في الجوال) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

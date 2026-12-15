@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todayRiyadh } from "@/lib/date";
 import { getProgramInfo } from "@/lib/settings";
 import { ClassicReportClient } from "./classic-report-client";
 
@@ -26,7 +27,7 @@ export default async function ClassicReportPage({
     );
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayRiyadh();
   const { from, to, sort: sortParam } = await searchParams;
   const fromDate = from && from >= currentSeason.start_date ? from : currentSeason.start_date;
   const toDate = to && to <= todayIso ? to : todayIso > currentSeason.end_date ? currentSeason.end_date : todayIso;

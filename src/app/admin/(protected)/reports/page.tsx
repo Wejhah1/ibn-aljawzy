@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { ReportsClient } from "./reports-client";
-import { hijriShort } from "@/lib/date";
+import { hijriShort, todayRiyadh } from "@/lib/date";
 
 export default async function ReportsPage() {
   const supabase = await createClient();
@@ -20,7 +20,7 @@ export default async function ReportsPage() {
     .select("id, day_date")
     .eq("season_id", currentSeason.id)
     .eq("is_holiday", false)
-    .lte("day_date", new Date().toISOString().slice(0, 10))
+    .lte("day_date", todayRiyadh())
     .order("day_date");
 
   const { data: attendance } = await supabase

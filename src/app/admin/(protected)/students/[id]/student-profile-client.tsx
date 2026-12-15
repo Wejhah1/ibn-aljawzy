@@ -2,6 +2,9 @@
 
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { removePointTransactionsAction } from "../../points/actions";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -489,14 +492,44 @@ function PointsLog({ transactions }: { transactions: PointTransaction[] }) {
                 </p>
               </div>
             </div>
-            <span className={`text-sm font-bold shrink-0 ${positive ? "text-brand-hover" : "text-danger"}`}>
-              {positive ? "+" : ""}
-              {t.points}
+            <span className="flex items-center gap-1 shrink-0">
+              <span className={`text-sm font-bold ${positive ? "text-brand-hover" : "text-danger"}`}>
+                {positive ? "+" : ""}
+                {t.points}
+              </span>
+              {t.source === "manual" && <DeletePointButton id={t.id} points={t.points} />}
             </span>
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** حذف نقاط يدوية رُصدت خطأً؛ يعيد حساب المجموع تلقائياً (مشغّل قاعدة البيانات). */
+function DeletePointButton({ id, points }: { id: string; points: number }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label="حذف هذه النقاط"
+      onClick={async () => {
+        if (!window.confirm(`حذف ${points > 0 ? "+" : ""}${points} من سجل الطالب؟`)) return;
+        setBusy(true);
+        const res = await removePointTransactionsAction([id]).catch(() => ({ error: "network" }));
+        setBusy(false);
+        if (res.error) toast.error("تعذّر الحذف");
+        else {
+          toast.success("حُذفت النقاط");
+          router.refresh();
+        }
+      }}
+      className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) text-ink-faint hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+    >
+      <Trash2 size={13} />
+    </button>
   );
 }
 

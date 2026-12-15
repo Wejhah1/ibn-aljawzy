@@ -15,6 +15,7 @@ import {
   UploadCloud,
   ClipboardCheck,
   Newspaper,
+  Coins,
 } from "lucide-react";
 
 export interface NavItem {
@@ -29,6 +30,7 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: "/admin", label: "الرئيسية", icon: LayoutDashboard },
   { href: "/admin/quick-ops", label: "العمليات السريعة", icon: ScanLine },
   { href: "/admin/attendance", label: "كشف الحضور", icon: ClipboardList },
+  { href: "/admin/points", label: "رصد النقاط", icon: Coins },
   { href: "/admin/absence-search", label: "بحث الغياب", icon: Search },
 ];
 
@@ -54,8 +56,8 @@ export const ADMIN_NAV: NavItem[] = [
 
 export const BOTTOM_NAV: NavItem[] = [
   { href: "/admin", label: "الرئيسية", icon: LayoutDashboard },
-  { href: "/admin/quick-ops", label: "عمليات", icon: ScanLine },
   { href: "/admin/attendance", label: "الحضور", icon: ClipboardList },
-  { href: "/admin/students", label: "الطلاب", icon: Users },
+  { href: "/admin/points", label: "النقاط", icon: Coins },
+  { href: "/admin/quick-ops", label: "عمليات", icon: ScanLine },
   { href: "/admin/settings", label: "المزيد", icon: Settings },
 ];

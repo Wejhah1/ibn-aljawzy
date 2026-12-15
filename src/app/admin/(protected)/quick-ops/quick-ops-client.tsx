@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import {
   searchStudentsAction,
   getStudentQuickCardAction,
   quickMarkAttendanceAction,
-  quickAddPointsAction,
   getActiveBadgesAction,
   quickGrantBadgeAction,
   quickSendNoteAction,
@@ -20,9 +19,9 @@ import {
   type QuickCardData,
   type QuickBadgeOption,
 } from "./actions";
+import { awardPointsAction, removePointTransactionsAction, type PointsResult } from "../points/actions";
+import { POINT_AMOUNTS, POINT_REASONS_MINUS, POINT_REASONS_PLUS } from "@/lib/points";
 import { ScanLine, Search, CheckCircle2, XCircle, Clock, FileWarning, Plus, Minus, Users, MessageCircle, Award, Send, ArrowRight } from "lucide-react";
-
-const POINT_AMOUNTS = [1, 5, 10, 25];
 
 const ATTENDANCE_OPTIONS: { value: "present" | "late" | "excused" | "absent"; label: string; icon: typeof CheckCircle2; tone: string }[] = [
   { value: "present", label: "حاضر", icon: CheckCircle2, tone: "success" },
@@ -119,44 +118,66 @@ export function QuickOpsClient() {
 
 function StudentQuickCard({ studentId, onBack }: { studentId: string; onBack: () => void }) {
   const [data, setData] = useState<QuickCardData | null>(null);
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [pointsModalOpen, setPointsModalOpen] = useState(false);
-
-  const reload = async () => {
-    const d = await getStudentQuickCardAction(studentId);
-    setData(d);
-  };
+  // عمليات نقاط جارية: لا نأخذ مجموع الخادم إلا بعد آخرها حتى لا يقفز الرقم أثناء الضغط المتتابع
+  const pendingPoints = useRef(0);
 
   useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    getStudentQuickCardAction(studentId).then(setData);
   }, [studentId]);
 
-  const flash = (msg: string) => {
-    setFlashMessage(msg);
-    setTimeout(() => setFlashMessage(null), 1500);
-  };
+  const flash = (msg: string) => toast.success(msg, { id: "quick-ops" });
 
   const markAttendance = (status: "present" | "late" | "excused" | "absent") => {
-    if (!data?.programDayId) return;
+    if (!data?.programDayId || data.todayStatus === status) return;
+    const previous = data.todayStatus;
+    navigator.vibrate?.(8);
     setData((prev) => (prev ? { ...prev, todayStatus: status } : prev));
-    flash("تم تسجيل الحضور");
-    quickMarkAttendanceAction(studentId, data.programDayId, status).then((res) => {
-      if (res.data) setData(res.data);
-    });
+    quickMarkAttendanceAction(studentId, data.programDayId, status)
+      .catch(() => ({ error: "network", data: null }))
+      .then((res) => {
+        if (res.error) {
+          setData((prev) => (prev ? { ...prev, todayStatus: previous } : prev));
+          toast.error("تعذّر تسجيل الحضور — تحقق من الشبكة", { id: "quick-ops" });
+        } else flash("تم تسجيل الحضور");
+      });
   };
 
-  const addPoints = (amount: number, reason?: string) => {
+  const changePoints = async (delta: number, request: () => Promise<PointsResult>) => {
+    setData((prev) => (prev ? { ...prev, totalPoints: prev.totalPoints + delta } : prev));
+    pendingPoints.current++;
+    const res = await request().catch(() => ({ error: "network", transactionIds: [], totals: {} }) as PointsResult);
+    pendingPoints.current--;
+    setData((prev) => {
+      if (!prev) return prev;
+      if (res.error) return { ...prev, totalPoints: prev.totalPoints - delta };
+      const serverTotal = res.totals[studentId];
+      return pendingPoints.current === 0 && serverTotal !== undefined ? { ...prev, totalPoints: serverTotal } : prev;
+    });
+    return res;
+  };
+
+  const addPoints = async (amount: number, reason?: string) => {
     if (!data?.seasonId) return;
-    setData((prev) => (prev ? { ...prev, totalPoints: prev.totalPoints + amount } : prev));
-    flash(amount > 0 ? `+${amount} نقطة` : `${amount} نقطة`);
-    quickAddPointsAction(studentId, data.seasonId, amount, reason).then((res) => {
-      if (res.data) setData(res.data);
+    navigator.vibrate?.(10);
+    const res = await changePoints(amount, () => awardPointsAction([studentId], amount, reason));
+    if (res.error) {
+      toast.error("تعذّر حفظ النقاط — تحقق من الشبكة", { id: "quick-ops" });
+      return;
+    }
+    toast.success(`\u200E${amount > 0 ? "+" : ""}${amount} نقطة${reason ? ` · ${reason}` : ""}`, {
+      id: "quick-ops",
+      action: {
+        label: "تراجع",
+        onClick: async () => {
+          const undo = await changePoints(-amount, () => removePointTransactionsAction(res.transactionIds));
+          toast[undo.error ? "error" : "success"](undo.error ? "تعذّر التراجع" : "تم التراجع", { id: "quick-ops" });
+        },
+      },
     });
   };
-
   if (!data) {
     return (
       <main className="p-(--space-4) md:p-(--space-8) max-w-[700px] mx-auto">
@@ -214,19 +235,6 @@ function StudentQuickCard({ studentId, onBack }: { studentId: string; onBack: ()
         </div>
       </Card>
 
-      <AnimatePresence>
-        {flashMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-ink text-surface px-(--space-4) py-(--space-2) rounded-(--radius-sm) text-sm font-bold shadow-brutal"
-          >
-            {flashMessage}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {badgeModalOpen && (
         <QuickBadgeModal
@@ -341,34 +349,70 @@ function QuickPointsModal({
   onSubmit: (amount: number, reason: string) => void;
 }) {
   const [amountText, setAmountText] = useState("");
+  const [deduct, setDeduct] = useState(false);
   const [reason, setReason] = useState("");
 
-  const amount = Number(amountText);
-  const isValid = amountText.trim() !== "" && Number.isFinite(amount) && Number.isInteger(amount) && amount !== 0;
+  // لوحة أرقام الجوال لا تحوي إشارة السالب دائماً، لذلك الإضافة/الخصم زر منفصل
+  const magnitude = Number(amountText.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+  const isValid = Number.isInteger(magnitude) && magnitude > 0 && magnitude <= 1000;
+  const amount = deduct ? -magnitude : magnitude;
+  const presets = deduct ? POINT_REASONS_MINUS : POINT_REASONS_PLUS;
 
   return (
     <Modal title="نقاط مخصصة" onClose={onClose}>
       <div className="space-y-(--space-4)">
-        <div>
-          <label className="block text-[13px] font-bold text-ink mb-(--space-2)">عدد النقاط (استخدم إشارة سالبة للخصم)</label>
+        <div className="grid grid-cols-[auto_1fr] gap-(--space-2)">
+          <div className="grid grid-cols-2 rounded-(--radius-sm) border-bold border-line-strong overflow-hidden">
+            {[false, true].map((d) => (
+              <button
+                key={String(d)}
+                type="button"
+                onClick={() => setDeduct(d)}
+                aria-pressed={deduct === d}
+                className={`h-11 px-(--space-4) text-sm font-bold ${
+                  deduct === d ? (d ? "bg-danger text-on-danger" : "bg-brand text-on-brand") : "bg-surface-raised text-ink-muted"
+                }`}
+              >
+                {d ? "خصم" : "إضافة"}
+              </button>
+            ))}
+          </div>
           <Input
-            type="number"
+            inputMode="numeric"
+            pattern="[0-9]*"
             value={amountText}
             onChange={(e) => setAmountText(e.target.value)}
-            placeholder="مثال: 15 أو -5"
+            placeholder="عدد النقاط"
+            aria-label="عدد النقاط"
+            className="text-base"
             autoFocus
           />
         </div>
         <div>
-          <label className="block text-[13px] font-bold text-ink mb-(--space-2)">السبب (يظهر لولي الأمر)</label>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="اكتب سبب إضافة/خصم النقاط..." />
+          <p className="text-[13px] font-bold text-ink mb-(--space-2)">السبب (يظهر لولي الأمر)</p>
+          <div className="flex flex-wrap gap-1.5 mb-(--space-2)">
+            {presets.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setReason(reason === r ? "" : r)}
+                aria-pressed={reason === r}
+                className={`h-8 px-3 rounded-full text-[13px] font-semibold ${
+                  reason === r ? "bg-ink text-surface" : "border border-line bg-surface-raised text-ink-muted"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="أو اكتب سبباً آخر" className="text-base" />
         </div>
         <div className="flex justify-end gap-(--space-2)">
           <Button type="button" variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
-          <Button type="button" disabled={!isValid} onClick={() => onSubmit(amount, reason.trim())}>
-            حفظ
+          <Button type="button" variant={deduct ? "danger" : "primary"} disabled={!isValid} onClick={() => onSubmit(amount, reason.trim())}>
+            {isValid ? `${deduct ? "خصم" : "إضافة"} ${magnitude}` : "حفظ"}
           </Button>
         </div>
       </div>

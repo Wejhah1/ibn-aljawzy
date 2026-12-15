@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CommandPalette } from "@/components/search/command-palette";
 import { MobileTopBar } from "@/components/layout/mobile-top-bar";
+import { Toaster } from "@/components/ui/toaster";
 
 // مؤقّتة لعمر الطلب الواحد فقط: تمنع تكرار استعلام profiles أكثر من مرة إذا استدعاه
 // أكثر من مقطع (segment) خلال نفس التنقّل، لكنها لا تنجو بين الطلبات.
@@ -38,6 +39,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <div className="print:hidden contents">
         <BottomNav />
         <CommandPalette />
+        <Toaster />
       </div>
     </div>
   );
