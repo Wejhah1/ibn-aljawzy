@@ -42,7 +42,37 @@ export function arabicKey(value: string): string {
 
 /** يركّب الاسم الكامل من أجزائه مع تجاهل الأجزاء الفارغة */
 export function composeFullName(...parts: (string | null | undefined)[]): string {
-  return parts.map((p) => cleanText(p)).filter(Boolean).join(" ");
+  // كثير من أولياء الأمور يكتبون الاسم كاملاً في خانة «الاسم الأول» ثم يكرّرون اسم الأب
+  // في خانته (مثل: «محمد ياسين علي» + «ياسين علي»). ندمج الأجزاء المتداخلة حتى لا يتكرّر الاسم.
+  const words = (p: string | null | undefined) =>
+    cleanText(p).replace(/[،,؛;]/g, " ").split(" ").filter(Boolean);
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((w, i) => arabicKey(w) === arabicKey(b[i]));
+
+  let out: string[] = [];
+  let prev: string[] = [];
+  for (const part of parts) {
+    const cur = words(part);
+    if (cur.length === 0) continue;
+    if (out.length === 0) {
+      out = cur;
+    } else if (cur.length > out.length && same(cur.slice(0, out.length), out)) {
+      // الجزء الحالي يبدأ بكل ما سبق (أعاد كتابة الاسم كاملاً)
+      out = cur;
+    } else if (prev.length >= 2 && prev.length > cur.length && same(prev.slice(-cur.length), cur)) {
+      // الجزء الحالي مكرّر في نهاية الجزء السابق
+    } else {
+      // تداخل جزئي: نهاية الجزء السابق = بداية الحالي
+      let k = 0;
+      if (prev.length >= 2) {
+        for (let n = Math.min(prev.length, cur.length - 1); n >= 1; n--) {
+          if (same(prev.slice(-n), cur.slice(0, n))) { k = n; break; }
+        }
+      }
+      out = out.concat(cur.slice(k));
+    }
+    prev = cur;
+  }
+  return out.join(" ");
 }
 
 /**

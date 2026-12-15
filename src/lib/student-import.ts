@@ -103,6 +103,8 @@ export interface AnalyzedRow extends NormalizedRow {
   status: RowStatus;
   /** مفتاح التكرار: الاسم + الجوال */
   dedupeKey: string;
+  /** قيم أُكملت من إدخالات أخرى لنفس الطالب — تُضاف إلى الصف الخام قبل إرساله للخادم */
+  rawPatch?: Partial<RawStudentRow>;
 }
 
 export type ImportMode = "new" | "update";
@@ -527,6 +529,66 @@ function levenshtein(a: string, b: string): number {
   return dp[b.length];
 }
 
+const firstWord = (s: string | null | undefined) => arabicKey(cleanText(s).split(" ")[0] ?? "");
+
+/**
+ * نفس الطالب مسجّلاً أكثر من مرة بصيغ مختلفة (مثل «رمضان حسين خلف» و«رمضان حسين حسين الخلف»):
+ * الاسم الأول واسم الأب متطابقان، ونفس الجوال أو نفس رقم الهوية. الإخوة لا يتشاركون الاسم الأول،
+ * فهذه المطابقة آمنة. نُبقي الإدخال الأحدث ونكمّل ناقصه من الإدخالات الأقدم.
+ */
+function mergeSameStudent(rows: AnalyzedRow[]) {
+  const phone9 = (p: string) => p.replace(/\D/g, "").slice(-9);
+  const parent = rows.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i].data;
+      const b = rows[j].data;
+      const nameA = a.full_name.split(" ");
+      const nameB = b.full_name.split(" ");
+      if (firstWord(nameA[0]) !== firstWord(nameB[0])) continue;
+      if (nameA[1] && nameB[1] && firstWord(nameA[1]) !== firstWord(nameB[1])) continue;
+      const samePhone = !!a.guardian_phone && phone9(a.guardian_phone) === phone9(b.guardian_phone);
+      const sameId = !!a.national_id && a.national_id === b.national_id;
+      if (!samePhone && !sameId) continue;
+      if (a.birth_date && b.birth_date && a.birth_date !== b.birth_date && !sameId) continue;
+      parent[find(i)] = find(j);
+    }
+  }
+  const clusters = new Map<number, AnalyzedRow[]>();
+  rows.forEach((r, i) => clusters.set(find(i), [...(clusters.get(find(i)) ?? []), r]));
+  for (const list of clusters.values()) {
+    if (list.length < 2) continue;
+    const ordered = [...list].sort((x, y) => (y.submittedAt ?? y.sourceRow) - (x.submittedAt ?? x.sourceRow));
+    const keep = ordered[0];
+    const extraPhones = new Set<string>();
+    for (const other of ordered.slice(1)) {
+      const d = keep.data;
+      const o = other.data;
+      const patch = (keep.rawPatch ??= { sourceRow: keep.sourceRow });
+      if (!d.birth_date && o.birth_date) patch.birth_date = d.birth_date = o.birth_date;
+      if (!d.national_id && o.national_id) {
+        patch.national_id = d.national_id = o.national_id;
+        d.id_type = o.id_type;
+      }
+      if (!d.nationality && o.nationality) patch.nationality = d.nationality = o.nationality;
+      if (!d.circle_name && o.circle_name) patch.circle_name = d.circle_name = o.circle_name;
+      if (o.guardian_phone && phone9(o.guardian_phone) !== phone9(d.guardian_phone)) extraPhones.add(o.guardian_phone);
+      other.status = "duplicate";
+      other.issues.push({ level: "info", message: `نفس طالب الصف ${keep.sourceRow} بصيغة أخرى — اعتُمد الإدخال الأحدث` });
+    }
+    if (extraPhones.size) {
+      const note = `جوال آخر: ${[...extraPhones].join("، ")}`;
+      keep.data.notes = keep.data.notes ? `${keep.data.notes} — ${note}` : note;
+      (keep.rawPatch ??= { sourceRow: keep.sourceRow }).notes = note; // يُلحق بملاحظات الصف الخام
+    }
+    keep.issues.push({
+      level: "info",
+      message: `سُجّل ${list.length} مرات بصيغ مختلفة (الصفوف ${list.map((x) => x.sourceRow).join("، ")}) — دُمجت في هذا الإدخال`,
+    });
+  }
+}
+
 export function analyzeRows(rows: NormalizedRow[], mode: ImportMode): AnalyzedRow[] {
   const analyzed: AnalyzedRow[] = rows.map((r) => ({
     ...r,
@@ -560,6 +622,7 @@ export function analyzeRows(rows: NormalizedRow[], mode: ImportMode): AnalyzedRo
   }
 
   if (mode === "new") {
+    mergeSameStudent(analyzed.filter((r) => r.status !== "duplicate" && !r.issues.some((i) => i.level === "error")));
     const live = analyzed.filter((r) => r.status !== "duplicate" && !r.issues.some((i) => i.level === "error"));
 
     // 2) احتمال تكرار بخطأ إملائي: نفس تاريخ الميلاد واسم الأب والعائلة، والاسم الأول متقارب جداً
