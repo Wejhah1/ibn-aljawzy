@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
 import { notifyAttendanceUpdate } from "@/app/admin/notifications-actions";
@@ -47,35 +48,56 @@ export async function saveAutoPointsSettingsAction(seasonId: string, settings: A
   return { error: error?.message };
 }
 
-export async function setAttendanceAction(
-  studentId: string,
-  programDayId: string,
-  status: "present" | "absent" | "late" | "excused"
-) {
+type AttendanceStatus = "present" | "absent" | "late" | "excused";
+
+// لا نستدعي revalidatePath("/admin/attendance") هنا عمداً: استدعاؤه من Server Function يعيد رسم
+// الصفحة كاملة مع كل ضغطة ويستبدل قائمة الطلاب على الجوال أثناء التسجيل السريع (وميض وضياع حالات
+// لم تُحفظ بعد)، ويستهلك بيانات الجوال. الواجهة تحدّث نفسها محلياً وعبر Realtime.
+
+export async function setAttendanceAction(studentId: string, programDayId: string, status: AttendanceStatus) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("mark_attendance", {
     p_student_id: studentId,
     p_program_day_id: programDayId,
     p_status: status,
   });
-  revalidatePath("/admin/attendance");
   revalidatePath("/admin");
   if (!error) notifyAttendanceUpdate(studentId, status).catch((e) => console.error("فشل إشعار الحضور:", e));
   return { error: error?.message };
 }
 
+/** يمسح حالة الحضور؛ نقاطها التلقائية تُحذف معها (on delete cascade). */
+export async function clearAttendanceAction(studentIds: string[], programDayId: string) {
+  if (studentIds.length === 0) return { error: undefined };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("attendance_records")
+    .delete()
+    .eq("program_day_id", programDayId)
+    .in("student_id", studentIds);
+  revalidatePath("/admin");
+  return { error: error?.message };
+}
+
+/** يسجّل عدة طلاب حاضرين بالتوازي على دفعات (بدل واحد تلو الآخر)، ويُرجع من فشل حفظه. */
 export async function bulkMarkPresentAction(studentIds: string[], programDayId: string) {
   const supabase = await createClient();
-  for (const studentId of studentIds) {
-    const { error } = await supabase.rpc("mark_attendance", {
-      p_student_id: studentId,
-      p_program_day_id: programDayId,
-      p_status: "present",
+  const failed: string[] = [];
+  const CHUNK = 10;
+  for (let i = 0; i < studentIds.length; i += CHUNK) {
+    const chunk = studentIds.slice(i, i + CHUNK);
+    const results = await Promise.all(
+      chunk.map((studentId) =>
+        supabase.rpc("mark_attendance", { p_student_id: studentId, p_program_day_id: programDayId, p_status: "present" })
+      )
+    );
+    results.forEach((r, idx) => {
+      if (r.error) failed.push(chunk[idx]);
+      else notifyAttendanceUpdate(chunk[idx], "present").catch((e) => console.error("فشل إشعار الحضور:", e));
     });
-    if (!error) notifyAttendanceUpdate(studentId, "present").catch((e) => console.error("فشل إشعار الحضور:", e));
   }
-  revalidatePath("/admin/attendance");
   revalidatePath("/admin");
+  return { failed };
 }
 
 export interface AttendanceHistoryEntry {
@@ -92,7 +114,7 @@ export async function getStudentAttendanceHistoryAction(
     .from("program_days")
     .select("id, day_date")
     .eq("season_id", seasonId)
-    .lte("day_date", new Date().toISOString().slice(0, 10))
+    .lte("day_date", todayRiyadh())
     .order("day_date", { ascending: false });
 
   const { data: records } = await supabase

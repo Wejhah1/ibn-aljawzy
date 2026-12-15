@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
-import { notifyAttendanceUpdate, notifyBadgeAwarded, notifyPointsChanged } from "@/app/admin/notifications-actions";
+import { notifyAttendanceUpdate, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
 import { studentSearchFilter } from "@/lib/text";
 
 export interface StudentSearchResult {
@@ -99,7 +100,7 @@ export async function getStudentQuickCardAction(studentId: string): Promise<Quic
   let todayStatus: string | null = null;
 
   if (currentSeason) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayRiyadh();
     const { data: programDay } = await supabase
       .from("program_days")
       .select("id")
@@ -217,19 +218,5 @@ export async function quickMarkAttendanceAction(
   revalidatePath("/admin");
   if (error) return { error: error.message, data: null };
   notifyAttendanceUpdate(studentId, status).catch((e) => console.error("فشل إشعار الحضور:", e));
-  return { error: undefined, data: await getStudentQuickCardAction(studentId) };
-}
-
-export async function quickAddPointsAction(studentId: string, seasonId: string, points: number, reason?: string) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("add_manual_points", {
-    p_student_id: studentId,
-    p_season_id: seasonId,
-    p_points: points,
-    p_reason: reason,
-  });
-  revalidatePath("/admin/quick-ops");
-  if (error) return { error: error.message, data: null };
-  notifyPointsChanged(studentId, points, reason).catch((e) => console.error("فشل إشعار النقاط:", e));
   return { error: undefined, data: await getStudentQuickCardAction(studentId) };
 }

@@ -40,3 +40,8 @@ export function hijriFull(value: string | Date) {
   const d = toDate(value);
   return `${d.toLocaleDateString(LOCALE, { weekday: "long", timeZone: TZ })} ${hijriDate(d)}`;
 }
+
+/** تاريخ اليوم "YYYY-MM-DD" بتوقيت الرياض (وليس UTC): بين ١٢ و٣ فجراً يختلف اليوم بينهما. */
+export function todayRiyadh() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+}

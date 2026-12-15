@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { toast } from "sonner";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
   setAttendanceAction,
+  clearAttendanceAction,
   bulkMarkPresentAction,
   bulkSendWhatsappAction,
   getStudentAttendanceHistoryAction,
@@ -43,9 +45,11 @@ import {
   ChevronRight,
   ChevronLeft,
   CalendarDays,
-  ChevronDown,
+  RotateCcw,
+  Eraser,
 } from "lucide-react";
 import { GroupTag, SessionTag } from "@/components/ui/tags";
+import { FilterSelect } from "@/components/ui/filter-select";
 import { hijriDate, hijriWeekday } from "@/lib/date";
 import { LottieLoader } from "@/components/ui/lottie-loader";
 
@@ -132,21 +136,127 @@ export function AttendanceClient({
     () => allRows.filter((r) => (!circleFilter || r.circleId === circleFilter) && (!groupFilter || r.groupId === groupFilter)),
     [allRows, circleFilter, groupFilter]
   );
-  // مفاتيح الطلاب الذين لهم طلب حفظ لم ينتهِ بعد — تُستخدم فقط لمؤشر بصري خفيف،
-  // ولا تعطّل أي زر أبداً حتى لا يشعر المشرف بتعليق أثناء الضغط المتكرر السريع.
+
+  // ===== محرّك الحفظ =====
+  // الجوال في الميدان قد يفقد الشبكة لحظياً، والمشرف قد يضغط بسرعة ويغيّر رأيه. لذلك:
+  // - طلب واحد فقط لكل طالب في نفس الوقت، وآخر ضغطة هي التي تُحفظ (لا تصل الطلبات بترتيب خاطئ).
+  // - أي فشل يبقى ظاهراً على البطاقة ويُعاد تلقائياً عند عودة الشبكة، ولا يُبتلع بصمت.
+  type Op = { dayId: string; status: Status };
+  const inflight = useRef(new Set<string>());
+  const queued = useRef(new Map<string, Op>());
+  // الحالة المحلية التي لم يؤكدها الخادم بعد (مفتاحها اليوم + الطالب) — تحميها من الكتابة فوقها عند التحديث
+  const unconfirmed = useRef(new Map<string, Status>());
   const [saving, setSaving] = useState<Set<string>>(new Set());
-  const [pending, startTransition] = useTransition();
+  const [failed, setFailed] = useState<Map<string, Op>>(new Map());
+  const lastLocalChange = useRef<Map<string, number>>(new Map());
+  const lastErrorToast = useRef(0);
+
+  const setIn = (setter: typeof setSaving, id: string, on: boolean) =>
+    setter((prev) => {
+      if (prev.has(id) === on) return prev;
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  // يرسل طلبات الطالب واحداً تلو الآخر حتى تفرغ قائمته؛ آخر حالة مطلوبة هي ما يبقى في الخادم.
+  const flush = useCallback(async (studentId: string) => {
+    if (inflight.current.has(studentId) || !queued.current.has(studentId)) return;
+    inflight.current.add(studentId);
+    setIn(setSaving, studentId, true);
+    let op = queued.current.get(studentId)!;
+    let ok = true;
+    while (queued.current.has(studentId)) {
+      op = queued.current.get(studentId)!;
+      queued.current.delete(studentId);
+      const request = op.status
+        ? setAttendanceAction(studentId, op.dayId, op.status)
+        : clearAttendanceAction([studentId], op.dayId);
+      ok = await request.then((res) => !res.error).catch(() => false);
+    }
+    inflight.current.delete(studentId);
+    lastLocalChange.current.set(studentId, Date.now());
+    if (ok) unconfirmed.current.delete(`${op.dayId}:${studentId}`);
+    const failedOp = op;
+    setFailed((prev) => {
+      if (ok) {
+        if (!prev.has(studentId)) return prev;
+        const next = new Map(prev);
+        next.delete(studentId);
+        return next;
+      }
+      return new Map(prev).set(studentId, failedOp);
+    });
+    if (!ok && Date.now() - lastErrorToast.current > 4000) {
+      lastErrorToast.current = Date.now();
+      toast.error("تعذّر الحفظ — تحقق من الشبكة، سنعيد المحاولة تلقائياً");
+    }
+    setIn(setSaving, studentId, false);
+  }, []);
+
+  const save = useCallback(
+    (studentId: string, dayId: string, status: Status) => {
+      lastLocalChange.current.set(studentId, Date.now());
+      unconfirmed.current.set(`${dayId}:${studentId}`, status);
+      queued.current.set(studentId, { dayId, status });
+      flush(studentId);
+    },
+    [flush]
+  );
+
+  const retryFailed = useCallback(() => {
+    failed.forEach((op, studentId) => {
+      if (!queued.current.has(studentId)) queued.current.set(studentId, op);
+      flush(studentId);
+    });
+  }, [failed, flush]);
+
+  // إعادة المحاولة تلقائياً عند عودة الشبكة، وكل ١٠ ثوانٍ ما دام هناك فشل
+  useEffect(() => {
+    if (failed.size === 0) return;
+    window.addEventListener("online", retryFailed);
+    const t = setInterval(() => navigator.onLine && retryFailed(), 10000);
+    return () => {
+      window.removeEventListener("online", retryFailed);
+      clearInterval(t);
+    };
+  }, [failed, retryFailed]);
+
+  // تنبيه قبل مغادرة الصفحة إن بقي شيء لم يُحفظ
+  const unsavedCount = new Set([...saving, ...failed.keys()]).size;
+  useEffect(() => {
+    if (unsavedCount === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsavedCount]);
+
+  // بيانات جديدة من الخادم (تغيير اليوم أو تحديث): نأخذها، إلا ما لم يؤكَّد حفظه محلياً بعد
+  useEffect(() => {
+    const dayId = selectedDay?.id ?? "";
+    setRows(
+      initialRows.map((r) => {
+        const key = `${dayId}:${r.studentId}`;
+        return unconfirmed.current.has(key) ? { ...r, status: unconfirmed.current.get(key) ?? null } : r;
+      })
+    );
+  }, [initialRows, selectedDay?.id]);
+
   const [summaryOpen, setSummaryOpen] = useState(openSummary);
   const [pointsSettingsOpen, setPointsSettingsOpen] = useState(false);
+  const [studentSheet, setStudentSheet] = useState<Row | null>(null);
   const [historyFor, setHistoryFor] = useState<Row | null>(null);
   const [nameQuery, setNameQuery] = useState("");
   // تصفية حسب الحالة عند الضغط على أحد ألوان الشريط (مثل «لم يُسجَّل» فقط)
   const [statusFilter, setStatusFilter] = useState<Exclude<Status, null> | "unmarked" | null>(null);
-  const lastLocalChange = useRef<Map<string, number>>(new Map());
-
-  useEffect(() => {
-    setRows(initialRows);
-  }, [initialRows]);
+  // من سُجّل أثناء تفعيل تصفية يبقى ظاهراً في مكانه حتى تتغير التصفية: لو اختفى فوراً لانزلقت
+  // البطاقة التالية تحت إصبع المشرف وسُجّلت له ضغطة لم يقصدها.
+  const [keepVisible, setKeepVisible] = useState<Set<string>>(new Set());
+  const changeStatusFilter = (value: typeof statusFilter) => {
+    setStatusFilter(value);
+    setKeepVisible(new Set());
+  };
 
   const stats = useMemo(() => {
     const s = { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
@@ -162,9 +272,11 @@ export function AttendanceClient({
     return rows.filter(
       (r) =>
         (!q || r.fullName.includes(q) || r.code.includes(q)) &&
-        (!statusFilter || (statusFilter === "unmarked" ? !r.status : r.status === statusFilter))
+        (!statusFilter ||
+          keepVisible.has(r.studentId) ||
+          (statusFilter === "unmarked" ? !r.status : r.status === statusFilter))
     );
-  }, [rows, nameQuery, statusFilter]);
+  }, [rows, nameQuery, statusFilter, keepVisible]);
 
   // التنقل بين الأيام بالأسهم يتخطى العطل؛ والضغط على التاريخ يفتح منتقي التاريخ لأي يوم بعيد
   const workDays = useMemo(() => programDays.filter((d) => !d.is_holiday), [programDays]);
@@ -181,29 +293,51 @@ export function AttendanceClient({
     if (nearest) changeDay(nearest.id);
   };
 
-  const setStatus = (studentId: string, status: Exclude<Status, null>) => {
+  const setStatus = (studentId: string, status: Status) => {
     if (!selectedDay || selectedDay.is_holiday) return;
-    lastLocalChange.current.set(studentId, Date.now());
+    const current = allRows.find((r) => r.studentId === studentId)?.status ?? null;
+    if (current === status) return;
+    navigator.vibrate?.(8);
+    if (statusFilter) setKeepVisible((prev) => new Set(prev).add(studentId));
     setRows((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)));
-    setSaving((prev) => new Set(prev).add(studentId));
-    setAttendanceAction(studentId, selectedDay.id, status).finally(() => {
-      setSaving((prev) => {
-        const next = new Set(prev);
-        next.delete(studentId);
-        return next;
-      });
-    });
+    save(studentId, selectedDay.id, status);
   };
 
+  const [bulkPending, startBulk] = useTransition();
   const markAllPresent = () => {
     if (!selectedDay || selectedDay.is_holiday) return;
+    const dayId = selectedDay.id;
     const unmarkedIds = rows.filter((r) => !r.status).map((r) => r.studentId);
     if (unmarkedIds.length === 0) return;
-    for (const id of unmarkedIds) lastLocalChange.current.set(id, Date.now());
+    navigator.vibrate?.(15);
     const idSet = new Set(unmarkedIds);
+    for (const id of unmarkedIds) {
+      lastLocalChange.current.set(id, Date.now());
+      unconfirmed.current.set(`${dayId}:${id}`, "present");
+    }
     setRows((prev) => prev.map((r) => (idSet.has(r.studentId) ? { ...r, status: "present" } : r)));
-    startTransition(async () => {
-      await bulkMarkPresentAction(unmarkedIds, selectedDay.id);
+    startBulk(async () => {
+      const res = await bulkMarkPresentAction(unmarkedIds, dayId).catch(() => ({ failed: unmarkedIds }));
+      const failedIds = new Set(res.failed);
+      for (const id of unmarkedIds) if (!failedIds.has(id)) unconfirmed.current.delete(`${dayId}:${id}`);
+      if (failedIds.size > 0) {
+        setFailed((prev) => {
+          const next = new Map(prev);
+          failedIds.forEach((id) => next.set(id, { dayId, status: "present" }));
+          return next;
+        });
+        toast.error(`تعذّر حفظ ${failedIds.size} طالب — سنعيد المحاولة تلقائياً`);
+        return;
+      }
+      toast.success(`سُجّل ${unmarkedIds.length} طالب حاضرين`, {
+        action: {
+          label: "تراجع",
+          onClick: () => {
+            setRows((prev) => prev.map((r) => (idSet.has(r.studentId) ? { ...r, status: null } : r)));
+            for (const id of unmarkedIds) save(id, dayId, null);
+          },
+        },
+      });
     });
   };
 
@@ -214,6 +348,7 @@ export function AttendanceClient({
     const supabase = createClient();
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
     (async () => {
       // يجب تمرير جلسة المستخدم إلى عميل Realtime صراحةً قبل الاشتراك، وإلا فسيتم تقييم
@@ -232,11 +367,17 @@ export function AttendanceClient({
           "postgres_changes",
           { event: "*", schema: "public", table: "attendance_records", filter: `program_day_id=eq.${selectedDay.id}` },
           (payload) => {
-            const record = (payload.new ?? payload.old) as { student_id?: string; status?: Status } | null;
+            if (payload.eventType === "DELETE") {
+              // سجل الحذف لا يحمل student_id دائماً؛ نعيد جلب اليوم بهدوء (مرة واحدة لأي دفعة حذف)
+              clearTimeout(refreshTimer);
+              refreshTimer = setTimeout(() => router.refresh(), 1500);
+              return;
+            }
+            const record = payload.new as { student_id?: string; status?: Status } | null;
             if (!record?.student_id) return;
             // تجاهل الصدى القادم من تعديلنا المحلي نفسه خلال آخر 4 ثوانٍ لتفادي أي وميض
             const justChangedLocally = Date.now() - (lastLocalChange.current.get(record.student_id) ?? 0) < 4000;
-            if (justChangedLocally) return;
+            if (justChangedLocally || inflight.current.has(record.student_id)) return;
             setRows((prev) =>
               prev.map((r) => (r.studentId === record.student_id ? { ...r, status: record.status ?? r.status } : r))
             );
@@ -244,7 +385,6 @@ export function AttendanceClient({
         )
         .subscribe((status) => {
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            // eslint-disable-next-line no-console
             console.error("[attendance realtime] فشل الاشتراك:", status);
           }
         });
@@ -252,9 +392,21 @@ export function AttendanceClient({
 
     return () => {
       cancelled = true;
+      clearTimeout(refreshTimer);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [selectedDay]);
+  }, [selectedDay, router]);
+
+  // الجوال ينام ويفقد اتصال Realtime: عند العودة للصفحة بعد غياب نجلب آخر حالة لليوم
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 20000) router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [router]);
 
   const dayLabel = selectedDay ? hijriWeekday(selectedDay.day_date) : "—";
   const isHoliday = !selectedDay || selectedDay.is_holiday;
@@ -271,7 +423,7 @@ export function AttendanceClient({
           <Button variant="outline" onClick={() => setPointsSettingsOpen(true)}>
             <Settings2 size={16} /> النقاط التلقائية
           </Button>
-          <Button variant="secondary" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0}>
+          <Button variant="secondary" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0 || bulkPending}>
             الباقون حاضر ({stats.unmarked})
           </Button>
           <Button onClick={() => setSummaryOpen(true)}>
@@ -287,13 +439,13 @@ export function AttendanceClient({
             type="button"
             onClick={() => prevDay && changeDay(prevDay.id)}
             disabled={!prevDay || dayPending}
-            title="اليوم السابق"
+            aria-label="اليوم السابق"
             className="flex h-11 items-center justify-center rounded-(--radius-sm) border border-line bg-surface-raised text-ink-muted hover:bg-surface-sunken disabled:opacity-(--opacity-disabled)"
           >
             <ChevronRight size={18} />
           </button>
           <label className="relative flex h-11 items-center justify-center gap-(--space-2) rounded-(--radius-sm) border-bold border-line-strong bg-surface-raised text-sm font-semibold text-ink cursor-pointer">
-            <CalendarDays size={16} className="text-ink-muted" />
+            {dayPending ? <Loader2 size={16} className="animate-spin text-ink-muted" /> : <CalendarDays size={16} className="text-ink-muted" />}
             <span className="truncate">{dayLabel}</span>
             {selectedDay?.day_date === todayIso && <Badge tone="success">اليوم</Badge>}
             {selectedDay?.is_holiday && <Badge tone="danger">عطلة</Badge>}
@@ -311,7 +463,7 @@ export function AttendanceClient({
             type="button"
             onClick={() => nextDay && changeDay(nextDay.id)}
             disabled={!nextDay || dayPending}
-            title="اليوم التالي"
+            aria-label="اليوم التالي"
             className="flex h-11 items-center justify-center rounded-(--radius-sm) border border-line bg-surface-raised text-ink-muted hover:bg-surface-sunken disabled:opacity-(--opacity-disabled)"
           >
             <ChevronLeft size={18} />
@@ -348,7 +500,7 @@ export function AttendanceClient({
               <button
                 key={key}
                 type="button"
-                onClick={() => setStatusFilter(active ? null : key)}
+                onClick={() => changeStatusFilter(active ? null : key)}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 h-8 px-(--space-2) rounded-full text-[12px] font-semibold transition-colors ${
                   active ? "bg-ink text-surface" : "text-ink-muted hover:bg-surface-sunken"
@@ -361,22 +513,33 @@ export function AttendanceClient({
             );
           })}
         </div>
+        {failed.size > 0 && (
+          <button
+            type="button"
+            onClick={retryFailed}
+            className="flex w-full items-center justify-center gap-1.5 h-9 rounded-(--radius-sm) bg-danger-soft text-danger text-[13px] font-bold"
+          >
+            <RotateCcw size={14} /> لم يُحفظ {failed.size} — اضغط لإعادة المحاولة
+          </button>
+        )}
       </Card>
 
       <div className="relative mb-(--space-4)">
         <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint" />
         <input
+          type="search"
           value={nameQuery}
           onChange={(e) => setNameQuery(e.target.value)}
           placeholder="ابحث باسم الطالب أو رقمه"
-          className="w-full h-11 rounded-(--radius-sm) border border-line bg-surface-raised pr-9 pl-3 text-sm text-ink placeholder:text-ink-faint"
+          enterKeyHint="search"
+          className="w-full h-11 rounded-(--radius-sm) border border-line bg-surface-raised pr-9 pl-3 text-base md:text-sm text-ink placeholder:text-ink-faint"
         />
       </div>
 
       {statusFilter && (
         <div className="flex items-center justify-center gap-(--space-2) mb-(--space-4) text-[13px] text-ink-muted">
           يُعرض {filteredRows.length} طالب فقط
-          <button type="button" onClick={() => setStatusFilter(null)} className="font-semibold text-brand">
+          <button type="button" onClick={() => changeStatusFilter(null)} className="font-semibold text-brand">
             عرض الكل
           </button>
         </div>
@@ -384,7 +547,9 @@ export function AttendanceClient({
 
       {(nameQuery.trim() || statusFilter) && filteredRows.length === 0 && (
         <Card className="mb-(--space-4)">
-          <CardDescription className="text-center">لا يوجد طالب مطابق.</CardDescription>
+          <CardDescription className="text-center">
+            {statusFilter === "unmarked" && !nameQuery.trim() ? "سُجّل الجميع ✓" : "لا يوجد طالب مطابق."}
+          </CardDescription>
         </Card>
       )}
 
@@ -402,41 +567,30 @@ export function AttendanceClient({
         </Card>
       )}
 
-      {dayPending && (
-        <div className="flex items-center justify-center mb-(--space-3)">
-          <LottieLoader size={64} label="جارِ تحميل اليوم..." />
-        </div>
-      )}
-
       {/* جدول للشاشات الكبيرة */}
-      <div className={`hidden md:block rounded-(--radius-md) border border-line overflow-hidden ${dayPending ? "opacity-50 pointer-events-none" : ""}`}>
+      <div className={`hidden md:block rounded-(--radius-md) border border-line overflow-hidden transition-opacity ${dayPending ? "opacity-50 pointer-events-none" : ""}`}>
         <table className="w-full text-sm">
           <thead className="bg-surface-sunken">
             <tr>
               <th className="p-(--space-3) text-right font-semibold text-ink-muted">الطالب</th>
               <th className="p-(--space-3) text-right font-semibold text-ink-muted">الحلقة</th>
-              <th className="p-(--space-3) text-center font-semibold text-ink-muted" colSpan={4}>
-                الحالة
-              </th>
-              <th className="p-(--space-3)"></th>
+              <th className="p-(--space-3) text-center font-semibold text-ink-muted">الحالة</th>
             </tr>
           </thead>
           <tbody>
             {filteredRows.map((r) => (
               <tr key={r.studentId} className="border-t border-line bg-surface-raised">
                 <td className="p-(--space-3)">
-                  <span className="font-semibold text-ink">{r.fullName}</span> <Badge tone="neutral">#{r.code}</Badge>
-                  {saving.has(r.studentId) && (
-                    <span
-                      className="inline-block h-3 w-3 rounded-full border-2 border-brand-soft border-t-brand animate-spin mr-1 align-middle"
-                      title="جارِ الحفظ"
-                    />
-                  )}
+                  <button type="button" onClick={() => setStudentSheet(r)} className="font-semibold text-ink hover:text-brand text-right">
+                    {r.fullName}
+                  </button>{" "}
+                  <span className="font-mono text-[12px] text-ink-muted">#{r.code}</span>
+                  <SaveDot saving={saving.has(r.studentId)} failed={failed.has(r.studentId)} />
                 </td>
                 <td className="p-(--space-3) text-ink-muted">
                   {r.circleName ?? "—"} {r.groupName ? `· ${r.groupName}` : ""}
                 </td>
-                <td className="p-(--space-2)" colSpan={4}>
+                <td className="p-(--space-2)">
                   <div className="flex items-center justify-center gap-(--space-2)">
                     {(Object.keys(STATUS_META) as Exclude<Status, null>[]).map((key) => {
                       const meta = STATUS_META[key];
@@ -448,6 +602,8 @@ export function AttendanceClient({
                           disabled={isHoliday}
                           onClick={() => setStatus(r.studentId, key)}
                           title={meta.label}
+                          aria-label={meta.label}
+                          aria-pressed={active}
                           className="h-10 w-10 rounded-(--radius-sm) border-bold flex items-center justify-center transition-colors"
                           style={
                             active
@@ -465,43 +621,29 @@ export function AttendanceClient({
                     })}
                   </div>
                 </td>
-                <td className="p-(--space-2)">
-                  <button
-                    onClick={() => setHistoryFor(r)}
-                    title="مسيرة الحضور هذا الموسم"
-                    className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-surface-sunken hover:text-brand"
-                  >
-                    <History size={16} />
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {/* بطاقات الجوال (MobileAttendanceCard في نظام التصميم) */}
+      {/* بطاقات الجوال: الاسم ثم أزرار الحالة الأربعة فقط. الضغط على الاسم يفتح خيارات الطالب. */}
       <div className={`md:hidden space-y-(--space-3) ${dayPending ? "opacity-50 pointer-events-none" : ""}`}>
         {filteredRows.map((r) => (
           <div key={r.studentId} className="rounded-(--radius-md) border border-line bg-surface-raised p-(--space-4) flex flex-col gap-(--space-3)">
-            <div className="flex flex-col items-center gap-1.5 text-center">
-              <div className="flex items-center justify-center gap-(--space-2) max-w-full">
-                <span className="font-semibold text-ink text-[15px] truncate">{r.fullName}</span>
-                <span className="font-mono text-[12px] font-medium text-ink-muted shrink-0">#{r.code}</span>
-                {saving.has(r.studentId) && (
-                  <span
-                    className="inline-block h-3 w-3 shrink-0 rounded-full border-2 border-brand-soft border-t-brand animate-spin"
-                    title="جارِ الحفظ"
-                  />
-                )}
-              </div>
+            <button type="button" onClick={() => setStudentSheet(r)} className="flex flex-col items-center gap-1.5 text-center w-full">
+              {/* الاسم كاملاً دائماً: يلتف لسطر ثانٍ إن طال ولا يُختصر */}
+              <span className="font-semibold text-ink text-[15px] leading-[22px] break-words max-w-full">
+                {r.fullName}
+                <SaveDot saving={saving.has(r.studentId)} failed={failed.has(r.studentId)} />
+              </span>
               {(r.groupName || r.circleName) && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
+                <span className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
                   {r.groupName && <GroupTag name={r.groupName} token={r.groupColor} />}
                   {r.circleName && <SessionTag name={r.circleName} />}
-                </div>
+                </span>
               )}
-            </div>
+            </button>
             <div className="grid grid-cols-4 gap-(--space-2)">
               {(Object.keys(STATUS_META) as Exclude<Status, null>[]).map((key) => {
                 const meta = STATUS_META[key];
@@ -524,38 +666,35 @@ export function AttendanceClient({
                 );
               })}
             </div>
-            <div className="flex items-center justify-center gap-(--space-3) pt-(--space-3) border-t border-line">
-              <a
-                href={buildWaMeLink(r.guardianPhone, "السلام عليكم")}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="تواصل مع ولي الأمر عبر واتساب"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-success-soft bg-success-soft text-success"
-              >
-                <MessageCircle size={17} />
-              </a>
-              <button
-                type="button"
-                onClick={() => setHistoryFor(r)}
-                title="مسيرة الحضور هذا الموسم"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-raised text-ink-muted"
-              >
-                <History size={17} />
-              </button>
-            </div>
           </div>
         ))}
       </div>
 
       {/* أزرار ثابتة أسفل شاشة الجوال فوق الشريط السفلي */}
       <div className="md:hidden print:hidden fixed inset-x-0 z-30 bottom-[calc(64px+env(safe-area-inset-bottom))] border-t border-line bg-surface-raised px-(--space-4) py-(--space-3) flex gap-(--space-3)">
-        <Button variant="secondary" className="flex-1" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0}>
-          الباقون حاضر ({stats.unmarked})
+        <Button variant="secondary" className="flex-1" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0 || bulkPending}>
+          {bulkPending ? <Loader2 size={16} className="animate-spin" /> : null} الباقون حاضر ({stats.unmarked})
         </Button>
         <Button className="flex-1" onClick={() => setSummaryOpen(true)}>
           <ListChecks size={16} /> إنهاء اليوم
         </Button>
       </div>
+
+      {studentSheet && (
+        <StudentSheet
+          row={allRows.find((r) => r.studentId === studentSheet.studentId) ?? studentSheet}
+          canClear={!isHoliday}
+          onClose={() => setStudentSheet(null)}
+          onHistory={() => {
+            setHistoryFor(studentSheet);
+            setStudentSheet(null);
+          }}
+          onClear={() => {
+            setStatus(studentSheet.studentId, null);
+            setStudentSheet(null);
+          }}
+        />
+      )}
 
       {summaryOpen && (
         <EndDayModal
@@ -568,6 +707,7 @@ export function AttendanceClient({
           absentTemplate={absentTemplate}
           lateTemplate={lateTemplate}
           dayLabel={dayLabel}
+          dayDate={selectedDay?.day_date ?? todayIso}
         />
       )}
 
@@ -593,8 +733,12 @@ function AutoPointsSettingsModal({ seasonId, onClose }: { seasonId: string; onCl
     if (!settings) return;
     setSaving(true);
     setSaved(false);
-    await saveAutoPointsSettingsAction(seasonId, settings);
+    const res = await saveAutoPointsSettingsAction(seasonId, settings).catch(() => ({ error: "network" }));
     setSaving(false);
+    if (res.error) {
+      toast.error("تعذّر حفظ الإعدادات");
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
   };
@@ -734,17 +878,57 @@ function AttendanceHistoryModal({
   );
 }
 
-function StatChip({ label, count, tone }: { label: string; count: number; tone: string }) {
+function SaveDot({ saving, failed }: { saving: boolean; failed: boolean }) {
+  if (failed) return <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-danger mx-1 align-middle" title="لم يُحفظ" />;
+  if (saving)
+    return (
+      <span
+        className="inline-block h-3 w-3 shrink-0 rounded-full border-2 border-brand-soft border-t-brand animate-spin mx-1 align-middle"
+        title="جارِ الحفظ"
+      />
+    );
+  return null;
+}
+
+/** خيارات الطالب (من الضغط على اسمه): تواصل، مسيرة الحضور، ومسح حالة اليوم إن سُجّلت خطأً. */
+function StudentSheet({
+  row,
+  canClear,
+  onClose,
+  onHistory,
+  onClear,
+}: {
+  row: Row;
+  canClear: boolean;
+  onClose: () => void;
+  onHistory: () => void;
+  onClear: () => void;
+}) {
+  const itemClass =
+    "flex w-full items-center gap-(--space-3) h-12 px-(--space-3) rounded-(--radius-sm) text-[15px] font-semibold text-ink hover:bg-surface-sunken";
   return (
-    <div
-      className="rounded-(--radius-sm) border-bold border-line-strong px-(--space-3) py-(--space-2) text-center"
-      style={{ backgroundColor: tone === "neutral" ? "var(--color-neutral-soft)" : `var(--color-${tone}-soft)` }}
-    >
-      <p className="text-[20px] font-bold" style={{ color: tone === "neutral" ? "var(--color-ink-muted)" : `var(--color-${tone})` }}>
-        {count}
+    <Modal title={row.fullName} onClose={onClose} maxWidth="420px">
+      <p className="-mt-(--space-3) mb-(--space-3) text-[13px] text-ink-muted">
+        #{row.code}
+        {row.circleName ? ` · ${row.circleName}` : ""}
+        {row.groupName ? ` · ${row.groupName}` : ""}
       </p>
-      <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
-    </div>
+      <div className="space-y-1 pb-[env(safe-area-inset-bottom)]">
+        {row.guardianPhone && (
+          <a href={buildWaMeLink(row.guardianPhone, "السلام عليكم")} target="_blank" rel="noopener noreferrer" className={itemClass}>
+            <MessageCircle size={18} className="text-success" /> واتساب ولي الأمر
+          </a>
+        )}
+        <button type="button" onClick={onHistory} className={itemClass}>
+          <History size={18} className="text-ink-muted" /> مسيرة الحضور هذا الموسم
+        </button>
+        {canClear && row.status && (
+          <button type="button" onClick={onClear} className={`${itemClass} text-danger`}>
+            <Eraser size={18} /> مسح حالة اليوم ({STATUS_META[row.status].label})
+          </button>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -758,6 +942,7 @@ function EndDayModal({
   absentTemplate,
   lateTemplate,
   dayLabel,
+  dayDate,
 }: {
   onOpenPoints: () => void;
   rows: Row[];
@@ -768,6 +953,7 @@ function EndDayModal({
   absentTemplate: string;
   lateTemplate: string;
   dayLabel: string;
+  dayDate: string;
 }) {
   const absentRows = rows.filter((r) => r.status === "absent");
   const lateRows = rows.filter((r) => r.status === "late");
@@ -781,7 +967,8 @@ function EndDayModal({
       name: r.fullName,
       program: programInfo.program_name,
       mosque: programInfo.mosque_name,
-      date: hijriDate(new Date()),
+      // تاريخ اليوم المعروض في الكشف، لا تاريخ اليوم الحالي (قد يُرسَل عن يوم سابق)
+      date: hijriDate(dayDate),
       day: dayLabel.split(" ")[0],
       circle: r.circleName ?? "",
     } as WhatsappVariables);
@@ -790,7 +977,7 @@ function EndDayModal({
 
   const handleAutoSend = async () => {
     setAutoSendState("sending");
-    const items = targets.map((r) => ({
+    const items = targets.filter((r) => r.guardianPhone).map((r) => ({
       studentId: r.studentId,
       phone: r.guardianPhone,
       message: buildMessage(r, r.status === "absent" ? absentTemplate : lateTemplate),
@@ -825,7 +1012,7 @@ function EndDayModal({
           <div>
             {autoSendState === "idle" && (
               <Button size="sm" className="w-full mb-(--space-3)" onClick={handleAutoSend}>
-                <Send size={14} /> محاولة الإرسال التلقائي عبر WhatsApp Cloud API
+                <Send size={14} /> إرسال تلقائي للجميع
               </Button>
             )}
             {autoSendState === "sending" && (
@@ -862,6 +1049,9 @@ function EndDayModal({
                         {r.status === "absent" ? "غائب" : "متأخر"}
                       </Badge>
                     </div>
+                    {!r.guardianPhone ? (
+                      <span className="text-[12px] font-semibold text-ink-faint">لا يوجد رقم</span>
+                    ) : (
                     <a
                       href={buildWaMeLink(r.guardianPhone, buildMessage(r, template))}
                       target="_blank"
@@ -876,6 +1066,7 @@ function EndDayModal({
                     >
                       <MessageCircle size={14} /> {isSent ? "أُرسل" : "إرسال"}
                     </a>
+                    )}
                   </div>
                 );
               })}
@@ -985,39 +1176,6 @@ function PrintAttendanceModal({
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  allLabel,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  allLabel: string;
-  options: { id: string; name: string }[];
-}) {
-  return (
-    <div className="relative">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="appearance-none w-full h-11 rounded-(--radius-sm) border border-line bg-surface-raised pr-(--space-3) pl-9 text-sm text-ink hover:border-ink-muted truncate"
-      >
-        <option value="">{allLabel}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
     </div>
   );
 }

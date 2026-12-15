@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { todayRiyadh } from "@/lib/date";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyParentToken, PARENT_COOKIE_NAME } from "@/lib/parent-session";
@@ -23,7 +24,7 @@ export default async function ParentPortalPage() {
 
   const studentIds = students.map((s) => s.id);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayRiyadh();
 
   const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }] =
     await Promise.all([

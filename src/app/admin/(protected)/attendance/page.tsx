@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todayRiyadh } from "@/lib/date";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
 import { AttendanceClient } from "./attendance-client";
@@ -31,7 +32,7 @@ export default async function AttendancePage({
     .eq("season_id", currentSeason.id)
     .order("day_date");
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayRiyadh();
   const nonHolidayDays = (programDays ?? []).filter((d) => !d.is_holiday);
   let selectedDay = programDays?.find((d) => d.id === day);
   if (!selectedDay) {
