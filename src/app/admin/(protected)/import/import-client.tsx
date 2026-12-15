@@ -195,7 +195,14 @@ export function ImportClient({
   const runImport = async () => {
     if (toImport.length === 0) return;
     const rawBySource = new Map(rawRows.map((r) => [r.sourceRow, r]));
-    const payload = toImport.map((r) => rawBySource.get(r.sourceRow)!).filter(Boolean);
+    const payload = toImport
+      .map((r) => {
+        const raw = rawBySource.get(r.sourceRow);
+        if (!raw || !r.rawPatch) return raw;
+        const notes = [raw.notes, r.rawPatch.notes].filter(Boolean).join(" — ") || undefined;
+        return { ...raw, ...r.rawPatch, notes };
+      })
+      .filter((r): r is RawStudentRow => !!r);
 
     const final: FinalReport = {
       created: 0,
