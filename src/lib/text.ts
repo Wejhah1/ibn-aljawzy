@@ -40,6 +40,13 @@ export function arabicKey(value: string): string {
     .toLowerCase();
 }
 
+function containsRun(haystack: string[], run: string[], same: (a: string[], b: string[]) => boolean): boolean {
+  for (let i = 0; i + run.length <= haystack.length; i++) {
+    if (same(haystack.slice(i, i + run.length), run)) return true;
+  }
+  return false;
+}
+
 /** يركّب الاسم الكامل من أجزائه مع تجاهل الأجزاء الفارغة */
 export function composeFullName(...parts: (string | null | undefined)[]): string {
   // كثير من أولياء الأمور يكتبون الاسم كاملاً في خانة «الاسم الأول» ثم يكرّرون اسم الأب
@@ -60,6 +67,9 @@ export function composeFullName(...parts: (string | null | undefined)[]): string
       out = cur;
     } else if (prev.length >= 2 && prev.length > cur.length && same(prev.slice(-cur.length), cur)) {
       // الجزء الحالي مكرّر في نهاية الجزء السابق
+    } else if (out.length >= 3 && out.length > cur.length && containsRun(out.slice(1), cur, same)) {
+      // الاسم الكامل كُتب في الخانة الأولى، والجزء الحالي موجود فيه أصلاً
+      // (مثل: «عبدالرحمن جمال إبراهيم الحسن» + «جمال» + «الحسن»)
     } else {
       // تداخل جزئي: نهاية الجزء السابق = بداية الحالي
       let k = 0;
