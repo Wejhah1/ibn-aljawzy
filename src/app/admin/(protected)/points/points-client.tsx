@@ -314,7 +314,6 @@ function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: string; rule
     ["حفظ", "حفظ اليوم", r.hifz, (v) => setR({ ...r, hifz: v })],
     ["مراجعة", "مراجعة اليوم", r.murajaa, (v) => setR({ ...r, murajaa: v })],
     ["تسميع", "زيادة من سمّع «ممتاز»", r.best, (v) => setR({ ...r, best: v })],
-    ["ختمة", "إتمام جزء واختباره", r.juz, (v) => setR({ ...r, juz: v })],
   ];
   const save = async () => {
     setSaving(true);
@@ -337,7 +336,7 @@ function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: string; rule
       </div>
       <fieldset disabled={!on} className="list" style={on ? undefined : { opacity: 0.5 }}>
         {rows.map(([ic, t, v, set]) => {
-          const step = t.startsWith("إتمام") ? 10 : v > 5 ? 5 : 1;
+          const step = v > 5 ? 5 : 1;
           const put = (n: number) => {
             set(Math.max(0, n));
             setDirty(true);
@@ -354,7 +353,7 @@ function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: string; rule
               <b className="w-[52px] text-center text-[21px]" dir="ltr">
                 +{v}
               </b>
-              <button type="button" className="sb2" aria-label={`زد نقاط ${t}`} onClick={() => put(v + (v >= 5 ? Math.max(5, step) : 1))}>
+              <button type="button" className="sb2" aria-label={`زد نقاط ${t}`} onClick={() => put(v + (v >= 5 ? 5 : 1))}>
                 +
               </button>
             </div>

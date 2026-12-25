@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProgramInfo } from "@/lib/settings";
+import { listDocs } from "@/lib/docs";
+import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { SettingsClient } from "./settings-client";
 
 export default async function SettingsPage() {
@@ -26,8 +28,12 @@ export default async function SettingsPage() {
     .order("created_at", { ascending: false })
     .limit(100);
 
+  const [{ data: circles }, teachers] = await Promise.all([supabase.from("circles").select("id, name"), listDocs<{ circleId: string }>(supabase, "teacher")]);
+
   return (
     <SettingsClient
+      circles={sortCircles(circles ?? []).map((c) => ({ id: c.id, name: circleStyle(c.name).short }))}
+      teacherOf={Object.fromEntries(teachers.map((t) => [t.key, t.value.circleId]))}
       myRole={myProfile?.role ?? "data_entry"}
       programInfo={programInfo}
       templates={templates ?? []}

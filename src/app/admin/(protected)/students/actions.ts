@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getDoc, putDoc } from "@/lib/docs";
+import type { StudentExtra } from "@/lib/tasmee";
 import { cleanText, composeFullName, toEnglishDigits } from "@/lib/text";
 import { normalizePhone } from "@/lib/phone";
 import { parseNationalId, type IdType } from "@/lib/student-import";
@@ -267,6 +269,20 @@ export async function bulkDeleteStudentsAction(studentIds: string[]) {
   }
   revalidatePath("/admin/students");
   return { errors };
+}
+
+export async function setJuzAction(studentId: string, juz: number): Promise<{ error?: string }> {
+  if (!Number.isInteger(juz) || juz < 0 || juz > 30) return { error: "من 0 إلى 30" };
+  const supabase = await createClient();
+  const { data: staff } = await supabase.rpc("is_staff");
+  if (!staff) return { error: "غير مصرّح" };
+  try {
+    const old = await getDoc<StudentExtra>(supabase, "student_extra", studentId);
+    await putDoc(supabase, "student_extra", studentId, { ...old, juz });
+  } catch {
+    return { error: "لم يُحفظ، جرّب مرة أخرى" };
+  }
+  return {};
 }
 
 export async function resolveStudentFlagAction(studentFlagId: string, studentId: string) {

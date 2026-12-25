@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { deleteDoc, putDoc } from "@/lib/docs";
 import type { Json } from "@/lib/supabase/types";
 
 export type FormState = { error?: string; success?: boolean } | null;
@@ -105,6 +106,8 @@ export async function inviteUserAction(_prev: FormState, formData: FormData): Pr
   if (role !== "data_entry") {
     await admin.from("profiles").update({ role }).eq("id", data.user!.id);
   }
+  const circleId = String(formData.get("circle_id") ?? "");
+  if (circleId && role !== "admin" && data.user) await putDoc(admin, "teacher", data.user.id, { circleId });
 
   revalidatePath("/admin/settings");
   return { success: true };
@@ -115,6 +118,23 @@ export async function updateUserRoleAction(userId: string, role: "admin" | "supe
   if (!ok) return;
   await supabase.from("profiles").update({ role }).eq("id", userId);
   revalidatePath("/admin/settings");
+}
+
+/** المعلم يرى حلقته فقط. قيمة فارغة تعيد الحساب إلى لوحة الإدارة. */
+export async function setTeacherCircleAction(userId: string, circleId: string): Promise<{ error?: string }> {
+  const { ok, supabase } = await requireAdmin();
+  if (!ok) return { error: "هذا متاح للمدير فقط" };
+  try {
+    if (circleId) {
+      const { data } = await supabase.from("circles").select("id").eq("id", circleId).maybeSingle();
+      if (!data) return { error: "الحلقة غير موجودة" };
+      await putDoc(supabase, "teacher", userId, { circleId });
+    } else await deleteDoc(supabase, "teacher", userId);
+  } catch {
+    return { error: "لم يُحفظ، جرّب مرة أخرى" };
+  }
+  revalidatePath("/admin/settings");
+  return {};
 }
 
 export async function toggleUserActiveAction(userId: string, isActive: boolean) {

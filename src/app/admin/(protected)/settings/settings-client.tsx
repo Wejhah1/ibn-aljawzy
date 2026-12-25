@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "sonner";
 import { useActionState, useEffect, useState } from "react";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ import {
   inviteUserAction,
   updateUserRoleAction,
   toggleUserActiveAction,
+  setTeacherCircleAction,
   changePasswordAction,
   type FormState,
 } from "./actions";
@@ -63,6 +65,8 @@ interface AuditRow {
 }
 
 export function SettingsClient({
+  circles,
+  teacherOf,
   myRole,
   programInfo,
   templates,
@@ -71,6 +75,8 @@ export function SettingsClient({
   auditLog,
   currentUserId,
 }: {
+  circles: CircleOption[];
+  teacherOf: Record<string, string>;
   myRole: string;
   programInfo: ProgramInfo;
   templates: Template[];
@@ -102,7 +108,7 @@ export function SettingsClient({
 
       {tab === "program" && <ProgramInfoTab initial={programInfo} />}
       {tab === "whatsapp" && <WhatsappTab templates={templates} cloudApiEnabled={cloudApiEnabled} />}
-      {tab === "users" && <UsersTab profiles={profiles} isAdmin={isAdmin} currentUserId={currentUserId} />}
+      {tab === "users" && <UsersTab circles={circles} teacherOf={teacherOf} profiles={profiles} isAdmin={isAdmin} currentUserId={currentUserId} />}
       {tab === "audit" && <AuditTab rows={auditLog} />}
       {tab === "security" && <SecurityTab />}
     </main>
@@ -229,7 +235,9 @@ function TemplateEditModal({ template, onClose }: { template: Template; onClose:
   );
 }
 
-function UsersTab({ profiles, isAdmin, currentUserId }: { profiles: Profile[]; isAdmin: boolean; currentUserId: string }) {
+type CircleOption = { id: string; name: string };
+
+function UsersTab({ circles, teacherOf, profiles, isAdmin, currentUserId }: { circles: CircleOption[]; teacherOf: Record<string, string>; profiles: Profile[]; isAdmin: boolean; currentUserId: string }) {
   const [inviteOpen, setInviteOpen] = useState(false);
 
   return (
@@ -269,6 +277,25 @@ function UsersTab({ profiles, isAdmin, currentUserId }: { profiles: Profile[]; i
               ) : (
                 <Badge tone="neutral">{p.role === "admin" ? "مدير" : p.role === "supervisor" ? "مشرف" : "إدخال بيانات"}</Badge>
               )}
+              {isAdmin && p.role !== "admin" && (
+                <select
+                  aria-label={`حلقة ${p.full_name}`}
+                  defaultValue={teacherOf[p.id] ?? ""}
+                  onChange={async (e) => {
+                    const r = await setTeacherCircleAction(p.id, e.target.value);
+                    if (r.error) toast.error(r.error);
+                    else toast.success(e.target.value ? "صار معلمًا، ويرى حلقته فقط" : "عاد إلى لوحة الإدارة");
+                  }}
+                  className="h-9 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
+                >
+                  <option value="">ليس معلمًا</option>
+                  {circles.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      معلم {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {isAdmin && p.id !== currentUserId && (
                 <Button size="sm" variant="ghost" onClick={() => toggleUserActiveAction(p.id, !p.is_active)}>
                   {p.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -280,12 +307,12 @@ function UsersTab({ profiles, isAdmin, currentUserId }: { profiles: Profile[]; i
         ))}
       </div>
 
-      {inviteOpen && <InviteUserModal onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && <InviteUserModal circles={circles} onClose={() => setInviteOpen(false)} />}
     </div>
   );
 }
 
-function InviteUserModal({ onClose }: { onClose: () => void }) {
+function InviteUserModal({ circles, onClose }: { circles: CircleOption[]; onClose: () => void }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(inviteUserAction, null);
   useEffect(() => {
     if (state?.success) onClose();
@@ -317,6 +344,17 @@ function InviteUserModal({ onClose }: { onClose: () => void }) {
             <option value="data_entry">إدخال بيانات</option>
             <option value="supervisor">مشرف</option>
             <option value="admin">مدير</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="circle_id">إن كان معلمًا، ما حلقته؟</Label>
+          <select id="circle_id" name="circle_id" defaultValue="" className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink">
+            <option value="">ليس معلمًا</option>
+            {circles.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           </select>
         </div>
         {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}

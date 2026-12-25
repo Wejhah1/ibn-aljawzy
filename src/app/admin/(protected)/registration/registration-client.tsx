@@ -1,0 +1,221 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import type { Application } from "@/lib/registration";
+import { CLOSE, SEATS } from "@/lib/registration-options";
+import { circleStyle, fullCircle } from "@/lib/id/circles";
+import { count, firstName, shortName } from "@/lib/id/words";
+import { hijriDateTime } from "@/lib/date";
+import { buildWaMeLink } from "@/lib/whatsapp";
+import { Art, Head, Icon, Section, ShamsaSmall } from "@/components/id/ui";
+import { Chips, Sheet } from "@/components/id/controls";
+import { HeadTools } from "@/components/layout/head-tools";
+import { acceptApplicationAction, closeRegistrationAction, declineApplicationAction, openRegistrationAction } from "./actions";
+
+type App = Application & { key: string };
+interface Props {
+  circles: { id: string; name: string }[];
+  open: { url: string; circles: { id: string; name: string }[]; seats: number; left: number; until: string } | null;
+  apps: App[];
+  trial: boolean;
+}
+
+export function RegistrationClient({ circles, open, apps, trial }: Props) {
+  const [pending, start] = useTransition();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [seats, setSeats] = useState<number>(10);
+  const [days, setDays] = useState<number>(7);
+  const [accept, setAccept] = useState<App | null>(null);
+  const [closing, setClosing] = useState(false);
+  const run = (act: () => Promise<{ error?: string }>, said: string, after?: () => void) =>
+    start(async () => {
+      const r = await act().catch(() => ({ error: "تعذّر الاتصال، جرّب مرة أخرى" }));
+      if (r.error) return void toast.error(r.error);
+      toast.success(said);
+      after?.();
+    });
+  const fresh = apps.filter((a) => a.status === "new");
+  const old = apps.filter((a) => a.status !== "new").slice(0, 30);
+  const share = async () => {
+    if (!open) return;
+    const text = `سجّل ابنك في حلقات مجمع الطرباق القرآني: ${open.url}`;
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text }).catch(() => {});
+    else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+
+  return (
+    <>
+      <Head title="التسجيل" sub={open ? `مفتوح حتى ${open.until}` : "مغلق، ولا يراه أحد"} actions={<HeadTools />} />
+      <main className="pad">
+        <div className="two">
+          <div className="grid content-start gap-[26px]">
+            {open ? (
+              <div className="coin">
+                <div className="bgs">
+                  <Art k="SH2" w={280} />
+                </div>
+                <span className="block">بقي</span>
+                <b className="text-[40px] leading-tight" style={{ color: "var(--gold)" }}>
+                  {count(open.left, "مقعد واحد", "مقعدان", "مقاعد", "مقعدًا")}
+                </b>
+                <p>
+                  {open.circles.map((c) => circleStyle(c.name).short).join("، ")}، {open.seats} في كل حلقة
+                </p>
+                <p dir="ltr" className="my-3 overflow-x-auto rounded-xl bg-white/10 px-3 py-2 text-left text-[14px] whitespace-nowrap">
+                  {open.url}
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button type="button" className="btn g" onClick={share}>
+                    <Icon name="إرسال" size={20} />
+                    أرسله
+                  </button>
+                  <button type="button" className="btn s" onClick={() => navigator.clipboard.writeText(open.url).then(() => toast.success("نُسخ الرابط"), () => toast.error("انسخه من الشاشة"))}>
+                    انسخه
+                  </button>
+                </div>
+                <div className="mt-3 flex justify-between">
+                  <a href={open.url} target="_blank" rel="noreferrer" className="lnk text-white!">
+                    شاهده كما يراه الأب
+                  </a>
+                  <button type="button" className="lnk text-white!" onClick={() => setClosing(true)}>
+                    أغلق التسجيل
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Section title="افتح التسجيل">
+                <div className="grid gap-5">
+                  <div>
+                    <b>أي حلقة فيها مكان؟</b>
+                    <div className="tiles mt-2">
+                      {circles.map((c) => {
+                        const s = circleStyle(c.name);
+                        const on = sel.has(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="tile"
+                            aria-pressed={on}
+                            style={on ? { background: s.color, color: "#fff" } : undefined}
+                            onClick={() =>
+                              setSel((x) => {
+                                const n = new Set(x);
+                                if (!n.delete(c.id)) n.add(c.id);
+                                return n;
+                              })
+                            }
+                          >
+                            <ShamsaSmall i={s.i} w={32} tone={on ? "w" : "c"} />
+                            <span>{s.short}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <b>كم مقعدًا في كل حلقة؟</b>
+                    <Chips items={SEATS.map((n) => [n, String(n)] as const)} value={seats} onChange={setSeats} />
+                  </div>
+                  <div>
+                    <b>متى يُغلق وحده؟</b>
+                    <Chips items={CLOSE.map(([t, d]) => [d, `بعد ${t}`] as const)} value={days} onChange={setDays} />
+                  </div>
+                  <button type="button" className="btn w" disabled={!sel.size || pending} onClick={() => run(() => openRegistrationAction([...sel], seats, days), "فُتح التسجيل، وهذا رابطه")}>
+                    {sel.size ? "افتح التسجيل وأنشئ الرابط" : "اختر حلقة أو أكثر"}
+                  </button>
+                </div>
+              </Section>
+            )}
+          </div>
+          <div className="grid content-start gap-[26px]">
+            <Section title={fresh.length ? `طلبات تنتظر ردك، ${fresh.length}` : "طلبات التسجيل"}>
+              {fresh.length ? (
+                <div className="grid gap-2.5">
+                  {fresh.map((a) => (
+                    <div key={a.key} className="wcard">
+                      <b className="text-[19px]">{a.name}</b>
+                      <p>
+                        عمره {a.age}، ويحفظ {a.memorized}
+                      </p>
+                      <small>
+                        <span dir="ltr">{a.phone}</span>، {hijriDateTime(a.at)}
+                      </small>
+                      <div className="mt-3 flex gap-2.5">
+                        <button type="button" className="btn flex-1" onClick={() => setAccept(a)}>
+                          اقبله
+                        </button>
+                        <button type="button" className="btn s flex-1" disabled={pending} onClick={() => run(() => declineApplicationAction(a.key), `اعتُذر من ${firstName(a.name)}`)}>
+                          اعتذر
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="wcard text-center">{open ? "لم يصل طلب بعد. أرسل الرابط في مجموعة الحي." : "تظهر هنا الطلبات بعد أن تفتح التسجيل."}</p>
+              )}
+            </Section>
+            {old.length > 0 && (
+              <Section title="رددت عليهم">
+                <div className="list">
+                  {old.map((a) => (
+                    <div key={a.key} className="li">
+                      <span className="x">
+                        <b>{shortName(a.name)}</b>
+                        <small>{a.status === "accepted" ? `قُبل في ${circleStyle(a.circle).short}` : "اعتُذر منه"}</small>
+                      </span>
+                      {!trial && (
+                        <a
+                          className="lnk"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={buildWaMeLink(
+                            a.phone,
+                            a.status === "accepted"
+                              ? `السلام عليكم. قُبل ${firstName(a.name)} في حلقة ${fullCircle(a.circle)} بمجمع الطرباق القرآني. ننتظره بعد صلاة العصر بإذن الله.`
+                              : `السلام عليكم. نشكر لكم رغبتكم في تسجيل ${firstName(a.name)} في مجمع الطرباق القرآني. اكتملت المقاعد هذه المرة، ونسعد به في التسجيل القادم بإذن الله.`
+                          )}
+                        >
+                          أخبر والده
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+          </div>
+        </div>
+      </main>
+      {accept && (
+        <Sheet label="قبول الطالب" onClose={() => setAccept(null)}>
+          <b className="text-[22px]">في أي حلقة {firstName(accept.name)}؟</b>
+          <div className="tiles mt-3">
+            {(open?.circles.length ? [...open.circles, ...circles.filter((c) => !open.circles.some((o) => o.id === c.id))] : circles).map((c) => (
+              <button key={c.id} type="button" className="tile" disabled={pending} onClick={() => run(() => acceptApplicationAction(accept.key, c.id), trial ? "قُبل في التجربة، ولم يُضف طالب حقيقي" : `أُضيف ${firstName(accept.name)} إلى الحلقة`, () => setAccept(null))}>
+                <ShamsaSmall i={circleStyle(c.name).i} w={32} />
+                <span>{circleStyle(c.name).short}</span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {closing && (
+        <Sheet label="إغلاق التسجيل" onClose={() => setClosing(false)} maxWidth="440px">
+          <b className="text-[22px]">إغلاق التسجيل؟</b>
+          <p className="mt-1">من يفتح الرابط بعدها يرى أن التسجيل مغلق. الطلبات التي وصلت تبقى عندك.</p>
+          <div className="mt-5 flex gap-2.5">
+            <button type="button" className="btn flex-1" disabled={pending} onClick={() => run(closeRegistrationAction, "أُغلق التسجيل", () => setClosing(false))}>
+              أغلقه
+            </button>
+            <button type="button" className="btn s flex-1" onClick={() => setClosing(false)}>
+              رجوع
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}

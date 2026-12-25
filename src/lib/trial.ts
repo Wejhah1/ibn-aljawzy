@@ -15,7 +15,7 @@ export const TRIAL_PREFIX = "trial:";
 type Row = Record<string, unknown>;
 const ATT = `${TRIAL_PREFIX}overlay:attendance`;
 const PTS = `${TRIAL_PREFIX}overlay:points`;
-const READ_RPC = /\/rpc\/(public_|is_staff|is_admin|next_student_code)/;
+const READ_RPC = /\/rpc\/(public_|is_staff|is_admin)/;
 
 const json = (value: unknown, status = 200, headers?: HeadersInit) =>
   new Response(value === undefined ? null : JSON.stringify(value), {
@@ -73,6 +73,7 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
     ]);
     return json(id);
   }
+  if (table === "rpc/next_student_code") return json("0000"); // لا نحجز رقمًا حقيقيًا
   if (table?.startsWith("rpc/")) return json(randomUUID());
   if (!table) return json({ error: "trial", message: "غير متاح في نسخة التجربة" }, 403);
 
@@ -161,6 +162,8 @@ export const trialFetch: typeof fetch = async (input, init) => {
   const method = (init?.method ?? "GET").toUpperCase();
   const body = typeof init?.body === "string" ? init.body : "";
 
+  // كلمة المرور حقيقية ومشتركة مع الموقع الحالي، فلا تُغيَّر من التجربة
+  if (method === "PUT" && url.pathname === "/auth/v1/user") return json({ msg: "تغيير كلمة المرور متوقف في التجربة", code: 403 }, 403);
   if (url.pathname.startsWith("/auth/v1/") && (method === "GET" || !url.pathname.startsWith("/auth/v1/admin/"))) return fetch(input, init);
   if (method === "HEAD") return fetch(input, init);
   if (method === "GET" || READ_RPC.test(url.pathname)) return overlay(url, await fetch(input, init));

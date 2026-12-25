@@ -6,6 +6,7 @@ import { verifyParentToken, PARENT_COOKIE_NAME } from "@/lib/parent-session";
 import { getRemoteStudyEnabled } from "@/lib/settings";
 import { getDoc, listDocs } from "@/lib/docs";
 import type { Leave, StudentExtra, Tasmee } from "@/lib/tasmee";
+import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { getLeaders } from "@/lib/leaders";
 import { getOpenDays } from "@/lib/days";
 import { getProgramInfo } from "@/lib/settings";
@@ -91,6 +92,9 @@ export default async function ParentPortalPage() {
     ]);
   const leaves = days?.next ? await listDocs<Leave>(admin, "leave", { prefix: `${days.next.date}:` }) : [];
 
+  const exam = await getDoc<Exam>(admin, "exam", "current");
+  const results = exam?.published ? await Promise.all(studentIds.map((id) => getDoc<ExamResult>(admin, "exam_result", `${exam.date}:${id}`))) : [];
+
   const lastDays = [...(recentDays ?? [])].reverse();
 
   if (parentNotes?.length) {
@@ -130,6 +134,7 @@ export default async function ParentPortalPage() {
       attendanceRate,
       rank: leaders.all.findIndex((l) => l.id === s.id) + 1,
       juz: extras[k]?.juz ?? null,
+      examScore: results[k] ? totalScore(results[k]) : null,
       tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by })).reverse(),
       onLeave: leaves.some((l) => l.key.endsWith(s.id)),
       recentDays: lastDays.map((d) => ({ date: d.day_date, status: statusByDay.get(d.id) ?? null })),

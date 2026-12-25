@@ -31,6 +31,7 @@ interface Student {
   totalPoints: number;
   rank: number;
   juz: number | null;
+  examScore: number | null;
   onLeave: boolean;
   tasmee: { date: string; h: number | null; m: number | null; by: string }[];
   attendance: Record<Status, number>;
@@ -207,6 +208,7 @@ function Home({ s, students, today, next, pick, go }: { s: Student; students: St
               </div>
             )}
             <div className="list">
+              {s.examScore !== null && <Row start={<Sq icon="اختبار" />} title={`نتيجة الاختبار الشهري، ${s.examScore} من 100`} sub={`درجات ${name} في كل جانب`} end={<Go />} href={`/portal/report?student=${s.id}&kind=exam`} />}
               <Row start={<Sq icon="تقرير" />} title="تقرير الأسبوع" sub={`حضور ${name} وتسميعه في صفحة`} end={<Go />} href={`/portal/report?student=${s.id}&kind=week`} />
               <Row start={<Sq icon="جدول" />} title="تقرير الشهر" sub="احفظه صورة أو اطبعه" end={<Go />} href={`/portal/report?student=${s.id}&kind=month`} />
               <Row start={<Sq icon="رسالة" />} title="الرسائل" sub={note?.message ?? "راسل إدارة الحلقات"} end={<Go />} onClick={() => go(3)} />

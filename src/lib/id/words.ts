@@ -21,3 +21,9 @@ export const publicName = (full: string) => {
   const rest = full.trim().slice(f.length).trim();
   return rest ? `${f} ${rest.replace(/^ال/, "")[0]}.` : f;
 };
+/** الاسم الأول والأخير، للقوائم الضيقة */
+export const shortName = (full: string) => {
+  const f = firstName(full);
+  const last = full.trim().split(/\s+/).at(-1) ?? "";
+  return f.includes(last) ? f : `${f} ${last}`;
+};

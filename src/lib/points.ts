@@ -14,10 +14,8 @@ export interface PointRules {
   murajaa: number;
   /** زيادة لمن أخذ «ممتاز» في الحفظ */
   best: number;
-  /** إتمام جزء واختباره */
-  juz: number;
 }
-export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, murajaa: 5, best: 5, juz: 100 };
+export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, murajaa: 5, best: 5 };
 
 export function tasmeePoints(rules: PointRules, h: number | null, m: number | null): { points: number; reason: string }[] {
   if (!rules.on) return [];

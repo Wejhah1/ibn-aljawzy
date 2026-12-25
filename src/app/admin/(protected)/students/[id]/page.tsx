@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getDoc } from "@/lib/docs";
+import type { StudentExtra } from "@/lib/tasmee";
 import { StudentProfileClient } from "./student-profile-client";
 
 export default async function StudentProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -64,8 +66,11 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
     await supabase.from("parent_notes").update({ is_read_by_admin: true }).eq("student_id", id).eq("sender", "parent");
   }
 
+  const extra = await getDoc<StudentExtra>(supabase, "student_extra", id);
+
   return (
     <StudentProfileClient
+      juz={extra?.juz ?? null}
       student={student}
       enrollments={enrollments ?? []}
       attendanceBySeasonStatus={attendanceBySeasonStatus}

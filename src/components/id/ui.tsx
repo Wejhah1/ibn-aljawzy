@@ -51,6 +51,7 @@ export function Head({
   i = -1,
   round,
   back,
+  onBack,
   actions,
   children,
 }: {
@@ -59,6 +60,8 @@ export function Head({
   i?: number;
   round?: boolean;
   back?: string;
+  /** رجوع داخل الشاشة نفسها */
+  onBack?: () => void;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -70,6 +73,11 @@ export function Head({
           <Link href={back} className="ib" aria-label="رجوع">
             <Icon name="رجوع" size={22} />
           </Link>
+        )}
+        {onBack && (
+          <button type="button" onClick={onBack} className="ib" aria-label="رجوع">
+            <Icon name="رجوع" size={22} />
+          </button>
         )}
         <h1>{title}</h1>
         {actions}

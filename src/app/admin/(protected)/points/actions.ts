@@ -98,7 +98,7 @@ export async function savePointRulesAction(rules: PointRules) {
   const { data: ok } = await db.rpc("is_staff");
   if (!ok) return { error: "غير مصرّح" };
   const n = (v: number) => Math.max(0, Math.min(1000, Math.round(Number(v) || 0)));
-  await putDoc(db, "rules", "points", { on: !!rules.on, hifz: n(rules.hifz), murajaa: n(rules.murajaa), best: n(rules.best), juz: n(rules.juz) });
+  await putDoc(db, "rules", "points", { on: !!rules.on, hifz: n(rules.hifz), murajaa: n(rules.murajaa), best: n(rules.best) });
   revalidatePath("/admin/points");
   return { error: undefined };
 }

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { notifyAchievementUnlocked, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
 import { studentSearchFilter } from "@/lib/text";
 import { MEDALS } from "@/lib/id/levels";
+import { getDoc, putDocs } from "@/lib/docs";
+import type { StudentExtra } from "@/lib/tasmee";
 import { awardPointsAction } from "../points/actions";
 
 export type FormState = { error?: string; success?: boolean } | null;
@@ -215,6 +217,12 @@ export async function grantMedalAction(
     if (points) {
       const res = await awardPointsAction(studentIds, points, `وسام ${medal.name}`);
       if (res.error) return { error: "مُنح الوسام ولم تُحفظ نقاطه" };
+    }
+    // وسام الجزء يزيد عدّاد أجزائه، وختم القرآن يكمله
+    if (medal.name === "أتمّ جزءًا" || medal.name === "ختم القرآن") {
+      const old = await Promise.all(studentIds.map((s) => getDoc<StudentExtra>(supabase, "student_extra", s)));
+      await putDocs(supabase, "student_extra", studentIds.map((s, k) => ({ key: s, value: { ...old[k], juz: medal.name === "ختم القرآن" ? 30 : Math.min(30, (old[k]?.juz ?? 0) + 1) } })));
+      revalidatePath(`/admin/students/${studentIds[0]}`);
     }
     await Promise.allSettled(studentIds.map((s) => notifyAchievementUnlocked(s, medal.name)));
   }

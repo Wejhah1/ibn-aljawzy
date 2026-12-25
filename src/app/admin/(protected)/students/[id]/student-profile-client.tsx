@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
+import { StudentLinks } from "./student-links";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { removePointTransactionsAction } from "../../points/actions";
@@ -110,6 +111,7 @@ function one<T>(v: T | T[] | null): T | null {
 }
 
 export function StudentProfileClient({
+  juz,
   student,
   enrollments,
   attendanceBySeasonStatus,
@@ -126,6 +128,7 @@ export function StudentProfileClient({
   parentNotes,
   pointTransactions,
 }: {
+  juz: number | null;
   student: Student;
   enrollments: Enrollment[];
   attendanceBySeasonStatus: Record<string, Record<string, number>>;
@@ -221,6 +224,8 @@ export function StudentProfileClient({
           </div>
         )}
       </Card>
+
+      <StudentLinks id={student.id} juz={juz} points={currentEnrollment?.total_points ?? 0} />
 
       {currentSeason && (
         <Card className="mb-(--space-6)">
