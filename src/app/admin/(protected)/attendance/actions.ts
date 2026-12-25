@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
+import { listDocs, putDocs } from "@/lib/docs";
+import { getRoster, getSeason } from "@/lib/roster";
+import { getTeacherCircle } from "@/lib/teacher";
+import type { DayEnd } from "@/app/teacher/actions";
 import { isTrial } from "@/lib/trial";
 import { MAJD } from "@/lib/trial-id";
 import { sendToMajd } from "@/lib/whatsapp-trial";
@@ -183,6 +187,48 @@ export async function bulkSendWhatsappAction(items: BulkWhatsappItem[]): Promise
   }
 
   return { fallback: false, sent, failed };
+}
+
+/** إنهاء اليوم من الإدارة: تنتهي كل حلقة اكتمل تحضيرها، ويُحفظ من أُرسلت رسالته حتى لا تتكرر من شاشة المعلم */
+export async function endDayForAllAction(dayId: string, sentIds: string[]): Promise<{ error?: string; ended: number; left: number }> {
+  const none = { ended: 0, left: 0 };
+  try {
+    const db = await createClient();
+    const { data: auth } = await db.auth.getUser();
+    const { data: staff } = await db.rpc("is_staff");
+    if (!auth.user || !staff) return { ...none, error: "غير مصرّح" };
+    const [{ data: day }, season, mine, { data: me }] = await Promise.all([
+      db.from("program_days").select("id, day_date").eq("id", dayId).maybeSingle(),
+      getSeason(db),
+      getTeacherCircle(db, auth.user.id),
+      db.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle(),
+    ]);
+    if (!day || !season || day.day_date > todayRiyadh()) return { ...none, error: "اليوم غير صالح" };
+    const [roster, { data: att }, before] = await Promise.all([
+      getRoster(db, season.id, mine ?? undefined),
+      db.from("attendance_records").select("student_id, program_day_id, status").eq("program_day_id", dayId),
+      listDocs<DayEnd>(db, "day_end", { prefix: `${day.day_date}:` }),
+    ]);
+    const status = new Map((att ?? []).map((a) => [a.student_id, a.status]));
+    const circles = [...new Set(roster.flatMap((s) => (s.circleId ? [s.circleId] : [])))];
+    const done = circles.filter((c) => roster.every((s) => s.circleId !== c || status.has(s.id)));
+    const sent = new Set(sentIds);
+    if (done.length)
+      await putDocs(
+        db,
+        "day_end",
+        done.map((c) => {
+          const key = `${day.day_date}:${c}`;
+          const old = before.find((d) => d.key === key)?.value;
+          const now = roster.filter((s) => s.circleId === c && sent.has(s.id) && status.get(s.id) === "absent").map((s) => s.id);
+          return { key, value: { at: old?.at ?? new Date().toISOString(), by: old?.by ?? me?.full_name ?? "", sent: [...new Set([...(old?.sent ?? []), ...now])] } satisfies DayEnd };
+        })
+      );
+    revalidatePath("/admin");
+    return { ended: done.length, left: circles.length - done.length };
+  } catch {
+    return { ...none, error: "تعذّر إنهاء اليوم، جرّب مرة أخرى" };
+  }
 }
 
 export interface AttendancePrintCircle {

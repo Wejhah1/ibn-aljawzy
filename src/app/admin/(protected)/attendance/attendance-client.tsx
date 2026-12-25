@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useSyncExternalStore } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { CardDescription } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import {
   clearAttendanceAction,
   bulkMarkPresentAction,
   bulkSendWhatsappAction,
+  endDayForAllAction,
   getStudentAttendanceHistoryAction,
   getAutoPointsSettingsAction,
   getAttendancePrintCirclesAction,
@@ -51,6 +52,8 @@ import { hijriDate, hijriFull, hijriWeekday } from "@/lib/date";
 import { LottieLoader } from "@/components/ui/lottie-loader";
 
 type Status = "present" | "absent" | "late" | "excused" | null;
+
+const noop = () => () => {};
 
 interface Row {
   studentId: string;
@@ -242,6 +245,8 @@ export function AttendanceClient({
   }, [initialRows, selectedDay?.id]);
 
   const [summaryOpen, setSummaryOpen] = useState(openSummary);
+  // نافذة الإنهاء قد تُفتح من الرابط: لا نرسمها قبل أن تستجيب الصفحة، حتى لا تضيع ضغطة
+  const live = useSyncExternalStore(noop, () => true, () => false);
   const [pointsSettingsOpen, setPointsSettingsOpen] = useState(false);
   const [studentSheet, setStudentSheet] = useState<Row | null>(null);
   const [historyFor, setHistoryFor] = useState<Row | null>(null);
@@ -567,7 +572,7 @@ export function AttendanceClient({
         />
       )}
 
-      {summaryOpen && (
+      {live && summaryOpen && (
         <EndDayModal
           rows={rows}
           seasonId={seasonId}
@@ -833,6 +838,19 @@ function EndDayModal({
   const [autoSendState, setAutoSendState] = useState<"idle" | "sending" | "fallback" | "done">("idle");
   const [autoFailed, setAutoFailed] = useState<{ studentId: string; error: string }[]>([]);
 
+  const [ending, setEnding] = useState(false);
+  const end = async () => {
+    if (!dayId) return;
+    setEnding(true);
+    const r = await endDayForAllAction(dayId, [...sent]).catch(() => ({ error: "تعذّر إنهاء اليوم، تأكد من الاتصال", ended: 0, left: 0 }));
+    setEnding(false);
+    if (r.error) return void toast.error(r.error);
+    if (!r.ended) return void toast.error("لم يكتمل تحضير أي حلقة بعد");
+    if (r.left) toast(`انتهى يوم الحلقات المكتملة، وباقي ${r.left === 1 ? "حلقة" : r.left === 2 ? "حلقتان" : `${r.left} حلقات`} بلا تحضير كامل`);
+    else toast.success("انتهى اليوم");
+    onClose();
+  };
+
   const buildMessage = (r: Row, template: string) =>
     fillTemplate(template, {
       name: r.fullName,
@@ -946,15 +964,17 @@ function EndDayModal({
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-(--space-2)">
-          <Button variant="outline" onClick={() => setPrintOpen(true)} disabled={!dayId}>
-            <Printer size={16} /> طباعة حضور اليوم
+        <div className="grid gap-(--space-2) pt-(--space-2)">
+          <Button className="w-full" onClick={end} disabled={!dayId || ending || autoSendState === "sending"}>
+            {ending ? "لحظة" : "أنهِ اليوم"}
           </Button>
-          <div className="flex items-center gap-(--space-2)">
-            <Button variant="ghost" className="md:hidden" onClick={onOpenPoints}>
-              <Settings2 size={16} /> النقاط
+          <div className="flex flex-wrap items-center justify-center gap-(--space-2)">
+            <Button variant="ghost" onClick={() => setPrintOpen(true)} disabled={!dayId}>
+              <Printer size={16} /> طباعة الحضور
             </Button>
-            <Button onClick={onClose}>تم</Button>
+            <Button variant="ghost" className="md:hidden" onClick={onOpenPoints}>
+              <Settings2 size={16} /> نقاط الحضور
+            </Button>
           </div>
         </div>
       </div>

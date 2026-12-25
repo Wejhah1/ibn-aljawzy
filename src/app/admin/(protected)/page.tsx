@@ -8,11 +8,12 @@ import type { Application } from "@/lib/registration";
 import type { Exam } from "@/lib/exam";
 import { hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
-import { balance } from "@/lib/id/words";
+import { buildWaMeLink } from "@/lib/whatsapp";
+import { balance, nStudents, shortName } from "@/lib/id/words";
 import { Arch, Art, Go, Head, Icon, Row, Section, Shamsa, Sq } from "@/components/id/ui";
 import { HeadTools, SearchBar } from "@/components/layout/head-tools";
 
-/** الرئيسية لعمل اليوم فقط: تحضير اليوم، ثم النقاط، ثم ما ينتظر ردًا إن وُجد. وكل ما سواه في «المزيد». */
+/** الرئيسية لعمل اليوم فقط: تحضير اليوم، ثم المطلوب الآن إن وُجد، ثم النقاط. وكل ما سواه في «المزيد». */
 export default async function DashboardPage() {
   const db = await createClient();
   const season = await getSeason(db);
@@ -32,17 +33,23 @@ export default async function DashboardPage() {
       </>
     );
 
-  const [roster, days, { today: points }, exam, apps] = await Promise.all([
+  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }] = await Promise.all([
     getRoster(db, season.id),
     getOpenDays(db, season.id),
     getPointsLog(db, season.id, 1),
     getDoc<Exam>(db, "exam", "current"),
     listDocs<Application>(db, "application"),
+    db.from("circles").select("id, teacher_name, teacher_phone"),
+    db.from("parent_notes").select("id, student_id, message, created_at").eq("sender", "parent").eq("is_read_by_admin", false).order("created_at", { ascending: false }).limit(50),
   ]);
   const day = days.today ?? days.last;
-  const [{ data: att }, ended] = await Promise.all([
+  // آخر يوم مضى قبل اليوم: نذكّر به إن بقي ناقصًا
+  const prev = days.past.filter((d) => d.date < iso).at(-1);
+  const [{ data: att }, ended, { data: prevAtt }, prevEnded] = await Promise.all([
     day ? db.from("attendance_records").select("student_id, program_day_id, status").eq("program_day_id", day.id) : Promise.resolve({ data: [] }),
     day ? listDocs(db, "day_end", { prefix: `${day.date}:` }) : Promise.resolve([]),
+    prev ? db.from("attendance_records").select("student_id, program_day_id, status").eq("program_day_id", prev.id) : Promise.resolve({ data: [] }),
+    prev ? listDocs(db, "day_end", { prefix: `${prev.date}:` }) : Promise.resolve([]),
   ]);
   const status = new Map((att ?? []).map((a) => [a.student_id, a.status]));
   const byCircle = new Map<string, { id: string; name: string; n: number; in: number; marked: number }>();
@@ -73,9 +80,72 @@ export default async function DashboardPage() {
         ? { title: "اكتمل التحضير", cta: "أنهِ اليوم", href: "/admin/attendance?end=1" }
         : { title: "انتهى اليوم", cta: "", href: "/admin/attendance" };
 
+  // المطلوب الآن: كل سطر شيء ناقص، ومعه ما يُنهيه. الحلقات لا تُعدّ متأخرة قبل وقتها.
   const need: ReactNode[] = [];
+  const amber = { fg: "var(--amb)", bg: "var(--ambl)" };
+  const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Riyadh" }));
+  if (days.today && (started || hour >= 16)) {
+    const late = open.length ? open : hour >= 19 ? waiting : [];
+    // سطر «وحلقات أخرى» لا يستحق مكانه إن بقيت حلقة واحدة
+    const shown = late.length > 5 ? 4 : late.length;
+    for (const c of late.slice(0, shown)) {
+      const t = teachers?.find((x) => x.id === c.id);
+      const name = circleStyle(c.name).short;
+      const what = !open.length ? "لم يُنهِ اليوم" : c.marked ? `باقي ${nStudents(c.n - c.marked)}` : "لم يحضّر حتى الآن";
+      const ask = !open.length ? "نأمل إنهاء اليوم من شاشة المعلم حتى تُرسل رسائل الغياب" : c.marked ? "نأمل إكمال تحضير الطلاب من شاشة المعلم" : "نأمل تحضير الطلاب من شاشة المعلم";
+      need.push(
+        <Row
+          key={c.id}
+          href={t?.teacher_phone ? undefined : `/admin/attendance?circle=${c.id}`}
+          start={
+            <span className="sq" style={{ background: circleStyle(c.name).tint }}>
+              <Shamsa i={circleStyle(c.name).i} w={30} />
+            </span>
+          }
+          title={`حلقة ${name}`}
+          sub={t?.teacher_name ? `${t.teacher_name}، ${what}` : what}
+          end={
+            t?.teacher_phone ? (
+              <a href={buildWaMeLink(t.teacher_phone, `السلام عليكم ورحمة الله وبركاته\n${ask}، حلقة ${name}.\nجزاكم الله خيرًا`)} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`ذكّر معلم حلقة ${name} في واتساب`}>
+                <Icon name="رسالة" size={18} />
+                ذكّره
+              </a>
+            ) : (
+              <Go />
+            )
+          }
+        />
+      );
+    }
+    if (late.length > shown) need.push(<Row key="more" href="/admin/attendance" start={<Sq icon="جدول" {...amber} />} title={late.length - shown === 2 ? "وحلقتان أخريان" : `و${late.length - shown} حلقات أخرى`} end={<Go />} />);
+  }
+  if (prev) {
+    const seen = new Set((prevAtt ?? []).map((a) => a.student_id));
+    const short = circles.filter((c) => roster.some((s) => s.circleId === c.id && !seen.has(s.id)));
+    const unsent = circles.filter((c) => !prevEnded.some((e) => e.key.endsWith(c.id)));
+    const L = short.length ? short : unsent;
+    const n = L.length === 1 ? `حلقة ${circleStyle(L[0].name).short}` : L.length === 2 ? "حلقتان" : `${L.length} ${L.length > 10 ? "حلقة" : "حلقات"}`;
+    if (L.length)
+      need.push(
+        <Row
+          key="prev"
+          href={`/admin/attendance?day=${prev.id}${L.length === 1 && short.length ? `&circle=${L[0].id}` : ""}${short.length ? "" : "&end=1"}`}
+          start={<Sq icon="جدول" {...amber} />}
+          title={short.length ? `تحضير ${hijriWeekday(prev.date)} ناقص` : `لم ينتهِ ${hijriWeekday(prev.date)}`}
+          sub={short.length ? n : `${n}، ورسائل الغياب لم تُرسل`}
+          end={<Go />}
+        />
+      );
+  }
   if (exam?.date && !exam.over && exam.date <= iso) need.push(<Row key="exam" href="/admin/exam" start={<Sq icon="اختبار" fg="#12392B" bg="#DDB465" />} title="الاختبار يجري الآن" sub={hijriWeekday(exam.date)} end={<Go />} />);
   if (newApps) need.push(<Row key="reg" href="/admin/registration" start={<Sq icon="سجل" fg="#12392B" bg="#DDB465" />} title={newApps === 1 ? "طلب تسجيل جديد" : newApps === 2 ? "طلبا تسجيل" : `${newApps} ${newApps > 10 ? "طلبًا" : "طلبات"} للتسجيل`} end={<Go />} />);
+
+  const wrote = [...new Map((notes ?? []).map((x) => [x.student_id, x])).values()].flatMap((x) => {
+    const s = roster.find((o) => o.id === x.student_id);
+    return s ? [{ s, message: x.message }] : [];
+  });
+  for (const { s, message } of wrote.slice(0, 2))
+    need.push(<Row key={`note${s.id}`} href={`/admin/students/${s.id}`} start={<Sq icon="رسالة" />} title={`رسالة من ولي أمر ${shortName(s.name)}`} sub={<span className="line-clamp-1">{message}</span>} end={<Go />} />);
 
   return (
     <>
@@ -140,6 +210,12 @@ export default async function DashboardPage() {
             </section>
           )}
 
+          {need.length > 0 && (
+            <Section title="مطلوب الآن" className="my-3">
+              <div className="list">{need}</div>
+            </Section>
+          )}
+
           <Link href="/admin/points" className="coin flex items-center gap-4" style={{ padding: "16px 20px" }}>
             <div className="bgs">
               <Art k="SH2" w={300} />
@@ -154,12 +230,6 @@ export default async function DashboardPage() {
             <Go />
           </Link>
         </div>
-
-        {need.length > 0 && (
-          <Section title="ينتظر ردك" className="mx-auto mt-[26px] max-w-[720px]">
-            <div className="list">{need}</div>
-          </Section>
-        )}
       </main>
     </>
   );
