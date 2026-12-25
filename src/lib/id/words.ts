@@ -5,6 +5,8 @@ export const count = (v: number, one: string, two: string, few: string, many: st
 export const nStudents = (v: number) => (v === 0 ? "لا طلاب" : count(v, "طالب واحد", "طالبان", "طلاب", "طالبًا"));
 /** مفعول به أو مجرور: «اخترت طالبين» */
 export const nStudentsA = (v: number) => count(v, "طالبًا واحدًا", "طالبين", "طلاب", "طالبًا");
+/** الرصيد كما يُكتب: 0 نقطة، 5 نقاط، 1,250 نقطة */
+export const balance = (v: number) => `${fmt(v)} ${v % 100 >= 3 && v % 100 <= 10 ? "نقاط" : "نقطة"}`;
 export const nPoints = (v: number) => count(Math.abs(v), "نقطة واحدة", "نقطتين", "نقاط", "نقطة");
 export const nDays = (v: number) => count(v, "يوم واحد", "يومان", "أيام", "يومًا");
 export const nDaysA = (v: number) => count(v, "يومًا واحدًا", "يومين", "أيام", "يومًا");

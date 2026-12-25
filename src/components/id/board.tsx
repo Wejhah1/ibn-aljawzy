@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Board } from "@/lib/id/boards";
+import { boardToPng } from "@/lib/id/board-image";
 import { Icon } from "./ui";
 
 /** يعرض لوحة بمقاسها الحقيقي مصغّرةً إلى عرض الحاوية. النصوص هُرّبت عند بناء اللوحة. */
@@ -52,26 +53,9 @@ export async function printBoards(boards: Board[]) {
   win.print();
 }
 
-async function toPng(board: Board, ratio: number) {
-  const { toBlob } = await import("html-to-image");
-  const box = document.createElement("div");
-  box.style.cssText = "position:fixed;left:-10000px;top:0";
-  box.innerHTML = board.html;
-  document.body.append(box);
-  try {
-    await document.fonts.ready;
-    await Promise.all([...box.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
-    const blob = await toBlob(box.firstElementChild as HTMLElement, { width: board.w, height: board.h, pixelRatio: ratio });
-    if (!blob) throw new Error("empty");
-    return blob;
-  } finally {
-    box.remove();
-  }
-}
-
 /** يشارك الصورة في الجوال، ويحفظها في الكمبيوتر */
 export async function shareBoard(board: Board, name: string) {
-  const blob = await toPng(board, board.w > 1300 ? 1 : 2);
+  const blob = await boardToPng(board, board.w > 1300 ? 1 : 2);
   const file = new File([blob], `${name}.png`, { type: "image/png" });
   if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
     try {

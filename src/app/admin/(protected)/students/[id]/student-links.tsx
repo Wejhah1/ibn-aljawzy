@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Art, Go, Row, Sq } from "@/components/id/ui";
 import { levelOf } from "@/lib/id/levels";
-import { fmt, nJuz } from "@/lib/id/words";
+import { balance, nJuz } from "@/lib/id/words";
 import { setJuzAction } from "../actions";
 
 /** مستواه وأجزاؤه وبطاقته وتقاريره في أول الصفحة */
@@ -28,7 +28,7 @@ export function StudentLinks({ id, juz: first, points }: { id: string; juz: numb
   return (
     <div className="mb-(--space-6) grid gap-3 md:grid-cols-2">
       <div className="list content-start">
-        <Row start={<Art k="COIN" w={42} />} title={`${fmt(points)} نقطة`} sub={`المستوى ${lv.level}`} href="/admin/points" end={<Go />} />
+        <Row start={<Art k="COIN" w={42} />} title={balance(points)} sub={`المستوى ${lv.level}`} href="/admin/points" end={<Go />} />
         <div className="li">
           <Sq icon="حفظ" />
           <span className="x">

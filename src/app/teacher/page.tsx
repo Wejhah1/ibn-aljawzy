@@ -98,7 +98,7 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
               </Link>
             )}
             {!mine && (
-              <Link href="/admin" className="lnk text-center text-white!">
+              <Link href="/admin" className="lnk justify-center text-white!">
                 لوحة الإدارة
               </Link>
             )}

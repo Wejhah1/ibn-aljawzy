@@ -7,7 +7,7 @@ import { POINT_AMOUNTS, POINT_AMOUNTS_MINUS, POINT_REASONS_MINUS, POINT_REASONS_
 import type { PointLog } from "@/lib/roster";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { LEVELS } from "@/lib/id/levels";
-import { fmt, nPoints, nStudents, nStudentsA } from "@/lib/id/words";
+import { balance, fmt, nPoints, nStudents, nStudentsA } from "@/lib/id/words";
 import type { IconName } from "@/lib/id/icons";
 import { Art, Head, Icon, ShamsaSmall, Sq } from "@/components/id/ui";
 import { Chips, Seg, Switch } from "@/components/id/controls";
@@ -202,7 +202,7 @@ export function PointsClient({
                     )}
                     <span>
                       {s.name}
-                      <small>{fmt(points[s.id] ?? 0)} نقطة</small>
+                      <small>{balance(points[s.id] ?? 0)}</small>
                     </span>
                   </button>
                 );

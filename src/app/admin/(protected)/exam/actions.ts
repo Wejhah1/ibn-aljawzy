@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { deleteDoc, getDoc, putDoc } from "@/lib/docs";
 import { todayRiyadh } from "@/lib/date";
+import { isTrial } from "@/lib/trial";
 import type { Exam, ExamResult } from "@/lib/exam";
 
 async function staff() {
@@ -29,7 +30,7 @@ const run = async (f: () => Promise<Result | void>): Promise<Result> => {
 export async function setExamAction(date: string) {
   return run(async () => {
     const db = await staff();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < todayRiyadh()) return { error: "اختر يومًا قادمًا" };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (date < todayRiyadh() && !isTrial())) return { error: "اختر يومًا قادمًا" };
     const { data: day } = await db.from("program_days").select("id").eq("day_date", date).eq("is_holiday", false).limit(1).maybeSingle();
     if (!day) return { error: "هذا اليوم ليس يوم دراسة" };
     await putDoc(db, "exam", "current", { date, over: false } satisfies Exam);

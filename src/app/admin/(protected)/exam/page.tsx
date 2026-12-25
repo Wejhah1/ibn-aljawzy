@@ -4,6 +4,7 @@ import { getOpenDays } from "@/lib/days";
 import { getDoc, listDocs } from "@/lib/docs";
 import { hifzScore, type Exam, type ExamResult } from "@/lib/exam";
 import { hijriWeekday, todayRiyadh } from "@/lib/date";
+import { isTrial } from "@/lib/trial";
 import { sortCircles } from "@/lib/id/circles";
 import { ExamClient } from "./exam-client";
 
@@ -22,7 +23,7 @@ export default async function ExamPage() {
     <ExamClient
       key={`${exam?.date}${exam?.over}`}
       exam={exam && { ...exam, label: hijriWeekday(exam.date), started: exam.date <= iso }}
-      days={(days?.all ?? []).filter((d) => d.date >= iso).slice(0, 15).map((d) => ({ date: d.date, label: hijriWeekday(d.date) }))}
+      days={[...(isTrial() ? (days?.all ?? []).filter((d) => d.date < iso).slice(-1) : []), ...(days?.all ?? []).filter((d) => d.date >= iso).slice(0, 15)].map((d) => ({ date: d.date, label: d.date < iso ? `${hijriWeekday(d.date)}، للتجربة الآن` : hijriWeekday(d.date) }))}
       circles={circles.map((c) => {
         const L = roster.filter((s) => s.circleId === c.id);
         return { ...c, total: L.filter((s) => !away.has(s.id) || res.has(s.id)).length, done: L.filter((s) => res.has(s.id)).length };

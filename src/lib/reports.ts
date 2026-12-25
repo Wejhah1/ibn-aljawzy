@@ -85,7 +85,11 @@ function period(all: Day[], kind: ReportKind, when: string) {
   const after = past.filter((d) => d.date > days.at(-1)!.date);
   const prevKey = before.length ? key(before.at(-1)!.date) : null;
   const label = kind === "month" ? `شهر ${monthName(ref.date)}` : days.length > 1 ? `من ${hijriShort(days[0].date)} إلى ${hijriShort(days.at(-1)!.date)}` : hijriShort(days[0].date);
-  return { days, prevDays: before.filter((d) => key(d.date) === prevKey), label, prev: before.at(-1)?.date ?? null, next: after[0]?.date ?? null };
+  // نقاط يومي الإجازة بعد آخر يوم دراسة من الفترة نفسها
+  const d = at(days.at(-1)!.date);
+  while (key(d.toISOString().slice(0, 10)) === k) d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return { days, end: d.toISOString().slice(0, 10), prevDays: before.filter((d) => key(d.date) === prevKey), label, prev: before.at(-1)?.date ?? null, next: after[0]?.date ?? null };
 }
 /** خانات التقويم من الأحد إلى الخميس، بمكان فارغ لما ليس يوم دراسة */
 function calendarCells(days: Day[], mark: (d: Day) => DayMark): DayMark[] {
@@ -230,7 +234,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
   const [att, tas, points] = await Promise.all([
     attendanceOf(db, need, ids),
     listDocs<Tasmee>(db, "tasmee", { from, to, ...(o.scope === "student" ? { suffix: `:${roster[0].id}` } : {}) }),
-    o.scope === "all" ? new Map<string, number>() : pointsOf(db, season.id, ids, from, to),
+    o.scope === "all" ? new Map<string, number>() : pointsOf(db, season.id, ids, from, p.end),
   ]);
   const T = new Map(tas.map((d) => [d.key, d.value]));
   const mark = (d: Day, s: string) => att.get(`${d.date}:${s}`) ?? null;
