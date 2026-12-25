@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { circleStyle, fullCircle } from "@/lib/id/circles";
 import { count, firstName, nPoints, nStudents, shortName } from "@/lib/id/words";
-import { RATES } from "@/lib/tasmee";
+import { FAIL, RATES } from "@/lib/tasmee";
+import { effect, nPages, PARTS, rangeText, type Heard, type Part, type PartIn, type Plan } from "@/lib/plan";
+import { RatePart, type Start } from "./rate-part";
 import { hifzScore, totalScore, type ExamResult } from "@/lib/exam";
 import { tasmeePoints, type PointRules } from "@/lib/points";
 import { SURAHS } from "@/lib/id/surahs";
@@ -19,7 +21,11 @@ interface Student {
   name: string;
   status: Att | null;
   leave: boolean;
-  rate: { h: number | null; m: number | null } | null;
+  rate: { h: number | null; m: number | null; hx?: Heard; mx?: Heard } | null;
+  plan: Plan;
+  /** تعويضه قبل تسميع هذا اليوم */
+  owe: Record<Part, number>;
+  start: Record<Part, Start>;
   exam: ExamResult | null;
   /** المواظبة من 15 كما في سجل الحضور */
   mwz: number;
@@ -58,7 +64,7 @@ export function TeacherApp({
   const [view, setView] = useState<View>("home");
   const [cur, setCur] = useState<string | null>(null);
   const [step, setStep] = useState(0);
-  const [h, setH] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Partial<Record<Part, PartIn | null>>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ended, setEnded] = useState(initialEnd);
   const [result, setResult] = useState<EndResult | null>(null);
@@ -80,7 +86,7 @@ export function TeacherApp({
     window.scrollTo(0, 0);
   }, []);
   const up = useCallback(() => {
-    if (view === "rate" && step === 1) return setStep(0);
+    if (view === "rate" && step > 0) return setStep(step - 1);
     if (view === "t" && step > 0) return setStep(step - 1);
     if (view === "wait") setLeft(WAIT);
     go(PARENT[view] ?? "home");
@@ -150,16 +156,33 @@ export function TeacherApp({
   const openRate = (id: string) => {
     setCur(id);
     setStep(0);
-    setH(null);
+    setPicked({});
     go("rate");
   };
-  const saveRate = async (hv: number | null, mv: number | null) => {
+  // من منهجه بلا مراجعة لا يُسأل عنها، إلا أن يكون عليه تعويض
+  const asked = PARTS.filter((k) => x && (x.plan[k] !== 0 || x.owe[k] > 0));
+  const parts: readonly Part[] = asked.length ? asked : PARTS;
+  const after = (k: Part) => {
+    const r = x.rate?.[k];
+    const e = k === "h" ? x.rate?.hx : x.rate?.mx;
+    return r == null || !e ? x.owe[k] : Math.max(0, x.owe[k] + effect(x.plan[k], r, e.p));
+  };
+  const answer = (k: Part, v: PartIn | null) => {
+    const all = { ...picked, [k]: v };
+    setPicked(all);
+    if (step + 1 < parts.length) {
+      setStep(step + 1);
+      window.scrollTo(0, 0);
+    } else void saveRate(all.h ?? null, all.m ?? null);
+  };
+  const saveRate = async (hv: PartIn | null, mv: PartIn | null) => {
     if (hv === null && mv === null) {
       go("tas");
       return void toast("لم يُحفظ شيء، فلم تختر حفظًا ولا مراجعة");
     }
     const old = x.rate;
-    patch(x.id, { rate: { h: hv, m: mv } });
+    const heard = (k: Part, v: PartIn | null) => (v ? { p: v.p, n: x.plan[k], o: x.owe[k], f: v.f, t: v.t } : undefined);
+    patch(x.id, { rate: { h: hv?.r ?? null, m: mv?.r ?? null, hx: heard("h", hv), mx: heard("m", mv) } });
     go("saved");
     const res = await rateAction(day.date, x.id, hv, mv).catch(() => ({ error: "network" }));
     if (res.error) {
@@ -260,7 +283,7 @@ export function TeacherApp({
       </div>
     </div>
   );
-  const grid = (L: Student[], act: (s: Student) => void, done: (s: Student) => string) => (
+  const grid = (L: Student[], act: (s: Student) => void, done: (s: Student) => string, tag?: (s: Student) => string) => (
     <div className="mgrid">
       {L.map((s) => {
         const d = done(s);
@@ -271,7 +294,7 @@ export function TeacherApp({
             <span>
               {shortName(s.name)}
             </span>
-            {d && <small>{d}</small>}
+            {d ? <small>{d}</small> : tag?.(s) && <small className="tg">{tag(s)}</small>}
           </button>
         );
       })}
@@ -406,7 +429,8 @@ export function TeacherApp({
               {grid(
                 here,
                 t ? openExam : (s) => openRate(s.id),
-                t ? (s) => (s.exam ? `${totalScore(s.exam)} من 100` : "") : (s) => (!s.rate ? "" : s.rate.h === null ? "مراجعة فقط" : RATES[s.rate.h])
+                t ? (s) => (s.exam ? `${totalScore(s.exam)} من 100` : "") : (s) => (!s.rate ? "" : s.rate.h === null ? "مراجعة فقط" : RATES[s.rate.h]),
+                t ? undefined : (s) => (s.owe.h + s.owe.m ? `تعويض ${s.owe.h + s.owe.m}` : "")
               )}
               {off.length > 0 && <p className="note mt-4">غائب اليوم: {off.map((s) => shortName(s.name)).join("، ")}</p>}
               {!here.length && <p className="wcard text-center">لا يوجد طالب حاضر اليوم.</p>}
@@ -414,57 +438,64 @@ export function TeacherApp({
           </>
         );
       }
-      case "rate":
+      case "rate": {
+        const k = parts[step];
+        const r = x.rate?.[k];
+        const e = k === "h" ? x.rate?.hx : x.rate?.mx;
         return (
           <>
-            {stepper(step + 0.6, 2)}
-            <main className="qs step-f" key={step}>
-              <span>{x.name}</span>
-              <h2 tabIndex={-1} className="outline-none">
-                {step ? "وكيف مراجعته؟" : "كيف حفظه اليوم؟"}
-              </h2>
-              <div className="opt">
-                {RATES.map((r, i) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={`o${i}`}
-                    onClick={() => {
-                      if (step) return void saveRate(h, i);
-                      setH(i);
-                      setStep(1);
-                    }}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="lnk mx-auto mt-3"
-                onClick={() => {
-                  if (step) return void saveRate(h, null);
-                  setH(null);
-                  setStep(1);
-                }}
-              >
-                {step ? "لم يراجع اليوم" : "لم يسمّع حفظًا، انتقل للمراجعة"}
-              </button>
-            </main>
+            {stepper(step + 0.6, parts.length)}
+            <RatePart
+              key={`${x.id}${k}`}
+              part={k}
+              name={x.name}
+              plan={x.plan[k]}
+              owe={x.owe[k]}
+              start={x.start[k]}
+              was={picked[k] ?? (r != null && e ? { r, p: e.p, f: e.f, t: e.t } : null)}
+              onDone={(v) => answer(k, v)}
+            />
           </>
         );
+      }
       case "saved": {
         const r = x.rate ?? { h: null, m: null };
         const won = tasmeePoints(rules, r.h, r.m).reduce((a, p) => a + p.points, 0);
+        const next = PARTS.filter((k) => after(k) > 0);
         return full(
           <Icon name="صح" size={84} />,
           <>
             <h2 tabIndex={-1} className="outline-none">
               بارك الله في {first(x.name)}
             </h2>
-            <p>
-              {r.h !== null ? `الحفظ ${RATES[r.h]}` : "بلا حفظ اليوم"}، {r.m !== null ? `والمراجعة ${RATES[r.m]}` : "وبلا مراجعة"}
-            </p>
+            <div className="mt-1 grid gap-2">
+              {PARTS.map((k) => {
+                const v = r[k];
+                const e = k === "h" ? r.hx : r.mx;
+                return (
+                  v !== null && (
+                    <p key={k} className="leading-snug">
+                      <b>
+                        {v === FAIL ? (k === "h" ? "لم يحفظ درسه" : "لم يحفظ مراجعته") : `${k === "h" ? "الحفظ" : "المراجعة"} ${RATES[v]}`}
+                      </b>
+                      {e?.f && e.t && v !== FAIL && <small className="block text-[15px]!">{rangeText(e.f, e.t)}</small>}
+                    </p>
+                  )
+                );
+              })}
+            </div>
+            {next.length > 0 ? (
+              <div className="mt-3 w-full max-w-[380px] rounded-[20px] bg-white/15 px-5 py-3">
+                <b>المطلوب في المرة القادمة</b>
+                {next.map((k) => (
+                  <p key={k} className="text-[16px]!">
+                    {k === "h" ? "الحفظ" : "المراجعة"} {nPages((x.plan[k] ?? 0) + after(k))}، منها تعويض {nPages(after(k))}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              x.owe.h + x.owe.m > 0 && <p className="mt-3 rounded-full bg-white/15 px-5 py-1.5 font-bold">أتمّ تعويضه، ما شاء الله</p>
+            )}
             {won > 0 && (
               <p className="mt-2 flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 font-bold">
                 <Art k="COIN" w={30} />+{nPoints(won)}

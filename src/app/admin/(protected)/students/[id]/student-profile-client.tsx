@@ -12,6 +12,8 @@ import { balance, fmt, nJuz, nPoints } from "@/lib/id/words";
 import { Art, circleVars, Go, Head, Icon, Medal, Row, Section, Sq, STATUS, STATUS_KEYS } from "@/components/id/ui";
 import { Seg, Sheet } from "@/components/id/controls";
 import { HeadTools } from "@/components/layout/head-tools";
+import { StudentPlanSheet } from "@/components/students/plan-sheet";
+import { owedText, planText, type Plan } from "@/lib/plan";
 import { AwardSheet } from "@/components/points/award-sheet";
 import { awardPointsAction, removePointTransactionsAction } from "../../points/actions";
 import { grantMedalAction } from "../../achievements/actions";
@@ -74,13 +76,15 @@ interface Named {
   name: string;
 }
 type Tab = "sum" | "points" | "notes" | "data";
-type Open = "award" | "medal" | "flag" | "edit" | "out" | "delete" | null;
+type Open = "plan" | "award" | "medal" | "flag" | "edit" | "out" | "delete" | null;
 
 const NET = "تعذّر الاتصال، جرّب مرة أخرى";
 
 /** ملف الطالب: ملخصه أولًا، وكل شيء آخر في قسمه */
 export function StudentProfileClient(props: {
   juz: number | null;
+  plan: Plan;
+  owe: { h: number; m: number };
   unread: boolean;
   whatsapp: string;
   student: Student;
@@ -176,6 +180,8 @@ export function StudentProfileClient(props: {
                 <Go />
               </button>
               <Juz key={props.juz} id={student.id} first={props.juz} />
+              <Row start={<Sq icon="تسميع" />} title="منهجه كل يوم" sub={planText(props.plan) || "لم يوضع بعد"} onClick={() => setOpen("plan")} end={<Go />} />
+              {props.owe.h + props.owe.m > 0 && <Row start={<Sq icon="تنبيه" fg="var(--amb)" bg="var(--ambl)" />} title="عليه تعويض" sub={owedText(props.owe.h, props.owe.m)} onClick={() => setOpen("plan")} end={<Go />} />}
             </div>
             <Section
               title="حضوره هذا الموسم"
@@ -294,6 +300,7 @@ export function StudentProfileClient(props: {
         )}
       </main>
 
+      {open === "plan" && <StudentPlanSheet id={student.id} name={student.full_name} plan={props.plan} owe={props.owe} onClose={close} />}
       {open === "award" && (
         <AwardSheet
           who={student.full_name}

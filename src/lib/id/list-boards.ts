@@ -79,8 +79,9 @@ export const BANDS = [
 export const TASMEE_BANDS = [
   { key: "a", label: "ممتاز", min: 95, max: 100, color: GRN },
   { key: "b", label: "جيد جدًا", min: 85, max: 94, color: "#8DB58F" },
-  { key: "c", label: "جيد", min: 70, max: 84, color: GOLD },
-  { key: "d", label: "يعيد", min: 1, max: 69, color: "#C9654F" },
+  { key: "c", label: "جيد", min: 75, max: 84, color: GOLD },
+  { key: "d", label: "مقبول", min: 65, max: 74, color: "#D39A6A" },
+  { key: "f", label: "ضعيف", min: 1, max: 64, color: "#C9654F" },
   { key: "e", label: "لم يسمّع", min: 0, max: 0, color: "#9FB3A5" },
 ] as const;
 export const inBand = (r: SeasonRow, key: string, tasmee = false) => {

@@ -9,6 +9,8 @@ import { getDoc, listDocs } from "@/lib/docs";
 import { isTrial } from "@/lib/trial";
 import { DEFAULT_RULES, type PointRules } from "@/lib/points";
 import type { Tasmee } from "@/lib/tasmee";
+import { startOf } from "@/lib/plan";
+import { getPlans } from "@/lib/plan-data";
 import { attendanceScore, type Exam, type ExamResult } from "@/lib/exam";
 import { circleStyle, fullCircle, sortCircles } from "@/lib/id/circles";
 import { getProgramInfo } from "@/lib/settings";
@@ -118,7 +120,7 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
 
   const roster = await getRoster(db, season.id, circle.id);
   const ids = roster.map((s) => s.id);
-  const [{ data: att }, tasmee, leaves, end, exam, rules, info, { data: tpl }, { data: wa }] = await Promise.all([
+  const [{ data: att }, tasmee, leaves, end, exam, rules, info, { data: tpl }, { data: wa }, plans] = await Promise.all([
     getAttendance(db, days.past, ids).then((data) => ({ data })),
     listDocs<Tasmee>(db, "tasmee", { prefix: `${day.date}:` }),
     listDocs(db, "leave", { prefix: `${day.date}:` }),
@@ -128,6 +130,7 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
     getProgramInfo(db),
     db.from("whatsapp_templates").select("body").eq("context", "attendance_absent").limit(1).maybeSingle(),
     db.from("app_settings").select("value").eq("category", "whatsapp").eq("key", "cloud_api_enabled").maybeSingle(),
+    getPlans(db, season.start_date, day.date),
   ]);
   const examDay = exam?.date === day.date;
   const results = examDay ? await listDocs<ExamResult>(db, "exam_result", { prefix: `${day.date}:` }) : [];
@@ -143,7 +146,10 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
       name: s.name,
       status: mineAtt.find((a) => a.program_day_id === day.id)?.status ?? null,
       leave: away.has(s.id),
-      rate: t ? { h: t.h, m: t.m } : null,
+      rate: t ? { h: t.h, m: t.m, hx: t.hx, mx: t.mx } : null,
+      plan: { h: t?.hx ? t.hx.n : plans.plan(s.id).h, m: t?.mx ? t.mx.n : plans.plan(s.id).m },
+      owe: plans.owe(s.id, day.date),
+      start: { h: startOf(plans.ledger(s.id), "h", day.date), m: startOf(plans.ledger(s.id), "m", day.date) },
       exam: tested.get(s.id) ?? null,
       mwz: attendanceScore({ present: n("present"), late: n("late"), absent: n("absent") }),
       message: fillTemplate(tpl?.body ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent, {

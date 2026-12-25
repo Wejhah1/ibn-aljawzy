@@ -14,7 +14,8 @@ import { hijriDate, hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
 import { sendToMajd } from "@/lib/whatsapp-trial";
 import { MAJD } from "@/lib/trial-id";
 import { bulkSendWhatsappAction } from "../admin/(protected)/attendance/actions";
-import type { Tasmee } from "@/lib/tasmee";
+import { RATES, type Tasmee } from "@/lib/tasmee";
+import { effect, EMPTY, NO_PLAN, okPages, okPos, owed, PARTS, withDay, type Heard, type Ledger, type Part, type PartIn, type Plan } from "@/lib/plan";
 import type { Exam, ExamResult } from "@/lib/exam";
 
 /** يتأكد أن الداخل من فريق المجمع، وأن الطالب من حلقة المعلم إن كان حسابه مربوطًا بحلقة */
@@ -33,28 +34,44 @@ async function guard(studentId?: string, circleId?: string) {
     if (!e || (mine && e.circle_id !== mine)) throw new Error("غير مصرّح");
   }
   const { data: me } = await db.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
-  return { db, season: season.id, uid: auth.user.id, name: me?.full_name ?? "" };
+  return { db, season: season.id, start: season.start_date, uid: auth.user.id, name: me?.full_name ?? "" };
 }
 const okDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayRiyadh();
-const okRate = (v: number | null) => v === null || (Number.isInteger(v) && v >= 0 && v <= 3);
+const okPart = (x: PartIn | null) => x === null || (Number.isInteger(x.r) && x.r >= 0 && x.r < RATES.length && okPages(x.p) && okPos(x.f) && okPos(x.t) && !x.f === !x.t);
 
-/** يحفظ تقدير اليوم، ويستبدل نقاطه التلقائية إن كان قد قُيّم من قبل. تقديران فارغان يمسحان التقييم. */
-export async function rateAction(date: string, studentId: string, h: number | null, m: number | null): Promise<{ error?: string }> {
+/** يحفظ ما سمّعه اليوم وأثره على التعويض، ويستبدل نقاطه التلقائية إن كان قد قُيّم من قبل. جزآن فارغان يمسحان التقييم. */
+export async function rateAction(date: string, studentId: string, hp: PartIn | null, mp: PartIn | null): Promise<{ error?: string }> {
   try {
-    if (!okDate(date) || !okRate(h) || !okRate(m)) return { error: "تقدير غير صالح" };
-    const { db, season, uid, name } = await guard(studentId);
+    if (!okDate(date) || !okPart(hp) || !okPart(mp)) return { error: "تقدير غير صالح" };
+    const { db, season, start, uid, name } = await guard(studentId);
     const key = `${date}:${studentId}`;
-    const [old, rules] = await Promise.all([getDoc<Tasmee>(db, "tasmee", key), getDoc<PointRules>(db, "rules", "points")]);
+    const h = hp?.r ?? null;
+    const m = mp?.r ?? null;
+    const [old, rules, saved, book] = await Promise.all([getDoc<Tasmee>(db, "tasmee", key), getDoc<PointRules>(db, "rules", "points"), getDoc<Plan>(db, "plan", studentId), getDoc<Ledger>(db, "makeup", studentId)]);
+    const ledger = book ?? EMPTY;
+    // تعديل تقييم سابق يبقى على منهج يومه، ولو غيّرته الإدارة بعده
+    const plan: Plan = { h: old?.hx ? old.hx.n : (saved ?? NO_PLAN).h, m: old?.mx ? old.mx.n : (saved ?? NO_PLAN).m };
+    const days: Parameters<typeof withDay>[2] = {};
+    const heard: Partial<Record<Part, Heard>> = {};
+    for (const k of PARTS) {
+      const x = k === "h" ? hp : mp;
+      if (!x) continue;
+      days[k] = { delta: effect(plan[k], x.r, x.p), x };
+      heard[k] = { p: x.p, n: plan[k], o: owed(ledger, k, start, date, date), f: x.f, t: x.t };
+    }
     if (old?.tx?.length) {
       const { error } = await db.from("point_transactions").delete().in("id", old.tx).eq("source", "manual");
       if (error) return { error: error.message };
     }
-    if (h === null && m === null) await deleteDoc(db, "tasmee", key);
-    else {
+    if (h === null && m === null) {
+      await deleteDoc(db, "tasmee", key);
+      await putDoc(db, "makeup", studentId, withDay(ledger, date, {}));
+    } else {
       const pts = tasmeePoints({ ...DEFAULT_RULES, ...rules }, h, m);
       // نحفظ التقدير أولًا بلا حركات قديمة، حتى لا تبقى نقاط بلا تقدير إن انقطع الاتصال
-      const doc: Tasmee = { h, m, by: name, at: new Date().toISOString() };
+      const doc: Tasmee = { h, m, ...(heard.h && { hx: heard.h }), ...(heard.m && { mx: heard.m }), by: name, at: new Date().toISOString() };
       await putDoc(db, "tasmee", key, doc);
+      await putDoc(db, "makeup", studentId, withDay(ledger, date, days));
       if (pts.length) {
         const { data, error } = await db
           .from("point_transactions")

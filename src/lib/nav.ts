@@ -28,6 +28,7 @@ export const MENU: { title: string; items: NavItem[] }[] = [
     title: "الطلاب",
     items: [
       { href: "/admin/students", label: "الطلاب", sub: "الملفات والبيانات", icon: "طالب" },
+      { href: "/admin/plan", label: "المنهج والتعويض", sub: "كم وجهًا على كل طالب", icon: "حفظ" },
       { href: "/admin/circles", label: "الحلقات والمجموعات", sub: "المعلمون والدراسة عن بعد", icon: "حلقة" },
       { href: "/admin/absence-search", label: "متابعة الغياب", sub: "من غاب كثيرًا", icon: "غائب" },
       { href: "/admin/registration", label: "التسجيل بالرابط", sub: "افتحه وأغلقه متى شئت", icon: "سجل" },
@@ -38,7 +39,6 @@ export const MENU: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/exam", label: "الاختبار الشهري", sub: "اليوم والنتائج", icon: "اختبار" },
       { href: "/admin/reports", label: "التقارير", sub: "الطالب والحلقة والمجمع", icon: "تقرير" },
-      { href: "/admin/monthly-results", label: "النتائج الشهرية", sub: "رفعها من ملف ونشرها", icon: "جزء" },
     ],
   },
   {

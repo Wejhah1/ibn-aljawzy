@@ -6,12 +6,16 @@ import { verifyParentToken, PARENT_COOKIE_NAME } from "@/lib/parent-session";
 import { getRemoteStudyEnabled } from "@/lib/settings";
 import { getDoc, listDocs } from "@/lib/docs";
 import type { Leave, StudentExtra, Tasmee } from "@/lib/tasmee";
+import { owed, owedText, rangeText, type Heard, type Ledger } from "@/lib/plan";
+
 import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { getLeaders } from "@/lib/leaders";
 import { getOpenDays } from "@/lib/days";
 import { getProgramInfo } from "@/lib/settings";
 import { TrialStrip } from "@/components/layout/trial-strip";
 import { PortalClient } from "./portal-client";
+
+const range = (x?: Heard) => (x?.f && x.t ? rangeText(x.f, x.t) : "");
 
 export default async function ParentPortalPage() {
   const cookieStore = await cookies();
@@ -33,7 +37,7 @@ export default async function ParentPortalPage() {
 
   const todayIso = todayRiyadh();
 
-  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }, tasmee, extras, leaders, days, info] =
+  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }, tasmee, extras, books, leaders, days, info] =
     await Promise.all([
       currentSeason
         ? admin
@@ -86,6 +90,7 @@ export default async function ParentPortalPage() {
         : Promise.resolve({ data: [] }),
       Promise.all(studentIds.map((id) => listDocs<Tasmee>(admin, "tasmee", { suffix: `:${id}` }))),
       Promise.all(studentIds.map((id) => getDoc<StudentExtra>(admin, "student_extra", id))),
+      Promise.all(studentIds.map((id) => getDoc<Ledger>(admin, "makeup", id))),
       getLeaders(admin),
       currentSeason ? getOpenDays(admin, currentSeason.id) : Promise.resolve(null),
       getProgramInfo(admin),
@@ -135,8 +140,9 @@ export default async function ParentPortalPage() {
       attendanceRate,
       rank: leaders.all.findIndex((l) => l.id === s.id) + 1,
       juz: extras[k]?.juz ?? null,
+      owed: currentSeason ? owedText(owed(books[k] ?? undefined, "h", currentSeason.start_date, todayIso), owed(books[k] ?? undefined, "m", currentSeason.start_date, todayIso)) : "",
       examScore: results[k] ? totalScore(results[k]) : null,
-      tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by })).reverse(),
+      tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by, hr: range(d.value.hx), mr: range(d.value.mx) })).reverse(),
       onLeave: leaves.some((l) => l.key.endsWith(s.id)),
       recentDays: lastDays.map((d) => ({ date: d.day_date, status: statusByDay.get(d.id) ?? null })),
       achievements: (achievements ?? [])

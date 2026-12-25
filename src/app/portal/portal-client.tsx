@@ -33,7 +33,9 @@ interface Student {
   juz: number | null;
   examScore: number | null;
   onLeave: boolean;
-  tasmee: { date: string; h: number | null; m: number | null; by: string }[];
+  tasmee: { date: string; h: number | null; m: number | null; by: string; hr: string; mr: string }[];
+  /** ما عليه من تعويض، أو فارغ */
+  owed: string;
   attendance: Record<Status, number>;
   attendanceRate: number | null;
   recentDays: { date: string; status: Status | null }[];
@@ -161,6 +163,16 @@ function Home({ s, students, today, next, pick, go }: { s: Student; students: St
                 <span style={{ color: "var(--deep)" }}>{rating(t || undefined) || (now ? "يظهر تقييمه هنا بعد التسميع" : next ? `الحلقة القادمة ${hijriWeekday(next.date)}` : "انتهى الموسم")}</span>
               </div>
             </div>
+            {s.owed && (
+              <div className="note flex items-center gap-3.5" style={{ borderRadius: 22, padding: "14px 18px" }}>
+                <Icon name="حفظ" size={40} />
+                <div className="leading-snug">
+                  <b className="text-[18px]">عليه تعويض</b>
+                  <br />
+                  {s.owed}. يسمّعه مع درسه القادم.
+                </div>
+              </div>
+            )}
             <Section title="نقاطه">
               <div className="coin">
                 <div className="bgs">
@@ -301,12 +313,14 @@ function Progress({ s }: { s: Student }) {
                         {t.h != null && (
                           <>
                             الحفظ <b style={{ color: RATE_COLORS[t.h] }}>{RATES[t.h]}</b>
+                            {t.hr && <span className="block">{t.hr}</span>}
                           </>
                         )}
-                        {t.h != null && t.m != null && "، "}
+                        {t.h != null && t.m != null && !t.hr && "، "}
                         {t.m != null && (
                           <>
                             المراجعة <b style={{ color: RATE_COLORS[t.m] }}>{RATES[t.m]}</b>
+                            {t.mr && <span className="block">{t.mr}</span>}
                           </>
                         )}
                       </small>

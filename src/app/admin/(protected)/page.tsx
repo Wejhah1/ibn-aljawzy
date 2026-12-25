@@ -9,7 +9,10 @@ import type { Exam } from "@/lib/exam";
 import { hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { buildWaMeLink } from "@/lib/whatsapp";
-import { balance, nStudents, shortName } from "@/lib/id/words";
+import { getProgramInfo } from "@/lib/settings";
+import { nPages, owedText } from "@/lib/plan";
+import { getPlans, makeupMessage } from "@/lib/plan-data";
+import { balance, firstName, nStudents, shortName } from "@/lib/id/words";
 import { Arch, Art, Go, Head, Icon, Row, Section, Shamsa, Sq } from "@/components/id/ui";
 import { HeadTools, SearchBar } from "@/components/layout/head-tools";
 
@@ -33,7 +36,7 @@ export default async function DashboardPage() {
       </>
     );
 
-  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }, marks, { data: later }] = await Promise.all([
+  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }, marks, { data: later }, plans, info] = await Promise.all([
     getRoster(db, season.id),
     getOpenDays(db, season.id),
     getPointsLog(db, season.id, 1),
@@ -43,7 +46,14 @@ export default async function DashboardPage() {
     db.from("parent_notes").select("id, student_id, message, created_at").eq("sender", "parent").eq("is_read_by_admin", false).order("created_at", { ascending: false }).limit(50),
     listDocs<SeasonMark>(db, "season"),
     db.from("seasons").select("id").eq("status", "archived").gt("start_date", iso).limit(1),
+    getPlans(db, season.start_date, iso),
+    getProgramInfo(db),
   ]);
+  // أكثر من عليهم تعويض، ومع كل واحد رسالة جاهزة لأهله
+  const owing = roster
+    .map((s) => ({ s, ...plans.owe(s.id) }))
+    .filter((x) => x.h + x.m > 0)
+    .sort((a, b) => b.h + b.m - a.h - a.m);
   // انتهت أيامه ولم يُنهَ، أو أُنهي وبقي معروضًا حتى يبدأ غيره
   const over = season.ended || season.end_date < iso;
   const ready = marks.find((m) => m.value.carry)?.key ?? later?.[0]?.id;
@@ -238,6 +248,41 @@ export default async function DashboardPage() {
           {need.length > 0 && (
             <Section title="مطلوب الآن" className="my-3">
               <div className="list">{need}</div>
+            </Section>
+          )}
+
+          {!season.ended && owing.length > 0 && (
+            <Section
+              title="أكثر من عليهم تعويض"
+              className="my-3"
+              link={
+                <Link href="/admin/plan?tab=owe" prefetch={false} className="lnk">
+                  {owing.length > 3 ? `الكل، ${owing.length}` : "الكل"}
+                </Link>
+              }
+            >
+              <div className="list">
+                {owing.slice(0, 3).map(({ s, h, m }) => (
+                  <Row
+                    key={s.id}
+                    start={
+                      <span className="sq" style={{ background: circleStyle(s.circle).tint }}>
+                        <Shamsa i={circleStyle(s.circle).i} w={30} />
+                      </span>
+                    }
+                    title={shortName(s.name)}
+                    sub={h && m ? `${nPages(h + m)}: ${owedText(h, m)}` : owedText(h, m)}
+                    end={
+                      s.phone && (
+                        <a href={buildWaMeLink(s.phone, makeupMessage(firstName(s.name), owedText(h, m), info.program_name))} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`راسل ولي أمر ${s.name}`}>
+                          <Icon name="رسالة" size={18} />
+                          راسله
+                        </a>
+                      )
+                    }
+                  />
+                ))}
+              </div>
             </Section>
           )}
 

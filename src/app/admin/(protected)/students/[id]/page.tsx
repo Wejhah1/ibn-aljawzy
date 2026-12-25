@@ -9,6 +9,8 @@ import { getDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
 import { getProgramInfo } from "@/lib/settings";
 import { buildWaMeLink, DEFAULT_WHATSAPP_TEMPLATES, fillTemplate } from "@/lib/whatsapp";
+import { todayRiyadh } from "@/lib/date";
+import { NO_PLAN, owed, type Ledger, type Plan } from "@/lib/plan";
 import { StudentProfileClient } from "./student-profile-client";
 
 export default async function StudentProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
@@ -35,6 +37,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     { data: allFlags },
     { data: studentFlags },
     { data: pointTransactions },
+    plan,
+    ledger,
   ] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     getDoc<StudentExtra>(supabase, "student_extra", id),
@@ -51,7 +55,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     supabase.from("dropout_periods").select("dropped_at, returned_at, reason").eq("student_id", id).order("dropped_at", { ascending: false }),
     getCircles(supabase).then(pickCircles),
     supabase.from("groups").select("id, name").order("name"),
-    supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle(),
+    supabase.from("seasons").select("id, name, start_date").eq("status", "current").maybeSingle(),
     supabase.from("parent_notes").select("id, sender, message, created_at, is_read_by_admin").eq("student_id", id).order("created_at", { ascending: true }),
     supabase.from("achievements").select("id, name, points_awarded").eq("is_active", true).order("name"),
     supabase.from("badges").select("id, name").eq("is_active", true).order("name"),
@@ -67,6 +71,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       .eq("student_id", id)
       .order("created_at", { ascending: false })
       .limit(100),
+    getDoc<Plan>(supabase, "plan", id),
+    getDoc<Ledger>(supabase, "makeup", id),
   ]);
   if (!student) notFound();
 
@@ -87,6 +93,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
   return (
     <StudentProfileClient
       juz={extra?.juz ?? null}
+      plan={plan ?? NO_PLAN}
+      owe={{ h: owed(ledger ?? undefined, "h", currentSeason?.start_date ?? "", todayRiyadh()), m: owed(ledger ?? undefined, "m", currentSeason?.start_date ?? "", todayRiyadh()) }}
       unread={unread || toNotes}
       whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, program: program.program_name, mosque: program.mosque_name }))}
       student={student}

@@ -10,6 +10,8 @@ import { isTrial, TRIAL_PREFIX } from "@/lib/trial";
  */
 export type DocKind =
   | "tasmee" // التاريخ:الطالب
+  | "plan" // الطالب: كم وجهًا عليه كل يوم
+  | "makeup" // الطالب: سجل تعويضه (Ledger)
   | "day_end" // التاريخ:الحلقة
   | "exam" // current
   | "exam_result" // تاريخ الاختبار:الطالب

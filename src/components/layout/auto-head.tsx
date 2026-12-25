@@ -12,6 +12,7 @@ const EXTRA: [RegExp, string, string, string][] = [
   [/^\/admin\/students\/new/, "طالب جديد", "", "/admin/students"],
   [/^\/admin\/reports\/print/, "كشف الموسم", "حضور كل طالب وتسميعه ونقاطه", "/admin/reports"],
   [/^\/admin\/whatsapp/, "تجربة واتساب", "رسائل المجمع إلى جوالك أنت", "/admin"],
+  [/^\/admin\/monthly-results/, "النتائج الشهرية", "رفعها من ملف ونشرها", "/admin/more"],
   [/^\/admin\/more/, "كل الأقسام", "", ""],
 ];
 
