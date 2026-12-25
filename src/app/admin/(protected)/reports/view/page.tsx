@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { buildReport, type ReportKind, type ReportScope } from "@/lib/reports";
 import { Head } from "@/components/id/ui";
+import { SendReport } from "../../whatsapp/send-buttons";
+import { isTrial } from "@/lib/trial";
+import { MAJD } from "@/lib/trial-id";
 import { ReportScreen } from "@/components/id/report-screen";
 
 export default async function ReportViewPage({ searchParams }: PageProps<"/admin/reports/view">) {
@@ -12,7 +15,9 @@ export default async function ReportViewPage({ searchParams }: PageProps<"/admin
   return (
     <>
       <Head title={scope === "student" ? "تقرير الطالب" : scope === "circle" ? "تقرير الحلقة" : "تقرير المجمع"} sub={report?.title} back={kind === "exam" ? "/admin/exam" : "/admin/reports"} />
-      <ReportScreen report={report} kind={kind} href={(n) => `/admin/reports/view?${new URLSearchParams({ scope, ...(str(q.id) ? { id: str(q.id)! } : {}), ...n } as Record<string, string>)}`} />
+      <ReportScreen report={report} kind={kind} href={(n) => `/admin/reports/view?${new URLSearchParams({ scope, ...(str(q.id) ? { id: str(q.id)! } : {}), ...n } as Record<string, string>)}`}
+        extra={report && isTrial() && scope !== "circle" && (scope === "all" || q.id === MAJD) && <SendReport board={report.board} kind={kind} scope={scope} at={str(q.at)} />}
+      />
     </>
   );
 }

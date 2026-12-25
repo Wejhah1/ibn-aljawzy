@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
+import { isTrial } from "@/lib/trial";
+import { MAJD } from "@/lib/trial-id";
+import { sendToMajd } from "@/lib/whatsapp-trial";
 import { notifyAttendanceUpdate } from "@/app/admin/notifications-actions";
 
 export interface AutoPointsSettings {
@@ -135,6 +138,8 @@ export interface BulkWhatsappItem {
   studentId: string;
   phone: string;
   message: string;
+  /** للغائب: ما يحتاجه نص الغياب المعتمد */
+  absence?: { date: string; circle: string };
 }
 
 export interface BulkWhatsappResult {
@@ -148,6 +153,15 @@ export interface BulkWhatsappResult {
  * إن كان معطّلاً أو غير مهيّأ، يُرجع fallback=true ليتولى العميل فتح روابط wa.me يدوياً.
  */
 export async function bulkSendWhatsappAction(items: BulkWhatsappItem[]): Promise<BulkWhatsappResult> {
+  if (isTrial()) {
+    // التجربة لا ترسل إلا للطالب الوهمي، مهما كانت القائمة
+    const majd = items.find((i) => i.studentId === MAJD);
+    if (!majd?.absence) return { fallback: true, sent: [], failed: [] };
+    const { data: staff } = await (await createClient()).rpc("is_staff");
+    if (!staff) return { fallback: true, sent: [], failed: [] };
+    const r = await sendToMajd("absence", { student: "مجد", ...majd.absence });
+    return { fallback: false, sent: r.error ? [] : [MAJD], failed: items.filter((i) => i.studentId !== MAJD || r.error).map((i) => ({ studentId: i.studentId, error: i.studentId === MAJD ? r.error! : "تجربة، لا يُرسل إلا لمجد" })) };
+  }
   const supabase = await createClient();
   const { data: setting } = await supabase
     .from("app_settings")

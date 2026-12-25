@@ -9,7 +9,9 @@ import { DEFAULT_RULES, tasmeePoints, type PointRules } from "@/lib/points";
 import { DEFAULT_WHATSAPP_TEMPLATES, buildWaMeLink, fillTemplate } from "@/lib/whatsapp";
 import { getProgramInfo } from "@/lib/settings";
 import { fullCircle } from "@/lib/id/circles";
-import { hijriDate, hijriWeekday, todayRiyadh } from "@/lib/date";
+import { hijriDate, hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
+import { sendToMajd } from "@/lib/whatsapp-trial";
+import { MAJD } from "@/lib/trial-id";
 import { bulkSendWhatsappAction } from "../admin/(protected)/attendance/actions";
 import type { Tasmee } from "@/lib/tasmee";
 import type { Exam, ExamResult } from "@/lib/exam";
@@ -96,6 +98,8 @@ export interface EndResult {
   mode: "auto" | "manual" | "trial";
   n: number;
   links: { id: string; name: string; url: string }[];
+  /** ما حدث لرسالة الطالب الوهمي في التجربة */
+  note?: string;
 }
 
 /** ينهي يوم الحلقة ويرسل رسائل الغياب. يقرأ الغياب من القاعدة نفسها لا من شاشة المعلم. */
@@ -134,7 +138,14 @@ export async function endDayAction(dayId: string, circleId: string): Promise<End
     let mode: EndResult["mode"] = "trial";
     let sent = away.map((s) => s.id);
     let links: EndResult["links"] = [];
-    if (!isTrial()) {
+    let note: string | undefined;
+    if (isTrial()) {
+      if (away.some((s) => s.id === MAJD)) {
+        const r = await sendToMajd("absence", { student: "مجد", date: hijriFull(day.day_date), circle: `حلقة ${fullCircle(circle.name)}` });
+        note = r.error ? `لم تُرسل رسالة مجد: ${r.error}` : `أُرسلت رسالة غياب مجد إلى جوال التجربة. ${r.note ?? "ولم يُرسل شيء لغيره."}`;
+        if (r.error) sent = sent.filter((id) => id !== MAJD);
+      }
+    } else {
       const res = away.length ? await bulkSendWhatsappAction(away.map((s) => ({ studentId: s.id, phone: s.guardian_phone, message: text(s) }))) : null;
       mode = res && !res.fallback ? "auto" : "manual";
       sent = res?.sent ?? [];
@@ -143,7 +154,7 @@ export async function endDayAction(dayId: string, circleId: string): Promise<End
     const doc: DayEnd = { at: new Date().toISOString(), by: name, sent: [...(before?.sent ?? []), ...sent] };
     await putDoc(db, "day_end", key, doc);
     revalidatePath("/admin");
-    return { mode, n: sent.length, links };
+    return { mode, n: Math.max(sent.length, note ? 1 : 0), links, note };
   } catch (e) {
     return { ...none, error: (e as Error).message };
   }

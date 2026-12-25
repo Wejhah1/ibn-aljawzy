@@ -11,6 +11,7 @@ const OWN_PREFIX = ["/admin/reports/view", "/admin/leaderboard/"];
 const EXTRA: [RegExp, string, string, string][] = [
   [/^\/admin\/students\/new/, "طالب جديد", "", "/admin/students"],
   [/^\/admin\/reports\/print/, "التقرير الكلاسيكي", "الحضور والنقاط في جدول واحد", "/admin/reports"],
+  [/^\/admin\/whatsapp/, "تجربة واتساب", "رسائل المجمع إلى جوالك أنت", "/admin"],
   [/^\/admin\/more/, "كل الأقسام", "", ""],
 ];
 

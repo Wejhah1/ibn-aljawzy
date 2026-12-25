@@ -570,7 +570,7 @@ export function TeacherApp({
             </h2>
             <p>
               {result?.mode === "trial" && result.n > 0
-                ? `في الموقع الرسمي تصل الآن ${absents(result.n)} إلى الأهل. هذه تجربة، فلم يُرسل شيء.`
+                ? (result.note ?? `في الموقع الرسمي تصل الآن ${absents(result.n)} إلى الأهل. هذه تجربة، فلم يُرسل شيء.`)
                 : result?.mode === "auto" && result.n > 0
                   ? `وصلت ${absents(result.n)} إلى الأهل`
                   : result?.links.length

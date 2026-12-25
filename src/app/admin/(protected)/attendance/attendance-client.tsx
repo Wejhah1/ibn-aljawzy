@@ -47,7 +47,7 @@ import { Chips } from "@/components/id/controls";
 import { circleVars, Head, Icon, ShamsaSmall, STATUS, STATUS_KEYS } from "@/components/id/ui";
 import { HeadTools } from "@/components/layout/head-tools";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
-import { hijriDate, hijriWeekday } from "@/lib/date";
+import { hijriDate, hijriFull, hijriWeekday } from "@/lib/date";
 import { LottieLoader } from "@/components/ui/lottie-loader";
 
 type Status = "present" | "absent" | "late" | "excused" | null;
@@ -852,6 +852,7 @@ function EndDayModal({
       studentId: r.studentId,
       phone: r.guardianPhone,
       message: buildMessage(r, r.status === "absent" ? absentTemplate : lateTemplate),
+      absence: r.status === "absent" ? { date: hijriFull(dayDate), circle: `حلقة ${(r.circleName ?? "").replace(/^\s*حلقة\s+/, "")}` } : undefined,
     }));
     const result = await bulkSendWhatsappAction(items);
     if (result.fallback) {

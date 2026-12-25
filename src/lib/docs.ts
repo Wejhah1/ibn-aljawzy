@@ -18,7 +18,8 @@ export type DocKind =
   | "student_extra" // الطالب
   | "teacher" // حساب المعلم ← حلقته
   | "rules" // points | reports
-  | "leave"; // التاريخ:الطالب
+  | "leave" // التاريخ:الطالب
+  | "whatsapp"; // main، ربط واتساب التجربة
 
 type Db = SupabaseClient<Database>;
 const PAGE = 1000;

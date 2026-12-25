@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const day = 86400;
 const nextConfig: NextConfig = {
+  // صورة التقرير تُرسل من المتصفح إلى الخادم ثم إلى واتساب
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [
       // رسوم الهوية لا تتغير إلا نادرًا: تبقى في الجوال شهرًا بدل السؤال عنها في كل صفحة

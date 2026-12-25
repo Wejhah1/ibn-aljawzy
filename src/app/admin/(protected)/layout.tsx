@@ -40,7 +40,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <Sidebar userName={profile?.full_name ?? user.email ?? "مستخدم"} userRole={profile?.role ?? "data_entry"} />
       </div>
       <div className="id-page has-nav pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-0 print:p-0">
-        <TrialStrip />
+        <TrialStrip wa />
         <AutoHead />
         {children}
       </div>

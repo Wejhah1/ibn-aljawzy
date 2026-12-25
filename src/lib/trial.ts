@@ -1,6 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { randomUUID } from "node:crypto";
+import { insertMajd, majdFor, majdRows } from "@/lib/trial-student";
+import { MAJD } from "@/lib/trial-id";
 
 /**
  * وضع التجربة (روابط المعاينة فقط، ويُطفأ وحده في الموقع الرسمي).
@@ -43,6 +45,23 @@ const writeStore = (category: string, rows: { key: string; value: Row }[]) =>
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify(rows.map((r) => ({ category, ...r, updated_at: new Date().toISOString() }))),
   });
+
+/** إعداد واتساب التجربة (الجوال المستلم والربط)، يُكتب من صفحة «تجربة واتساب» */
+export const TRIAL_WA = `${TRIAL_PREFIX}site:whatsapp`;
+const raw = async (query: string): Promise<Row[]> => {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/${query}`, { cache: "no-store", headers: { apikey: key, Authorization: `Bearer ${key}` } });
+  return r.ok ? r.json() : [];
+};
+/** الطالب الوهمي، ويظهر بعد كتابة جوال التجربة */
+const getMajd = cache(async () => {
+  const phone = (await readStore(TRIAL_WA))[0]?.phone;
+  if (typeof phone !== "string") return null;
+  const [season, circles] = await Promise.all([raw("seasons?status=eq.current&select=*&limit=1"), raw("circles?is_active=eq.true&select=*")]);
+  if (!season[0]) return null;
+  const circle = circles.find((c) => String(c.name).includes("باز")) ?? circles[0] ?? null;
+  return majdRows(phone, season[0], circle);
+});
 
 /** نقاط أولية للتجربة فقط: ثابتة لكل طالب، حتى تظهر الصدارة والمستويات قبل أن تُمنح أول نقطة */
 function sample(id: string) {
@@ -110,9 +129,18 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
 }
 
 /* ---------- القراءة ---------- */
-async function overlay(url: URL, res: Response): Promise<Response> {
-  if (!res.ok) return res;
+async function overlay(url: URL, res: Response, accept = ""): Promise<Response> {
   const table = url.pathname.split("/rest/v1/")[1];
+  const enrolled = table === "student_season_enrollments";
+  const people = table === "students" || enrolled;
+  const majd = people || table === "rpc/public_leaderboard" ? await getMajd() : null;
+  const extra = majd && people ? majdFor(majd, table, url) : null;
+  if (extra && accept.includes("pgrst.object") && res.status === 406) res = json(extra);
+  else if (!res.ok) return res;
+  else if (extra) {
+    const list = await res.json();
+    res = json(Array.isArray(list) ? insertMajd(list, extra, url) : list, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
+  }
   if (!["student_season_enrollments", "attendance_records", "point_transactions", "rpc/public_leaderboard"].includes(table)) return res;
   const data = await res.json();
   const keep = { "Content-Range": res.headers.get("Content-Range") ?? "" };
@@ -143,6 +171,8 @@ async function overlay(url: URL, res: Response): Promise<Response> {
 
   if (table === "rpc/public_leaderboard") {
     const d = data as { students?: Row[]; circles?: Row[] };
+    if (majd && d.students)
+      d.students.push({ id: MAJD, full_name: "مجد", code: "999", circle_name: (majd.student_season_enrollments.circles as Row | null)?.name ?? null, points: 0, attendance_rate: 0, achievements_count: 0, badges: [] });
     for (const s of d.students ?? []) s.points = total(String(s.id), Number(s.points));
     for (const c of d.circles ?? [])
       c.total_points = (d.students ?? []).filter((s) => s.circle_name === c.name).reduce((a, s) => a + Number(s.points), 0);
@@ -167,7 +197,7 @@ export const trialFetch: typeof fetch = async (input, init) => {
   if (method === "PUT" && url.pathname === "/auth/v1/user") return json({ msg: "تغيير كلمة المرور متوقف في التجربة", code: 403 }, 403);
   if (url.pathname.startsWith("/auth/v1/") && (method === "GET" || !url.pathname.startsWith("/auth/v1/admin/"))) return fetch(input, init);
   if (method === "HEAD") return fetch(input, init);
-  if (method === "GET" || READ_RPC.test(url.pathname)) return overlay(url, await fetch(input, init));
+  if (method === "GET" || READ_RPC.test(url.pathname)) return overlay(url, await fetch(input, init), new Headers(init?.headers).get("Accept") ?? "");
   if (url.pathname.endsWith("/rest/v1/app_settings") && onlyTrialDocs(url, method, body)) return fetch(input, init);
   return write(url, method, new Headers(init?.headers), body);
 };

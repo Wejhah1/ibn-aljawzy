@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import type { Report, ReportKind } from "@/lib/reports";
 import { BoardActions, BoardView } from "./board";
 
 /** الورقة وأزرارها والتنقل بين الفترات، للإدارة ولولي الأمر */
-export function ReportScreen({ report, kind, href }: { report: Report | null; kind: ReportKind; href: (q: { kind?: ReportKind; at?: string }) => string }) {
+export function ReportScreen({ report, kind, href, extra }: { report: Report | null; kind: ReportKind; href: (q: { kind?: ReportKind; at?: string }) => string; extra?: ReactNode }) {
   const tabs = [["week", "الأسبوع"], ["month", "الشهر"]] as const;
   return (
     <main className="pad">
@@ -21,6 +22,7 @@ export function ReportScreen({ report, kind, href }: { report: Report | null; ki
           <>
             <BoardView board={report.board} className="rounded-[14px] bg-white shadow-[0_0_0_1px_var(--line)]" />
             <BoardActions boards={[report.board]} name={report.title} className="mt-4" />
+            {extra}
             {(report.prev || report.next) && (
               <div className="mt-3 flex justify-between">
                 {report.prev ? (
