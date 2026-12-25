@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "sonner";
-import { Card, CardDescription } from "@/components/ui/card";
+import { CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -31,25 +31,22 @@ import {
   FileWarning,
   Circle,
   MessageCircle,
-  ListChecks,
   Send,
   Loader2,
   History,
-  Search,
   Trophy,
   Settings2,
   Info,
   Printer,
   Download,
   X,
-  ChevronRight,
-  ChevronLeft,
-  CalendarDays,
-  RotateCcw,
   Eraser,
 } from "lucide-react";
-import { GroupTag, SessionTag } from "@/components/ui/tags";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { Chips } from "@/components/id/controls";
+import { circleVars, Head, Icon, ShamsaSmall, STATUS, STATUS_KEYS } from "@/components/id/ui";
+import { HeadTools } from "@/components/layout/head-tools";
+import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { hijriDate, hijriWeekday } from "@/lib/date";
 import { LottieLoader } from "@/components/ui/lottie-loader";
 
@@ -71,12 +68,11 @@ interface Row {
 const STATUS_META: Record<Exclude<Status, null>, { label: string; icon: typeof CheckCircle2; tone: string }> = {
   present: { label: "حاضر", icon: CheckCircle2, tone: "success" },
   late: { label: "متأخر", icon: Clock, tone: "warning" },
-  excused: { label: "بعذر", icon: FileWarning, tone: "info" },
+  excused: { label: "مستأذن", icon: FileWarning, tone: "info" },
   absent: { label: "غائب", icon: XCircle, tone: "danger" },
 };
 
 export function AttendanceClient({
-  seasonName,
   seasonId,
   programDays,
   selectedDay,
@@ -90,8 +86,8 @@ export function AttendanceClient({
   programInfo,
   absentTemplate,
   lateTemplate,
+  leaves,
 }: {
-  seasonName: string;
   seasonId: string;
   programDays: { id: string; day_date: string; is_holiday: boolean; note: string | null }[];
   selectedDay: { id: string; day_date: string; is_holiday: boolean; note: string | null } | null;
@@ -105,6 +101,8 @@ export function AttendanceClient({
   programInfo: ProgramInfo;
   absentTemplate: string;
   lateTemplate: string;
+  /** من استأذن عنه والده من البوابة لهذا اليوم */
+  leaves: Record<string, string>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -412,43 +410,26 @@ export function AttendanceClient({
   const isHoliday = !selectedDay || selectedDay.is_holiday;
   const marked = rows.length - stats.unmarked;
 
+  const style = circleStyle(circles.find((c) => c.id === circleFilter)?.name);
+  const inNow = stats.present + stats.late;
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[1100px] mx-auto pb-[190px] md:pb-24">
-      <div className="hidden md:flex items-center justify-between flex-wrap gap-(--space-3) mb-(--space-6)">
-        <div>
-          <h1 className="text-[22px] leading-[30px] font-bold text-ink">كشف الحضور</h1>
-          <p className="text-sm text-ink-muted mt-1">{seasonName}</p>
-        </div>
-        <div className="flex items-center gap-(--space-2)">
-          <Button variant="outline" onClick={() => setPointsSettingsOpen(true)}>
-            <Settings2 size={16} /> النقاط التلقائية
-          </Button>
-          <Button variant="secondary" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0 || bulkPending}>
-            الباقون حاضر ({stats.unmarked})
-          </Button>
-          <Button onClick={() => setSummaryOpen(true)}>
-            <ListChecks size={16} /> إنهاء اليوم
-          </Button>
-        </div>
-      </div>
-
-      {/* اختيار اليوم والحلقة والمجموعة */}
-      <div className="grid gap-(--space-3) md:grid-cols-[minmax(280px,340px)_1fr_1fr] mb-(--space-4)">
-        <div className="grid grid-cols-[44px_1fr_44px] gap-(--space-2)">
-          <button
-            type="button"
-            onClick={() => prevDay && changeDay(prevDay.id)}
-            disabled={!prevDay || dayPending}
-            aria-label="اليوم السابق"
-            className="flex h-11 items-center justify-center rounded-(--radius-sm) border border-line bg-surface-raised text-ink-muted hover:bg-surface-sunken disabled:opacity-(--opacity-disabled)"
-          >
-            <ChevronRight size={18} />
+    <div className="flex flex-1 flex-col" style={circleFilter ? circleVars(style) : undefined}>
+      <Head
+        title="الحضور"
+        sub={selectedDay?.is_holiday ? `إجازة${selectedDay.note ? `، ${selectedDay.note}` : ""}` : `${inNow} حاضر من ${rows.length}`}
+        i={circleFilter ? style.i : -1}
+        actions={<HeadTools />}
+      >
+        <div className="mt-3.5 grid grid-cols-[48px_1fr_48px] gap-2 md:max-w-[420px]">
+          <button type="button" className="ib" onClick={() => prevDay && changeDay(prevDay.id)} disabled={!prevDay || dayPending} aria-label="اليوم السابق">
+            <span className="-scale-x-100">
+              <Icon name="دخول" size={20} />
+            </span>
           </button>
-          <label className="relative flex h-11 items-center justify-center gap-(--space-2) rounded-(--radius-sm) border-bold border-line-strong bg-surface-raised text-sm font-semibold text-ink cursor-pointer">
-            {dayPending ? <Loader2 size={16} className="animate-spin text-ink-muted" /> : <CalendarDays size={16} className="text-ink-muted" />}
-            <span className="truncate">{dayLabel}</span>
-            {selectedDay?.day_date === todayIso && <Badge tone="success">اليوم</Badge>}
-            {selectedDay?.is_holiday && <Badge tone="danger">عطلة</Badge>}
+          <label className="relative flex min-h-11 cursor-pointer items-center justify-center gap-2.5 rounded-[14px] bg-white/15 font-bold">
+            {dayPending ? <Loader2 size={18} className="animate-spin" /> : <Icon name="جدول" size={20} />}
+            {dayLabel}
+            {selectedDay?.day_date === todayIso && <small className="font-medium">اليوم</small>}
             <input
               type="date"
               aria-label="اختر التاريخ"
@@ -456,229 +437,116 @@ export function AttendanceClient({
               min={programDays[0]?.day_date}
               max={programDays[programDays.length - 1]?.day_date}
               onChange={(e) => pickDate(e.target.value)}
-              className="absolute inset-0 opacity-0 cursor-pointer w-full"
+              className="absolute inset-0 w-full cursor-pointer opacity-0"
             />
           </label>
-          <button
-            type="button"
-            onClick={() => nextDay && changeDay(nextDay.id)}
-            disabled={!nextDay || dayPending}
-            aria-label="اليوم التالي"
-            className="flex h-11 items-center justify-center rounded-(--radius-sm) border border-line bg-surface-raised text-ink-muted hover:bg-surface-sunken disabled:opacity-(--opacity-disabled)"
-          >
-            <ChevronLeft size={18} />
+          <button type="button" className="ib" onClick={() => nextDay && changeDay(nextDay.id)} disabled={!nextDay || dayPending} aria-label="اليوم التالي">
+            <Icon name="دخول" size={20} />
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-(--space-2) md:contents">
-          <FilterSelect label="الحلقة" value={circleFilter} onChange={(v) => applyLocalFilter(v, groupFilter)} allLabel="كل الحلقات" options={circles} />
-          <FilterSelect label="المجموعة" value={groupFilter} onChange={(v) => applyLocalFilter(circleFilter, v)} allLabel="كل المجموعات" options={groups} />
-        </div>
-      </div>
-
-      {/* شريط ملوّن يلخص حالة اليوم، والضغط على أي حالة يعرض طلابها فقط */}
-      <Card className="mb-(--space-4) flex flex-col items-center gap-(--space-3) text-center md:flex-row md:text-right">
-        <p className="text-sm font-semibold text-ink whitespace-nowrap">
-          {marked} من {rows.length} مسجّلون
-        </p>
-        <div className="flex h-3 w-full md:flex-1 overflow-hidden rounded-full border border-line bg-neutral-soft">
-          {(["present", "late", "excused", "absent"] as const).map((key) =>
-            stats[key] > 0 ? (
-              <span
-                key={key}
-                style={{ width: `${(stats[key] / Math.max(rows.length, 1)) * 100}%`, backgroundColor: `var(--color-${STATUS_META[key].tone})` }}
-              />
-            ) : null
+      </Head>
+      <main className="pad">
+        <Chips
+          label="الحلقة"
+          value={circleFilter}
+          onChange={(v) => applyLocalFilter(v, groupFilter)}
+          items={[
+            ["", "كل الحلقات"] as const,
+            ...sortCircles(circles).map((c) => {
+              const s = circleStyle(c.name);
+              return [
+                c.id,
+                <span key="x" className="flex items-center gap-1.5">
+                  <ShamsaSmall i={s.i} w={22} tone={c.id === circleFilter ? "w" : "c"} />
+                  {s.short}
+                </span>,
+              ] as const;
+            }),
+          ]}
+        />
+        <div className="wcard my-3">
+          <div className="flex items-center justify-between gap-3">
+            <b>{marked === rows.length && rows.length ? "اكتمل التحضير" : `حضّرت ${marked} من ${rows.length}`}</b>
+            <button type="button" className="lnk" onClick={() => setPointsSettingsOpen(true)}>
+              نقاط الحضور
+            </button>
+          </div>
+          <div className="pbar mt-2">
+            {STATUS_KEYS.map((k) => (stats[k] > 0 ? <i key={k} style={{ width: `${(stats[k] / Math.max(rows.length, 1)) * 100}%`, background: STATUS[k].fg }} /> : null))}
+          </div>
+          <div className="mt-3 grid grid-cols-5 gap-1.5" role="group" aria-label="اعرض حالة واحدة">
+            {([...STATUS_KEYS, "unmarked"] as const).map((k) => {
+              const m = k === "unmarked" ? { label: "بلا حالة", fg: "var(--deep)", bg: "var(--bg)" } : STATUS[k];
+              const on = statusFilter === k;
+              return (
+                <button key={k} type="button" aria-pressed={on} onClick={() => changeStatusFilter(on ? null : k)} className="min-h-14 rounded-[14px] text-center text-[13px] leading-tight" style={on ? { background: m.fg, color: "#fff" } : { background: m.bg, color: m.fg }}>
+                  <b className="block text-[20px]">{stats[k]}</b>
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+          {failed.size > 0 && (
+            <button type="button" onClick={retryFailed} className="btn w mt-3" style={{ background: "var(--red)" }}>
+              لم يُحفظ {failed.size}، اضغط لإعادة المحاولة
+            </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-(--space-2) gap-y-1">
-          {([...(Object.keys(STATUS_META) as Exclude<Status, null>[]), "unmarked"] as const).map((key) => {
-            const count = key === "unmarked" ? stats.unmarked : stats[key];
-            const label = key === "unmarked" ? "لم يُسجَّل" : STATUS_META[key].label;
-            const color = key === "unmarked" ? "var(--color-ink-faint)" : `var(--color-${STATUS_META[key].tone})`;
-            const active = statusFilter === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => changeStatusFilter(active ? null : key)}
-                aria-pressed={active}
-                className={`inline-flex items-center gap-1.5 h-8 px-(--space-2) rounded-full text-[12px] font-semibold transition-colors ${
-                  active ? "bg-ink text-surface" : "text-ink-muted hover:bg-surface-sunken"
-                }`}
-              >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-                {label}
-                <span className={active ? "font-bold" : "font-bold text-ink"}>{count}</span>
-              </button>
-            );
-          })}
-        </div>
-        {failed.size > 0 && (
-          <button
-            type="button"
-            onClick={retryFailed}
-            className="flex w-full items-center justify-center gap-1.5 h-9 rounded-(--radius-sm) bg-danger-soft text-danger text-[13px] font-bold"
-          >
-            <RotateCcw size={14} /> لم يُحفظ {failed.size} — اضغط لإعادة المحاولة
-          </button>
-        )}
-      </Card>
-
-      <div className="relative mb-(--space-4)">
-        <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-        <input
-          type="search"
-          value={nameQuery}
-          onChange={(e) => setNameQuery(e.target.value)}
-          placeholder="ابحث باسم الطالب أو رقمه"
-          enterKeyHint="search"
-          className="w-full h-11 rounded-(--radius-sm) border border-line bg-surface-raised pr-9 pl-3 text-base md:text-sm text-ink placeholder:text-ink-faint"
-        />
-      </div>
-
-      {statusFilter && (
-        <div className="flex items-center justify-center gap-(--space-2) mb-(--space-4) text-[13px] text-ink-muted">
-          يُعرض {filteredRows.length} طالب فقط
-          <button type="button" onClick={() => changeStatusFilter(null)} className="font-semibold text-brand">
-            عرض الكل
-          </button>
-        </div>
-      )}
-
-      {(nameQuery.trim() || statusFilter) && filteredRows.length === 0 && (
-        <Card className="mb-(--space-4)">
-          <CardDescription className="text-center">
-            {statusFilter === "unmarked" && !nameQuery.trim() ? "سُجّل الجميع ✓" : "لا يوجد طالب مطابق."}
-          </CardDescription>
-        </Card>
-      )}
-
-      {!selectedDay && (
-        <Card className="mb-(--space-4) border-warning bg-warning-soft">
-          <CardDescription className="text-warning font-semibold">لا توجد أيام برنامج لهذا الموسم بعد.</CardDescription>
-        </Card>
-      )}
-
-      {selectedDay?.is_holiday && (
-        <Card className="mb-(--space-4) border-danger bg-danger-soft">
-          <CardDescription className="text-danger font-semibold">
-            هذا اليوم عطلة{selectedDay.note ? `، ${selectedDay.note}` : ""}. لا يمكن تسجيل حضور فيه.
-          </CardDescription>
-        </Card>
-      )}
-
-      {/* جدول للشاشات الكبيرة */}
-      <div className={`hidden md:block rounded-(--radius-md) border border-line overflow-hidden transition-opacity ${dayPending ? "opacity-50 pointer-events-none" : ""}`}>
-        <table className="w-full text-sm">
-          <thead className="bg-surface-sunken">
-            <tr>
-              <th className="p-(--space-3) text-right font-semibold text-ink-muted">الطالب</th>
-              <th className="p-(--space-3) text-right font-semibold text-ink-muted">الحلقة</th>
-              <th className="p-(--space-3) text-center font-semibold text-ink-muted">الحالة</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredRows.map((r) => (
-              <tr key={r.studentId} className="border-t border-line bg-surface-raised">
-                <td className="p-(--space-3)">
-                  <button type="button" onClick={() => setStudentSheet(r)} className="font-semibold text-ink hover:text-brand text-right">
-                    {r.fullName}
-                  </button>{" "}
-                  <span className="font-mono text-[12px] text-ink-muted">#{r.code}</span>
-                  <SaveDot saving={saving.has(r.studentId)} failed={failed.has(r.studentId)} />
-                </td>
-                <td className="p-(--space-3) text-ink-muted">
-                  {r.circleName ?? "—"} {r.groupName ? `· ${r.groupName}` : ""}
-                </td>
-                <td className="p-(--space-2)">
-                  <div className="flex items-center justify-center gap-(--space-2)">
-                    {(Object.keys(STATUS_META) as Exclude<Status, null>[]).map((key) => {
-                      const meta = STATUS_META[key];
-                      const Icon = meta.icon;
-                      const active = r.status === key;
-                      return (
-                        <button
-                          key={key}
-                          disabled={isHoliday}
-                          onClick={() => setStatus(r.studentId, key)}
-                          title={meta.label}
-                          aria-label={meta.label}
-                          aria-pressed={active}
-                          className="h-10 w-10 rounded-(--radius-sm) border-bold flex items-center justify-center transition-colors"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: `var(--color-${meta.tone})`,
-                                  color: `var(--color-on-${meta.tone})`,
-                                  borderColor: "var(--color-line-strong)",
-                                }
-                              : { borderColor: "var(--color-line)", color: "var(--color-ink-faint)" }
-                          }
-                        >
-                          <Icon size={17} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* بطاقات الجوال: الاسم ثم أزرار الحالة الأربعة فقط. الضغط على الاسم يفتح خيارات الطالب. */}
-      <div className={`md:hidden space-y-(--space-3) ${dayPending ? "opacity-50 pointer-events-none" : ""}`}>
-        {filteredRows.map((r) => (
-          <div key={r.studentId} className="rounded-(--radius-md) border border-line bg-surface-raised p-(--space-4) flex flex-col gap-(--space-3)">
-            <button type="button" onClick={() => setStudentSheet(r)} className="flex flex-col items-center gap-1.5 text-center w-full">
-              {/* الاسم كاملاً دائماً: يلتف لسطر ثانٍ إن طال ولا يُختصر */}
-              <span className="font-semibold text-ink text-[15px] leading-[22px] break-words max-w-full">
-                {r.fullName}
-                <SaveDot saving={saving.has(r.studentId)} failed={failed.has(r.studentId)} />
-              </span>
-              {(r.groupName || r.circleName) && (
-                <span className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
-                  {r.groupName && <GroupTag name={r.groupName} token={r.groupColor} />}
-                  {r.circleName && <SessionTag name={r.circleName} />}
-                </span>
-              )}
-            </button>
-            <div className="grid grid-cols-4 gap-(--space-2)">
-              {(Object.keys(STATUS_META) as Exclude<Status, null>[]).map((key) => {
-                const meta = STATUS_META[key];
-                const Icon = meta.icon;
-                const active = r.status === key;
-                return (
-                  <button
-                    key={key}
-                    disabled={isHoliday}
-                    onClick={() => setStatus(r.studentId, key)}
-                    aria-pressed={active}
-                    className={`min-h-[48px] rounded-(--radius-xs) flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-colors disabled:opacity-(--opacity-disabled) ${
-                      active ? "border-bold border-line-strong shadow-brutal-sm" : "border border-line bg-surface-raised text-ink-muted"
-                    }`}
-                    style={active ? { backgroundColor: `var(--color-${meta.tone})`, color: `var(--color-on-${meta.tone})` } : undefined}
-                  >
-                    <Icon size={16} />
-                    {meta.label}
-                  </button>
-                );
-              })}
+        <div className="mb-3 flex gap-2">
+          <label className="srch flex-1">
+            <Icon name="بحث" size={20} />
+            <input type="search" value={nameQuery} onChange={(e) => setNameQuery(e.target.value)} placeholder="ابحث باسم الطالب أو رقمه" enterKeyHint="search" />
+          </label>
+          {groups.length > 0 && (
+            <div className="w-[38%] max-w-[220px]">
+              <FilterSelect label="المجموعة" value={groupFilter} onChange={(v) => applyLocalFilter(circleFilter, v)} allLabel="كل المجموعات" options={groups} />
             </div>
-          </div>
-        ))}
-      </div>
-
-      {/* أزرار ثابتة أسفل شاشة الجوال فوق الشريط السفلي */}
-      <div className="md:hidden print:hidden fixed inset-x-0 z-30 bottom-[calc(64px+env(safe-area-inset-bottom))] border-t border-line bg-surface-raised px-(--space-4) py-(--space-3) flex gap-(--space-3)">
-        <Button variant="secondary" className="flex-1" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0 || bulkPending}>
-          {bulkPending ? <Loader2 size={16} className="animate-spin" /> : null} الباقون حاضر ({stats.unmarked})
-        </Button>
-        <Button className="flex-1" onClick={() => setSummaryOpen(true)}>
-          <ListChecks size={16} /> إنهاء اليوم
-        </Button>
-      </div>
+          )}
+        </div>
+        {!selectedDay && <p className="wcard text-center">لا توجد أيام دراسة في هذا الفصل بعد.</p>}
+        {selectedDay && filteredRows.length === 0 && (
+          <p className="wcard text-center">{statusFilter === "unmarked" && !nameQuery.trim() ? "سُجّل الجميع" : "لا يوجد طالب مطابق."}</p>
+        )}
+        <div className={`grid gap-2 xl:grid-cols-2 ${dayPending ? "pointer-events-none opacity-50" : ""}`}>
+          {filteredRows.map((r) => (
+            <div key={r.studentId} className="at">
+              <div>
+                <button type="button" onClick={() => setStudentSheet(r)} className="flex min-h-[58px] min-w-0 flex-1 flex-col items-start justify-center text-start">
+                  <b className="flex-none!">
+                    {r.fullName}
+                    <SaveDot saving={saving.has(r.studentId)} failed={failed.has(r.studentId)} />
+                  </b>
+                  <small>
+                    {leaves[r.studentId] !== undefined && !r.status ? (
+                      <span style={{ color: "var(--blu)", fontWeight: 700 }}>استأذن عنه والده</span>
+                    ) : (
+                      [!circleFilter && r.circleName && circleStyle(r.circleName).short, r.groupName].filter(Boolean).join("، ") || `رقم ${r.code}`
+                    )}
+                  </small>
+                </button>
+                {STATUS_KEYS.map((k) => {
+                  const on = r.status === k;
+                  return (
+                    <button key={k} type="button" disabled={isHoliday} onClick={() => setStatus(r.studentId, k)} aria-pressed={on} aria-label={`${STATUS[k].label}: ${r.fullName}`} className="k max-[420px]:w-[46px]!" style={on ? { background: STATUS[k].fg, color: "#fff" } : undefined}>
+                      <Icon name={STATUS[k].icon} size={24} />
+                      <span className="max-[420px]:text-[11px]">{STATUS[k].label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="footb">
+          <button type="button" className="btn s" onClick={markAllPresent} disabled={isHoliday || stats.unmarked === 0 || bulkPending}>
+            {bulkPending && <Loader2 size={18} className="animate-spin" />}
+            {stats.unmarked ? `الباقون حاضرون (${stats.unmarked})` : "حُضّر الجميع"}
+          </button>
+          <button type="button" className="btn" onClick={() => setSummaryOpen(true)} disabled={!selectedDay}>
+            إنهاء اليوم
+          </button>
+        </div>
+      </main>
 
       {studentSheet && (
         <StudentSheet
@@ -716,7 +584,7 @@ export function AttendanceClient({
       )}
 
       {pointsSettingsOpen && <AutoPointsSettingsModal seasonId={seasonId} onClose={() => setPointsSettingsOpen(false)} />}
-    </main>
+    </div>
   );
 }
 
@@ -744,7 +612,7 @@ function AutoPointsSettingsModal({ seasonId, onClose }: { seasonId: string; onCl
   };
 
   return (
-    <Modal title="النقاط التلقائية للحضور" onClose={onClose} maxWidth="480px">
+    <Modal title="نقاط الحضور" onClose={onClose} maxWidth="480px">
       {!settings ? (
         <div className="flex items-center justify-center py-(--space-8)">
           <LottieLoader size={72} />
@@ -844,7 +712,7 @@ function AttendanceHistoryModal({
   }, [row.studentId, seasonId]);
 
   return (
-    <Modal title={`مسيرة الحضور — ${row.fullName}`} onClose={onClose} maxWidth="480px">
+    <Modal title={`سجل حضور ${row.fullName}`} onClose={onClose} maxWidth="480px">
       {!entries ? (
         <p className="text-sm text-ink-muted">جارِ التحميل...</p>
       ) : entries.length === 0 ? (
@@ -853,7 +721,7 @@ function AttendanceHistoryModal({
         <div className="space-y-(--space-2) max-h-[420px] overflow-y-auto">
           {entries.map((e) => {
             const meta = e.status ? STATUS_META[e.status] : null;
-            const Icon = meta?.icon ?? Circle;
+            const Ic = meta?.icon ?? Circle;
             return (
               <div
                 key={e.dayDate}
@@ -864,7 +732,7 @@ function AttendanceHistoryModal({
                 </span>
                 {meta ? (
                   <Badge tone={meta.tone as never}>
-                    <Icon size={11} /> {meta.label}
+                    <Ic size={11} /> {meta.label}
                   </Badge>
                 ) : (
                   <Badge tone="neutral">لم يُسجَّل</Badge>
@@ -920,7 +788,7 @@ function StudentSheet({
           </a>
         )}
         <button type="button" onClick={onHistory} className={itemClass}>
-          <History size={18} className="text-ink-muted" /> مسيرة الحضور هذا الموسم
+          <History size={18} className="text-ink-muted" /> سجل الحضور هذا الفصل
         </button>
         {canClear && row.status && (
           <button type="button" onClick={onClear} className={`${itemClass} text-danger`}>
@@ -993,7 +861,7 @@ function EndDayModal({
   };
 
   return (
-    <Modal title="ملخص إنهاء اليوم" onClose={onClose} maxWidth="600px">
+    <Modal title="إنهاء اليوم" onClose={onClose} maxWidth="600px">
       <div className="space-y-(--space-4)">
         <div className="grid grid-cols-2 gap-(--space-3)">
           <div className="rounded-(--radius-sm) bg-danger-soft p-(--space-3) text-center">
@@ -1022,7 +890,7 @@ function EndDayModal({
             )}
             {autoSendState === "fallback" && (
               <p className="text-[12px] text-warning font-semibold mb-(--space-3) bg-warning-soft rounded-(--radius-sm) px-(--space-3) py-(--space-2)">
-                Cloud API غير مفعّل أو غير مهيّأ — استخدم الروابط اليدوية أدناه (واحداً تلو الآخر).
+                الإرسال التلقائي لم يُفعّل بعد. أرسل من الأزرار أدناه، واحدًا بعد الآخر.
               </p>
             )}
             {autoSendState === "done" && (
@@ -1032,7 +900,7 @@ function EndDayModal({
             )}
 
             <p className="text-[13px] font-bold text-ink mb-(--space-2)">
-              إرسال يدوي (يُفتح رابط لكل ولي أمر — واحد تلو الآخر)
+              أو أرسل لكل أب من واتساب جوالك
             </p>
             <div className="space-y-(--space-2) max-h-[300px] overflow-y-auto">
               {targets.map((r) => {

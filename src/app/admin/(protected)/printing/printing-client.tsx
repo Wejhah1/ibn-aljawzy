@@ -1,370 +1,238 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { Card, CardTitle } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { buildCertificateHtml, buildStudentCardHtml } from "@/lib/print/templates";
-import type { CertificateConfig, StudentCardConfig } from "@/lib/print/types";
-import type { ProgramInfo } from "@/lib/settings";
-import Link from "next/link";
-import { saveCertificateConfigAction, saveCardConfigAction, searchStudentsForPrintAction } from "./actions";
-import { Save, Download, Search, Award, IdCard, LayoutGrid } from "lucide-react";
-import { hijriDate } from "@/lib/date";
+import { useMemo, useState } from "react";
+import { cardSheets, certificate, circlePlaque, juzCertificate, studentCard, teacherCard, type Board, type CardFace, type CircleRef } from "@/lib/id/boards";
+import { circleRef } from "@/lib/id/circles";
+import { nStudents } from "@/lib/id/words";
+import { Icon, ShamsaSmall } from "@/components/id/ui";
+import { Chips, Seg, Sheet } from "@/components/id/controls";
+import { BoardActions, BoardView } from "@/components/id/board";
+import { StudentPicker, type PickStudent } from "@/components/id/student-picker";
 
-const SCRIPT_FONT_PREVIEW_SRC = "/fonts/TheYearOfHandicrafts-Regular.otf";
-const LOGO_PREVIEW_SRC = "/logo.svg";
+type Student = PickStudent & { photo: string | null };
+interface Circle {
+  id: string;
+  teacher: string | null;
+  ref: CircleRef;
+}
+const JUZ = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر", "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرين", "الحادي والعشرين", "الثاني والعشرين", "الثالث والعشرين", "الرابع والعشرين", "الخامس والعشرين", "السادس والعشرين", "السابع والعشرين", "الثامن والعشرين", "التاسع والعشرين", "الثلاثين"];
 
 export function PrintingClient({
-  initialCertificateConfig,
-  initialCardConfig,
-  programInfo,
-  seasonName,
-  barcodeLibSource,
+  students,
+  circles,
+  phone,
+  season,
+  date,
+  initialStudent,
+  initialCircle,
+  initialTab,
 }: {
-  initialCertificateConfig: CertificateConfig;
-  initialCardConfig: StudentCardConfig;
-  programInfo: ProgramInfo;
-  seasonName: string;
-  barcodeLibSource: string;
+  students: Student[];
+  circles: Circle[];
+  phone: string;
+  season: string;
+  date: string;
+  initialStudent: string | null;
+  initialCircle: string | null;
+  initialTab: 0 | 1 | 2;
 }) {
-  const [tab, setTab] = useState<"certificate" | "card">("certificate");
+  const [tab, setTab] = useState<0 | 1 | 2>(initialTab);
+  const [full, setFull] = useState(false);
+  const [pick, setPick] = useState(false);
+  // الشهادات
+  const [kind, setKind] = useState<0 | 1 | 2>(initialStudent && initialTab === 0 ? 2 : 0);
+  const [who, setWho] = useState(students.some((s) => s.id === initialStudent) ? initialStudent! : (students[0]?.id ?? ""));
+  const [juz, setJuz] = useState(29);
+  const [grade, setGrade] = useState("ممتاز");
+  const [words, setWords] = useState("على جهده وحسن خلقه في حلقات القرآن.\nنسأل الله أن يبارك فيه وينفع به.");
+  // البطاقات
+  const [face, setFace] = useState<CardFace | "teacher">("plain");
+  const [circle, setCircle] = useState(initialCircle ?? circles[0]?.id ?? "");
+  const [only, setOnly] = useState(initialTab === 1 && !!initialStudent);
+
+  const student = students.find((s) => s.id === who);
+  const ref = circleRef(student?.circle);
+  const boards = useMemo<Board[]>(() => {
+    if (tab === 2) return circles.filter((c) => circle === "all" || c.id === circle).map((c) => circlePlaque(c.ref));
+    if (tab === 1) {
+      if (only && student && face !== "teacher") {
+        const data = { name: student.name, no: student.code, circle: ref, photoUrl: student.photo };
+        return face === "back" ? cardSheets([data], "back", phone) : [studentCard(data, face === "photo")];
+      }
+      const mine = circles.filter((c) => circle === "all" || c.id === circle);
+      if (face === "teacher") return mine.filter((c) => c.teacher).map((c) => teacherCard(c.teacher!, c.ref));
+      return mine.flatMap((c) =>
+        cardSheets(
+          students.filter((s) => s.circleId === c.id).map((s) => ({ name: s.name, no: s.code, circle: c.ref, photoUrl: s.photo })),
+          face,
+          phone
+        )
+      );
+    }
+    if (!student) return [];
+    if (kind === 0) return [juzCertificate({ name: student.name, circle: ref.name, juz: JUZ[juz], grade })];
+    if (kind === 1)
+      return [certificate({ title: "شهادة ختم القرآن الكريم", intro: "يشهد مجمع الطرباق القرآني بأن الطالب", name: student.name, body: `من حلقة ${ref.name}، قد أتمّ حفظ القرآن الكريم كاملًا بتقدير ${grade}.\nجعله الله من أهل القرآن الذين هم أهل الله وخاصته.`, date })];
+    return [certificate({ title: "شهادة شكر وتقدير", intro: "يتقدم مجمع الطرباق القرآني بالشكر والتقدير للطالب", name: student.name, body: words, date })];
+  }, [tab, circles, circle, only, student, ref, face, phone, students, kind, juz, grade, words, date]);
+
+  const name = tab === 0 ? `شهادة ${student?.name ?? ""}` : tab === 1 ? (only ? `بطاقة ${student?.name ?? ""}` : "بطاقات") : "لوحة الحلقة";
+  const circleChips = [
+    ...circles.map(
+      (c) =>
+        [
+          c.id,
+          <span key="x" className="flex items-center gap-1.5">
+            <ShamsaSmall i={c.ref.i} w={22} tone={c.id === circle ? "w" : "c"} />
+            {c.ref.short}
+          </span>,
+        ] as const
+    ),
+    ["all", "كل الحلقات"] as const,
+  ];
+  const whoButton = (
+    <div>
+      <b>لمن؟</b>
+      <button type="button" className="tile mt-2 w-full" onClick={() => setPick(true)}>
+        <ShamsaSmall i={ref.i} w={32} />
+        <span className="flex-1">
+          {student?.name ?? "اختر الطالب"}
+          <small>حلقة {ref.short}</small>
+        </span>
+        <span className="lnk">غيّره</span>
+      </button>
+    </div>
+  );
+  const option = <T,>(items: readonly (readonly [T, string])[], value: T, set: (v: T) => void) => (
+    <div className="tiles mt-2">
+      {items.map(([k, t]) => (
+        <button key={t} type="button" className="tile" aria-pressed={k === value} onClick={() => set(k)} style={{ minHeight: 58, ...(k === value ? { background: "var(--c)", color: "#fff" } : {}) }}>
+          <span>{t}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[1200px] mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-(--space-3) mb-(--space-6)">
-        <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink">الطباعة والشهادات</h1>
-        <Link href="/admin/printing/cards">
-          <Button size="sm" variant="secondary">
-            <LayoutGrid size={15} /> طباعة بطاقات الطلاب (8 في الورقة)
-          </Button>
-        </Link>
+    <main className="pad">
+      <Seg items={[[0, "الشهادات"], [1, "البطاقات"], [2, "لوحات الحلقات"]] as const} value={tab} onChange={setTab} label="القسم" />
+      <div className="two mt-[18px]">
+        <div className="min-w-0">
+          {boards[0] ? (
+            <button type="button" className="shw w-full" onClick={() => setFull(true)}>
+              <BoardView board={boards[0]} />
+              <span className="flex justify-center gap-2">
+                <Icon name="تكبير" size={20} />
+                {boards.length > 1 ? `${tab === 1 && face !== "teacher" ? "أول ورقة من" : "الأولى من"} ${boards.length}، اضغط لتراها كاملة` : "اضغط الورقة لتراها كاملة"}
+              </span>
+            </button>
+          ) : (
+            <p className="wcard text-center">{tab === 1 && face === "teacher" ? "أضف اسم المعلم في صفحة الحلقات أولًا." : "لا يوجد طلاب بعد."}</p>
+          )}
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-5">
+          {tab === 0 && (
+            <>
+              <div>
+                <b>أي شهادة؟</b>
+                {option([[0, "إتمام جزء"], [1, "ختم القرآن"], [2, "شكر وتقدير"]] as const, kind, setKind)}
+              </div>
+              {whoButton}
+              {kind === 0 && (
+                <label className="fld">
+                  الجزء
+                  <select className="inp" value={juz} onChange={(e) => setJuz(+e.target.value)}>
+                    {JUZ.map((t, k) => (
+                      <option key={t} value={k}>
+                        الجزء {t}
+                        {k === 29 ? " (عمّ)" : k === 28 ? " (تبارك)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {kind < 2 ? (
+                <div>
+                  <b>التقدير</b>
+                  <div className="mt-1.5">
+                    <Chips items={["ممتاز", "جيد جدًا", "جيد"].map((t) => [t, t] as const)} value={grade} onChange={setGrade} />
+                  </div>
+                </div>
+              ) : (
+                <label className="fld">
+                  نص الشهادة
+                  <textarea className="inp" rows={4} maxLength={260} value={words} onChange={(e) => setWords(e.target.value)} />
+                </label>
+              )}
+            </>
+          )}
+          {tab === 1 && (
+            <>
+              <div>
+                <b>أي بطاقة؟</b>
+                {option([["plain", "الوجه بدون صورة"], ["photo", "الوجه بالصورة"], ["back", "الظهر"], ["teacher", "بطاقات المعلمين"]] as const, face, (v) => { setFace(v); if (v === "teacher") setOnly(false); })}
+              </div>
+              {face !== "teacher" && (
+                <Seg items={[["n", "حلقة كاملة"], ["y", "طالب واحد"]] as const} value={only ? "y" : "n"} onChange={(v) => setOnly(v === "y")} label="لمن" />
+              )}
+              {only ? (
+                whoButton
+              ) : (
+                <div>
+                  <b>أي حلقة؟</b>
+                  <div className="mt-1.5">
+                    <Chips items={circleChips} value={circle} onChange={setCircle} />
+                  </div>
+                  {face !== "teacher" && (
+                    <p className="mt-2 text-[15px]" style={{ color: "var(--soft)" }}>
+                      {nStudents(students.filter((s) => circle === "all" || s.circleId === circle).length)}، ثماني بطاقات في كل ورقة. الباركود هو رقم الطالب نفسه.
+                    </p>
+                  )}
+                </div>
+              )}
+              {face === "back" && !phone && <p className="note">أضف جوال المجمع في الإعدادات ليظهر على ظهر البطاقة.</p>}
+            </>
+          )}
+          {tab === 2 && (
+            <div>
+              <b>أي حلقة؟</b>
+              <div className="mt-1.5">
+                <Chips items={circleChips} value={circle} onChange={setCircle} />
+              </div>
+              <p className="mt-2 text-[15px]" style={{ color: "var(--soft)" }}>
+                لوحة لمكان كل حلقة في المسجد، بلونها وشمستها{season ? `، ${season}` : ""}.
+              </p>
+            </div>
+          )}
+          <BoardActions boards={boards} name={name} />
+        </div>
       </div>
-
-      <div className="flex items-center gap-(--space-2) mb-(--space-6)">
-        <button
-          onClick={() => setTab("certificate")}
-          className={`h-11 px-(--space-4) rounded-(--radius-sm) border-bold text-sm font-bold flex items-center gap-2 ${
-            tab === "certificate" ? "bg-brand text-on-brand border-line-strong shadow-brutal-sm" : "bg-surface-raised text-ink-muted border-line-strong"
-          }`}
-        >
-          <Award size={15} /> مصمم الشهادة
-        </button>
-        <button
-          onClick={() => setTab("card")}
-          className={`h-11 px-(--space-4) rounded-(--radius-sm) border-bold text-sm font-bold flex items-center gap-2 ${
-            tab === "card" ? "bg-brand text-on-brand border-line-strong shadow-brutal-sm" : "bg-surface-raised text-ink-muted border-line-strong"
-          }`}
-        >
-          <IdCard size={15} /> مصمم بطاقة الطالب
-        </button>
-      </div>
-
-      {tab === "certificate" ? (
-        <CertificateDesigner initial={initialCertificateConfig} programInfo={programInfo} seasonName={seasonName} />
-      ) : (
-        <CardDesigner initial={initialCardConfig} programInfo={programInfo} barcodeLibSource={barcodeLibSource} />
+      {full && (
+        <Sheet label={name} onClose={() => setFull(false)} maxWidth="1100px">
+          <div className="grid gap-4">
+            {boards.slice(0, 12).map((b, k) => (
+              <BoardView key={k} board={b} className="rounded-lg shadow-[0_0_0_1px_var(--line)]" />
+            ))}
+            {boards.length > 12 && <p className="text-center">وبعدها {boards.length - 12} أخرى تُطبع معها.</p>}
+          </div>
+          <button type="button" className="btn w mt-4" onClick={() => setFull(false)}>
+            رجوع
+          </button>
+        </Sheet>
+      )}
+      {pick && (
+        <Sheet label="اختر الطالب" onClose={() => setPick(false)}>
+          <StudentPicker
+            students={students}
+            selected={new Set([who])}
+            onWhite
+            onToggle={(id) => {
+              setWho(id);
+              setPick(false);
+            }}
+          />
+        </Sheet>
       )}
     </main>
-  );
-}
-
-function StudentPicker({ onPick }: { onPick: (s: { id: string; full_name: string; code: string }) => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<{ id: string; full_name: string; code: string }[]>([]);
-
-  return (
-    <div className="relative">
-      <div className="relative">
-        <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-        <Input
-          value={query}
-          onChange={async (e) => {
-            setQuery(e.target.value);
-            setResults(await searchStudentsForPrintAction(e.target.value));
-          }}
-          placeholder="اختر طالباً للاختبار..."
-          className="pr-9"
-        />
-      </div>
-      {results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full rounded-(--radius-sm) border border-line bg-surface-raised shadow-md max-h-[200px] overflow-y-auto">
-          {results.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => {
-                onPick(s);
-                setResults([]);
-                setQuery(s.full_name);
-              }}
-              className="w-full text-right px-(--space-3) py-(--space-2) text-sm hover:bg-surface-sunken"
-            >
-              {s.full_name} <span className="text-ink-faint">#{s.code}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CertificateDesigner({
-  initial,
-  programInfo,
-  seasonName,
-}: {
-  initial: CertificateConfig;
-  programInfo: ProgramInfo;
-  seasonName: string;
-}) {
-  const [config, setConfig] = useState(initial);
-  const [pending, startTransition] = useTransition();
-  const [saved, setSaved] = useState(false);
-  const [student, setStudent] = useState<{ id: string; full_name: string; code: string } | null>(null);
-
-  const html = useMemo(
-    () =>
-      buildCertificateHtml(
-        {
-          studentName: student?.full_name ?? "اسم الطالب",
-          programName: programInfo.program_name,
-          mosqueName: programInfo.mosque_name,
-          seasonName,
-          achievementLabel: "لتفوقه وإتقانه",
-          dateLabel: hijriDate(new Date()),
-        },
-        config,
-        SCRIPT_FONT_PREVIEW_SRC,
-        LOGO_PREVIEW_SRC
-      ),
-    [config, programInfo, seasonName, student]
-  );
-
-  return (
-    <div className="grid lg:grid-cols-[380px_1fr] gap-(--space-6)">
-      <Card className="space-y-(--space-4) h-fit">
-        <div>
-          <Label htmlFor="titleText">عنوان الشهادة</Label>
-          <Input id="titleText" value={config.titleText} onChange={(e) => setConfig({ ...config, titleText: e.target.value })} />
-        </div>
-        <div>
-          <Label htmlFor="bodyText">النص (استخدم {"{program}"} و{"{mosque}"})</Label>
-          <Textarea id="bodyText" rows={3} value={config.bodyText} onChange={(e) => setConfig({ ...config, bodyText: e.target.value })} />
-        </div>
-        <div className="grid grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="signatureLabel">التوقيع الأول</Label>
-            <Input id="signatureLabel" value={config.signatureLabel} onChange={(e) => setConfig({ ...config, signatureLabel: e.target.value })} />
-          </div>
-          <div>
-            <Label htmlFor="secondSignatureLabel">التوقيع الثاني</Label>
-            <Input
-              id="secondSignatureLabel"
-              value={config.secondSignatureLabel}
-              onChange={(e) => setConfig({ ...config, secondSignatureLabel: e.target.value })}
-            />
-          </div>
-        </div>
-        <div>
-          <Label htmlFor="orientation">اتجاه الورقة</Label>
-          <select
-            id="orientation"
-            value={config.orientation}
-            onChange={(e) => setConfig({ ...config, orientation: e.target.value as "portrait" | "landscape" })}
-            className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-          >
-            <option value="landscape">أفقي</option>
-            <option value="portrait">عمودي</option>
-          </select>
-        </div>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input type="checkbox" checked={config.showLogo} onChange={(e) => setConfig({ ...config, showLogo: e.target.checked })} className="h-5 w-5" />
-          إظهار الشعار
-        </label>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input
-            type="checkbox"
-            checked={config.showSignatureLine}
-            onChange={(e) => setConfig({ ...config, showSignatureLine: e.target.checked })}
-            className="h-5 w-5"
-          />
-          إظهار خطوط التوقيع
-        </label>
-
-        <div className="pt-(--space-3) border-t border-line space-y-(--space-3)">
-          <StudentPicker onPick={setStudent} />
-          <div className="flex gap-(--space-2)">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="flex-1"
-              onClick={() =>
-                startTransition(async () => {
-                  await saveCertificateConfigAction(config);
-                  setSaved(true);
-                  setTimeout(() => setSaved(false), 1500);
-                })
-              }
-              disabled={pending}
-            >
-              <Save size={14} /> {saved ? "تم الحفظ" : "حفظ التصميم"}
-            </Button>
-            {student && (
-              <a href={`/api/print/certificate?studentId=${student.id}`} target="_blank" rel="noreferrer">
-                <Button size="sm" variant="outline">
-                  <Download size={14} /> PDF تجريبي
-                </Button>
-              </a>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      <Card className="flex items-center justify-center p-(--space-4) bg-surface-sunken overflow-auto">
-        <div style={{ transform: "scale(0.55)", transformOrigin: "center" }}>
-          <iframe title="معاينة الشهادة" srcDoc={html} style={{ width: "297mm", height: "210mm", border: "none" }} />
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-const CARD_COLOR_FIELDS = [
-  ["bgColor", "لون الخلفية"],
-  ["textColor", "لون النص"],
-  ["accentColor", "اللون المميز"],
-  ["barcodeColor", "لون الباركود"],
-] as const;
-
-function CardDesigner({
-  initial,
-  programInfo,
-  barcodeLibSource,
-}: {
-  initial: StudentCardConfig;
-  programInfo: ProgramInfo;
-  barcodeLibSource: string;
-}) {
-  const [config, setConfig] = useState(initial);
-  const [pending, startTransition] = useTransition();
-  const [saved, setSaved] = useState(false);
-  const [student, setStudent] = useState<{ id: string; full_name: string; code: string } | null>(null);
-
-  const html = useMemo(
-    () =>
-      buildStudentCardHtml(
-        {
-          studentName: student?.full_name ?? "الطالب النموذجي",
-          code: student?.code ?? "000",
-          programName: programInfo.program_name,
-          mosqueName: programInfo.mosque_name,
-          circleName: "الحلقة الأولى",
-          groupName: "المجموعة الخضراء",
-          secondaryLogoUrl: programInfo.secondary_logo_url || null,
-        },
-        config,
-        SCRIPT_FONT_PREVIEW_SRC,
-        barcodeLibSource,
-        LOGO_PREVIEW_SRC
-      ),
-    [config, programInfo, student, barcodeLibSource]
-  );
-
-  return (
-    <div className="grid lg:grid-cols-[380px_1fr] gap-(--space-6)">
-      <Card className="space-y-(--space-4) h-fit">
-        <div className="space-y-(--space-3)">
-          {CARD_COLOR_FIELDS.map(([key, label]) => (
-            <div key={key} className="flex items-center gap-(--space-2)">
-              <Label className="min-w-0 flex-1 truncate">{label}</Label>
-              <input
-                type="color"
-                value={config[key]}
-                onChange={(e) => setConfig({ ...config, [key]: e.target.value })}
-                className="h-9 w-12 shrink-0 rounded border border-line"
-              />
-              <Input
-                value={config[key]}
-                onChange={(e) => setConfig({ ...config, [key]: e.target.value })}
-                className="h-9 w-24 shrink-0 font-mono text-xs"
-              />
-            </div>
-          ))}
-        </div>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input
-            type="checkbox"
-            checked={config.showCircle}
-            onChange={(e) => setConfig({ ...config, showCircle: e.target.checked })}
-            className="h-5 w-5"
-          />
-          إظهار اسم الحلقة
-        </label>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input
-            type="checkbox"
-            checked={config.showGroup}
-            onChange={(e) => setConfig({ ...config, showGroup: e.target.checked })}
-            className="h-5 w-5"
-          />
-          إظهار اسم المجموعة
-        </label>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input
-            type="checkbox"
-            checked={config.showSecondaryLogo}
-            onChange={(e) => setConfig({ ...config, showSecondaryLogo: e.target.checked })}
-            className="h-5 w-5"
-          />
-          إظهار الشعار الثاني
-        </label>
-        <div>
-          <Label htmlFor="logoSize">حجم الشعار: {config.logoSize}px</Label>
-          <input
-            id="logoSize"
-            type="range"
-            min={40}
-            max={160}
-            value={config.logoSize}
-            onChange={(e) => setConfig({ ...config, logoSize: Number(e.target.value) })}
-            className="w-full"
-          />
-        </div>
-
-        <div className="pt-(--space-3) border-t border-line space-y-(--space-3)">
-          <StudentPicker onPick={setStudent} />
-          <div className="flex gap-(--space-2)">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="flex-1"
-              onClick={() =>
-                startTransition(async () => {
-                  await saveCardConfigAction(config);
-                  setSaved(true);
-                  setTimeout(() => setSaved(false), 1500);
-                })
-              }
-              disabled={pending}
-            >
-              <Save size={14} /> {saved ? "تم الحفظ" : "حفظ التصميم"}
-            </Button>
-            {student && (
-              <a href={`/api/print/student-card?studentId=${student.id}`} target="_blank" rel="noreferrer">
-                <Button size="sm" variant="outline">
-                  <Download size={14} /> PDF تجريبي
-                </Button>
-              </a>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      <Card className="flex items-center justify-center p-(--space-4) bg-surface-sunken">
-        <div style={{ transform: "scale(2.2)", transformOrigin: "center" }}>
-          <iframe title="معاينة البطاقة" srcDoc={html} style={{ width: "85mm", height: "54mm", border: "none" }} />
-        </div>
-      </Card>
-    </div>
   );
 }

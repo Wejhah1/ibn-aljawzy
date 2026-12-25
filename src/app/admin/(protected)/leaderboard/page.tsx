@@ -1,62 +1,87 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getProgramInfo } from "@/lib/settings";
-import { LeaderboardClient } from "./leaderboard-client";
-
-interface PublicLeaderboardResult {
-  season_name: string | null;
-  students: {
-    id: string;
-    full_name: string;
-    code: string;
-    circle_name: string | null;
-    points: number;
-    attendance_rate: number;
-    achievements_count: number;
-    badges: { name: string; icon: string | null }[];
-  }[];
-  groups: { id: string; name: string; color_token: string; total_points: number }[];
-  circles: { id: string; name: string; color_token: string; total_points: number }[];
-}
+import { getLeaders } from "@/lib/leaders";
+import { circleRef, circleStyle } from "@/lib/id/circles";
+import { paperBoard, raceBoard, tvBoard } from "@/lib/id/boards";
+import { firstName, fmt, publicName } from "@/lib/id/words";
+import { hijriFull, todayRiyadh } from "@/lib/date";
+import { Head, Icon, Row, Section, ShamsaSmall } from "@/components/id/ui";
+import { BoardActions, BoardView } from "@/components/id/board";
+import { HeadTools } from "@/components/layout/head-tools";
 
 export default async function LeaderboardPage() {
-  const supabase = await createClient();
-
-  const { data: currentSeason } = await supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle();
-
-  if (!currentSeason) {
-    return (
-      <main className="p-(--space-8) max-w-[600px] mx-auto text-center">
-        <p className="text-sm font-semibold text-ink-muted">لا يوجد موسم حالي.</p>
-      </main>
-    );
-  }
-
-  const { data } = await supabase.rpc("public_leaderboard");
-  const result = (data ?? { students: [], groups: [], circles: [] }) as unknown as PublicLeaderboardResult;
-
-  const entries = result.students.map((s) => ({
-    studentId: s.id,
-    fullName: s.full_name,
-    code: s.code,
-    circleName: s.circle_name,
-    points: s.points,
-    attendanceRate: s.attendance_rate,
-    achievementsCount: s.achievements_count,
-    badges: s.badges ?? [],
-  }));
-
-  const groupEntries = result.groups.map((g) => ({ id: g.id, name: g.name, colorToken: g.color_token, points: g.total_points }));
-  const circleEntries = result.circles.map((c) => ({ id: c.id, name: c.name, colorToken: c.color_token, points: c.total_points }));
-
-  const programInfo = await getProgramInfo(supabase);
-
+  const { all, circles, season } = await getLeaders(await createClient(), { full: true });
+  const top = all.slice(0, 10);
+  const started = (top[0]?.points ?? 0) > 0;
+  const pub = top.map((r) => ({ name: publicName(r.name), circle: circleRef(r.circle), points: r.points }));
+  const two = (n: string) => n.split(" ").slice(0, firstName(n).includes(" ") ? 3 : 2).join(" ");
+  const tv = tvBoard(pub, season ? `مجموع النقاط في ${season}` : "مجموع النقاط منذ بداية الفصل");
+  const race = raceBoard(circles.map((c) => ({ circle: circleRef(c.name), avg: c.avg })));
+  const paper = paperBoard(top.map((r, k) => ({ ...pub[k], name: two(r.name) })), hijriFull(todayRiyadh()));
   return (
-    <LeaderboardClient
-      seasonName={currentSeason.name}
-      entries={entries}
-      groupEntries={groupEntries}
-      circleEntries={circleEntries}
-      programInfo={programInfo}
-    />
+    <>
+      <Head title="لوحة الصدارة" sub="تتحدث وحدها مع كل نقطة" actions={<HeadTools />} />
+      <main className="pad">
+        {!started ? (
+          <p className="wcard text-center">
+            تظهر اللوحات مع أول نقطة هذا الفصل.{" "}
+            <Link href="/admin/points" className="lnk">
+              امنح نقاطًا
+            </Link>
+          </p>
+        ) : (
+          <>
+            <div className="grid gap-[26px] md:grid-cols-2">
+              <div>
+                <BoardView board={tv} className="rounded-[14px]" />
+                <b className="mt-2.5 block">شاشة المسجد</b>
+                <small className="block">أعلى عشرة، وتتبدّل مع سباق الحلقات على أي تلفاز</small>
+                <Link href="/leaderboard/tv" target="_blank" className="btn w mt-2.5">
+                  <Icon name="تكبير" size={20} />
+                  اعرضها ملء الشاشة
+                </Link>
+              </div>
+              {circles.length > 1 && (
+                <div>
+                  <BoardView board={race} className="rounded-[14px]" />
+                  <b className="mt-2.5 block">سباق الحلقات</b>
+                  <small className="block">بمتوسط الطالب، فتتساوى الصغيرة والكبيرة</small>
+                  <BoardActions boards={[race]} name="سباق الحلقات" className="mt-2.5" />
+                </div>
+              )}
+            </div>
+            <div className="two mt-7">
+              <div className="max-w-[440px]">
+                <div className="shw">
+                  <BoardView board={paper} className="off" />
+                </div>
+                <b className="mt-2.5 block">ورقة A3 للتعليق</b>
+                <small className="block">اطبعها كل أسبوع</small>
+                <BoardActions boards={[paper]} name="أبطال الحلقات" className="mt-2.5" />
+              </div>
+              <Section title="أعلى عشرة الآن">
+                <div className="list">
+                  {top.map((s, k) => (
+                    <Row
+                      key={s.id}
+                      href={`/admin/students/${s.id}`}
+                      start={
+                        <>
+                          <b className="w-6">{k + 1}</b>
+                          <ShamsaSmall i={circleStyle(s.circle).i} w={34} />
+                        </>
+                      }
+                      title={s.name}
+                      sub={circleStyle(s.circle).short}
+                      end={<b className="text-[18px]">{fmt(s.points)}</b>}
+                    />
+                  ))}
+                </div>
+              </Section>
+            </div>
+          </>
+        )}
+      </main>
+    </>
   );
 }

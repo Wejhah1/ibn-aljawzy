@@ -1,25 +1,19 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { IconPicker } from "@/components/badges/icon-picker";
-import {
-  upsertAchievementAction,
-  upsertBadgeAction,
-  upsertFlagAction,
-  toggleActiveAction,
-  searchStudentsAction,
-  grantAchievementAction,
-  grantBadgeAction,
-  grantFlagAction,
-  type FormState,
-} from "./actions";
-import { Plus, Pencil, Award, ShieldAlert, Flag as FlagIcon, EyeOff, Eye, Search, UserPlus, Clock } from "lucide-react";
+import { Art, Medal, Row, Sq } from "@/components/id/ui";
+import { Seg, Sheet } from "@/components/id/controls";
+import { StudentPicker, type PickStudent } from "@/components/id/student-picker";
+import { MEDALS } from "@/lib/id/levels";
+import { fmt, nStudentsA } from "@/lib/id/words";
+import { grantFlagAction, grantMedalAction, toggleActiveAction, upsertAchievementAction, upsertBadgeAction, upsertFlagAction, type FormState } from "./actions";
 
 interface Achievement {
   id: string;
@@ -48,284 +42,181 @@ interface Flag {
   display_duration_days: number | null;
 }
 
-type TabKey = "achievements" | "badges" | "flags";
-type GrantTarget = { kind: TabKey; id: string; name: string };
+type Kind = "achievements" | "badges" | "flags";
+interface Target {
+  kind: Kind;
+  /** فارغ لوسام من أوسمة الهوية لم يُضف بعد إلى القاعدة، فيُضاف مع أول منح */
+  id: string | null;
+  name: string;
+  points: number;
+}
+const SEVERITY = {
+  info: { t: "للعلم فقط", fg: "var(--blu)", bg: "var(--blul)" },
+  warning: { t: "للمتابعة", fg: "var(--amb)", bg: "var(--ambl)" },
+  critical: { t: "مهمة", fg: "var(--red)", bg: "var(--redl)" },
+} as const;
 
-const listVariants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.04 } },
-};
-const itemVariants = {
-  hidden: { opacity: 0, y: 8 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.2, 0, 0, 1] as const } },
-};
-
-export function AchievementsPageClient({
-  achievements,
-  badges,
-  flags,
-}: {
-  achievements: Achievement[];
-  badges: Badge_[];
-  flags: Flag[];
-}) {
-  const [tab, setTab] = useState<TabKey>("achievements");
+export function AchievementsPageClient({ achievements, badges, flags, students }: { achievements: Achievement[]; badges: Badge_[]; flags: Flag[]; students: PickStudent[] }) {
+  const [tab, setTab] = useState<0 | 1>(0);
+  const [manage, setManage] = useState(false);
   const [achievementModal, setAchievementModal] = useState<Achievement | "new" | null>(null);
-  const [badgeModal, setBadgeModal] = useState<Badge_ | "new" | null>(null);
+  const [badgeModal, setBadgeModal] = useState<Badge_ | null>(null);
   const [flagModal, setFlagModal] = useState<Flag | "new" | null>(null);
-  const [grantTarget, setGrantTarget] = useState<GrantTarget | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+
+  const has = new Map(achievements.map((a) => [a.name, a]));
+  const medals: Target[] = [
+    ...MEDALS.filter((m) => has.get(m.name)?.is_active !== false).map((m) => ({ kind: "achievements" as const, id: has.get(m.name)?.id ?? null, name: m.name, points: has.get(m.name)?.points_awarded ?? m.points })),
+    ...achievements.filter((a) => a.is_active && !MEDALS.some((m) => m.name === a.name)).map((a) => ({ kind: "achievements" as const, id: a.id, name: a.name, points: a.points_awarded })),
+    ...badges.filter((b) => b.is_active).map((b) => ({ kind: "badges" as const, id: b.id, name: b.name, points: 0 })),
+  ];
 
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
-      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">الإنجازات والأوسمة والعلامات</h1>
-
-      <div className="flex items-center gap-(--space-2) mb-(--space-6)">
-        <TabButton active={tab === "achievements"} onClick={() => setTab("achievements")} icon={Award} label="الإنجازات" />
-        <TabButton active={tab === "badges"} onClick={() => setTab("badges")} icon={ShieldAlert} label="الأوسمة" />
-        <TabButton active={tab === "flags"} onClick={() => setTab("flags")} icon={FlagIcon} label="العلامات" />
+    <main className="pad">
+      <Seg items={[[0, "الأوسمة"], [1, "العلامات"]] as const} value={tab} onChange={(k) => { setTab(k); setManage(false); }} label="القسم" />
+      <div className="my-3 flex min-h-11 items-center justify-between">
+        <span>{manage ? "عدّل أو أخفِ" : tab ? "للإدارة والمعلم فقط، ولا يراها الطالب" : "اختر الوسام، ثم من يستحقه"}</span>
+        <span className="flex gap-4">
+          <button type="button" className="lnk" onClick={() => setManage(!manage)}>
+            {manage ? "تم" : "تعديل"}
+          </button>
+          <button type="button" className="lnk" onClick={() => (tab ? setFlagModal("new") : setAchievementModal("new"))}>
+            {tab ? "علامة جديدة" : "وسام جديد"}
+          </button>
+        </span>
       </div>
 
-      {tab === "achievements" && (
-        <div>
-          <div className="flex justify-end mb-(--space-4)">
-            <Button size="sm" onClick={() => setAchievementModal("new")}>
-              <Plus size={14} /> إنجاز جديد
-            </Button>
-          </div>
-          <motion.div variants={listVariants} initial="hidden" animate="show" className="space-y-(--space-2)">
-            {achievements.length === 0 && (
-              <Card>
-                <CardDescription>لا توجد إنجازات بعد.</CardDescription>
-              </Card>
-            )}
-            {achievements.map((a) => (
-              <motion.div key={a.id} variants={itemVariants}>
-                <Card className={`flex items-center justify-between flex-wrap gap-(--space-2) ${!a.is_active ? "opacity-60" : ""}`}>
-                  <div className="flex items-center gap-(--space-3)">
-                    <span className="text-2xl">{a.icon || "🏅"}</span>
-                    <div>
-                      <div className="flex items-center gap-(--space-2) flex-wrap">
-                        <CardTitle>{a.name}</CardTitle>
-                        {a.points_awarded > 0 && <Badge tone="brand">+{a.points_awarded} نقطة</Badge>}
-                        {a.display_duration_days && (
-                          <Badge tone="neutral">
-                            <Clock size={11} /> {a.display_duration_days} يوم
-                          </Badge>
-                        )}
-                      </div>
-                      {a.description && <CardDescription>{a.description}</CardDescription>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-(--space-2)">
-                    <Button size="sm" variant="secondary" onClick={() => setGrantTarget({ kind: "achievements", id: a.id, name: a.name })}>
-                      <UserPlus size={13} /> منح
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setAchievementModal(a)}>
-                      <Pencil size={13} />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggleActiveAction("achievements", a.id, !a.is_active)}>
-                      {a.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
-                    </Button>
-                  </div>
-                </Card>
-              </motion.div>
-            ))}
-          </motion.div>
+      {tab === 0 && !manage && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+          {medals.map((m) => (
+            <button key={`${m.kind}${m.name}`} type="button" onClick={() => setTarget(m)} className="grid content-start justify-items-center gap-1 rounded-[24px] bg-white px-2.5 pt-3.5 pb-4 text-center transition active:scale-[.98]">
+              <Medal name={m.name} w={128} />
+              <b className="text-[17px] leading-snug">{m.name}</b>
+              {m.points > 0 && (
+                <span className="flex items-center gap-1.5 font-bold">
+                  <Art k="COIN" w={22} />
+                  {fmt(m.points)}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 0 && manage && (
+        <div className="list">
+          {achievements.map((a) => (
+            <ManageRow key={a.id} name={a.name} sub={[a.points_awarded ? `${a.points_awarded} نقطة` : "", a.description].filter(Boolean).join("، ")} active={a.is_active} onEdit={() => setAchievementModal(a)} onToggle={() => toggleActiveAction("achievements", a.id, !a.is_active)} start={<Medal name={a.name} w={46} />} />
+          ))}
+          {badges.map((b) => (
+            <ManageRow key={b.id} name={b.name} sub={b.description ?? "بلا نقاط"} active={b.is_active} onEdit={() => setBadgeModal(b)} onToggle={() => toggleActiveAction("badges", b.id, !b.is_active)} start={<Medal name={b.name} w={46} />} />
+          ))}
+          {!achievements.length && !badges.length && <p className="p-4 text-center">الأوسمة الثمانية جاهزة للمنح. ما تضيفه أنت يظهر هنا للتعديل.</p>}
+        </div>
+      )}
+      {tab === 1 && (
+        <div className="list">
+          {flags
+            .filter((f) => manage || f.is_active)
+            .map((f) => {
+              const s = SEVERITY[f.severity];
+              const start = <Sq icon="علامة" fg={s.fg} bg={s.bg} />;
+              return manage ? (
+                <ManageRow key={f.id} name={f.name} sub={s.t} active={f.is_active} onEdit={() => setFlagModal(f)} onToggle={() => toggleActiveAction("flags", f.id, !f.is_active)} start={start} />
+              ) : (
+                <Row key={f.id} start={start} title={f.name} sub={[s.t, f.requires_action ? "تحتاج إجراء" : ""].filter(Boolean).join("، ")} onClick={() => setTarget({ kind: "flags", id: f.id, name: f.name, points: 0 })} end={<span className="pill">ضع العلامة</span>} />
+              );
+            })}
+          {!flags.length && <p className="p-4 text-center">لا توجد علامات بعد. أضف مثلًا: تواصل مع ولي الأمر.</p>}
         </div>
       )}
 
-      {tab === "badges" && (
-        <div>
-          <div className="flex justify-end mb-(--space-4)">
-            <Button size="sm" onClick={() => setBadgeModal("new")}>
-              <Plus size={14} /> وسام جديد
-            </Button>
-          </div>
-          <motion.div variants={listVariants} initial="hidden" animate="show" className="space-y-(--space-2)">
-            {badges.length === 0 && (
-              <Card>
-                <CardDescription>لا توجد أوسمة بعد.</CardDescription>
-              </Card>
-            )}
-            {badges.map((b) => (
-              <motion.div key={b.id} variants={itemVariants}>
-                <Card className={`flex items-center justify-between flex-wrap gap-(--space-2) ${!b.is_active ? "opacity-60" : ""}`}>
-                  <div className="flex items-center gap-(--space-3)">
-                    <span className="text-2xl">{b.icon || "🏅"}</span>
-                    <div>
-                      <div className="flex items-center gap-(--space-2) flex-wrap">
-                        <CardTitle>{b.name}</CardTitle>
-                        {b.display_duration_days ? (
-                          <Badge tone="neutral">
-                            <Clock size={11} /> يظهر {b.display_duration_days} يوم بالقوائم
-                          </Badge>
-                        ) : (
-                          <Badge tone="neutral">يظهر دائماً</Badge>
-                        )}
-                      </div>
-                      {b.description && <CardDescription>{b.description}</CardDescription>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-(--space-2)">
-                    <Button size="sm" variant="secondary" onClick={() => setGrantTarget({ kind: "badges", id: b.id, name: b.name })}>
-                      <UserPlus size={13} /> منح
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setBadgeModal(b)}>
-                      <Pencil size={13} />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggleActiveAction("badges", b.id, !b.is_active)}>
-                      {b.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
-                    </Button>
-                  </div>
-                </Card>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      )}
-
-      {tab === "flags" && (
-        <div>
-          <div className="flex justify-end mb-(--space-4)">
-            <Button size="sm" onClick={() => setFlagModal("new")}>
-              <Plus size={14} /> علامة جديدة
-            </Button>
-          </div>
-          <motion.div variants={listVariants} initial="hidden" animate="show" className="space-y-(--space-2)">
-            {flags.length === 0 && (
-              <Card>
-                <CardDescription>لا توجد علامات بعد.</CardDescription>
-              </Card>
-            )}
-            {flags.map((f) => (
-              <motion.div key={f.id} variants={itemVariants}>
-                <Card className={`flex items-center justify-between flex-wrap gap-(--space-2) ${!f.is_active ? "opacity-60" : ""}`}>
-                  <div>
-                    <div className="flex items-center gap-(--space-2) flex-wrap">
-                      <CardTitle>{f.name}</CardTitle>
-                      <Badge tone={f.severity === "critical" ? "danger" : f.severity === "warning" ? "warning" : "info"}>
-                        {f.severity === "critical" ? "حرجة" : f.severity === "warning" ? "تنبيه" : "معلومة"}
-                      </Badge>
-                      {f.requires_action && <Badge tone="neutral">تتطلب إجراء</Badge>}
-                    </div>
-                    {f.description && <CardDescription>{f.description}</CardDescription>}
-                  </div>
-                  <div className="flex items-center gap-(--space-2)">
-                    <Button size="sm" variant="secondary" onClick={() => setGrantTarget({ kind: "flags", id: f.id, name: f.name })}>
-                      <UserPlus size={13} /> منح
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setFlagModal(f)}>
-                      <Pencil size={13} />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggleActiveAction("flags", f.id, !f.is_active)}>
-                      {f.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
-                    </Button>
-                  </div>
-                </Card>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      )}
-
-      {achievementModal && (
-        <AchievementModal item={achievementModal === "new" ? null : achievementModal} onClose={() => setAchievementModal(null)} />
-      )}
-      {badgeModal && <BadgeModal item={badgeModal === "new" ? null : badgeModal} onClose={() => setBadgeModal(null)} />}
+      {achievementModal && <AchievementModal item={achievementModal === "new" ? null : achievementModal} onClose={() => setAchievementModal(null)} />}
+      {badgeModal && <BadgeModal item={badgeModal} onClose={() => setBadgeModal(null)} />}
       {flagModal && <FlagModal item={flagModal === "new" ? null : flagModal} onClose={() => setFlagModal(null)} />}
-      {grantTarget && <GrantModal target={grantTarget} onClose={() => setGrantTarget(null)} />}
+      {target && <GrantSheet target={target} students={students} onClose={() => setTarget(null)} />}
     </main>
   );
 }
 
-function GrantModal({ target, onClose }: { target: GrantTarget; onClose: () => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<{ id: string; full_name: string; code: string }[]>([]);
-  const [granted, setGranted] = useState<Set<string>>(new Set());
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const grant = async (studentId: string) => {
-    setPending(studentId);
-    setError(null);
-    const action = target.kind === "achievements" ? grantAchievementAction : target.kind === "badges" ? grantBadgeAction : grantFlagAction;
-    const result = await action(studentId, target.id);
-    setPending(null);
-    if (result?.error) {
-      setError(result.error);
-      return;
-    }
-    setGranted((prev) => new Set(prev).add(studentId));
-  };
-
+function ManageRow({ name, sub, active, onEdit, onToggle, start }: { name: string; sub: string; active: boolean; onEdit: () => void; onToggle: () => void; start: React.ReactNode }) {
   return (
-    <Modal title={`منح "${target.name}"`} onClose={onClose}>
-      <div className="space-y-(--space-4)">
-        <div className="relative">
-          <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-          <Input
-            value={query}
-            onChange={async (e) => {
-              setQuery(e.target.value);
-              setResults(await searchStudentsAction(e.target.value));
-            }}
-            placeholder="ابحث عن طالب بالاسم أو الكود..."
-            className="pr-9"
-            autoFocus
-          />
-        </div>
-        {error && <p className="text-[13px] font-semibold text-danger">{error}</p>}
-        <div className="space-y-(--space-2) max-h-[320px] overflow-y-auto">
-          {results.map((s) => {
-            const isGranted = granted.has(s.id);
-            return (
-              <div
-                key={s.id}
-                className="flex items-center justify-between rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) py-(--space-2)"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-ink">{s.full_name}</p>
-                  <p className="text-[12px] text-ink-faint">#{s.code}</p>
-                </div>
-                <Button size="sm" variant={isGranted ? "ghost" : "secondary"} disabled={isGranted || pending === s.id} onClick={() => grant(s.id)}>
-                  {isGranted ? "تم المنح ✓" : pending === s.id ? "جارِ المنح..." : "منح"}
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex justify-end">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إغلاق
-          </Button>
-        </div>
-      </div>
-    </Modal>
+    <div className="li" style={active ? undefined : { opacity: 0.55 }}>
+      {start}
+      <span className="x">
+        <b>{name}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      <button type="button" className="lnk" onClick={onEdit}>
+        عدّل
+      </button>
+      <button type="button" className="lnk" onClick={onToggle}>
+        {active ? "أخفِ" : "أظهر"}
+      </button>
+    </div>
   );
 }
 
-function TabButton({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: typeof Award;
-  label: string;
-}) {
+function GrantSheet({ target, students, onClose }: { target: Target; students: PickStudent[]; onClose: () => void }) {
+  const router = useRouter();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string[] | null>(null);
+  const flag = target.kind === "flags";
+  const toggle = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+  const grant = async () => {
+    setBusy(true);
+    const ids = [...sel];
+    const res =
+      target.kind === "flags"
+        ? { error: (await Promise.all(ids.map((id) => grantFlagAction(id, target.id!).catch(() => ({ error: "network" }))))).find((r) => r.error)?.error }
+        : await grantMedalAction({ kind: target.kind, id: target.id, name: target.name, points: target.points }, ids).catch(() => ({ error: "network" }));
+    setBusy(false);
+    if (res.error) return void toast.error("لم يُحفظ، جرّب مرة أخرى");
+    router.refresh();
+    if (flag) {
+      toast.success("وُضعت العلامة");
+      onClose();
+    } else setDone(ids);
+  };
   return (
-    <button
-      onClick={onClick}
-      className={`h-11 px-(--space-4) rounded-(--radius-sm) border-bold text-sm font-bold flex items-center gap-2 transition-colors ${
-        active
-          ? "bg-brand text-on-brand border-line-strong shadow-brutal-sm"
-          : "bg-surface-raised text-ink-muted border-line-strong hover:bg-surface-sunken"
-      }`}
-    >
-      <Icon size={15} /> {label}
-    </button>
+    <Sheet label={target.name} onClose={onClose}>
+      {done ? (
+        <div className="grid justify-items-center gap-3 text-center">
+          <Medal name={target.name} w={180} />
+          <b className="text-[24px]">مبارك!</b>
+          <p>
+            {done.length === 1 ? `نال ${students.find((s) => s.id === done[0])?.name} وسام «${target.name}»` : `نال وسام «${target.name}» ${nStudentsA(done.length)}`}
+            {target.points > 0 && `، ومعه ${target.points} نقطة`}
+          </p>
+          <div className="flex w-full gap-2.5">
+            {done.length === 1 && (
+              <Link href={`/admin/printing?student=${done[0]}`} className="btn s flex-1">
+                اطبع شهادته
+              </Link>
+            )}
+            <button type="button" className="btn flex-1" onClick={onClose}>
+              تم
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          <div className="flex items-center gap-3">
+            {!flag && <Medal name={target.name} w={64} />}
+            <b className="flex-1 text-[21px]">{target.name}</b>
+          </div>
+          <StudentPicker students={students} selected={sel} onToggle={toggle} onWhite />
+          <button type="button" className={`btn w ${flag ? "" : "g"}`} disabled={!sel.size || busy} onClick={grant}>
+            {busy ? "لحظة" : sel.size ? `${flag ? "ضعها على" : "امنح"} ${nStudentsA(sel.size)}` : "اختر من يستحقه"}
+          </button>
+        </div>
+      )}
+    </Sheet>
   );
 }
 
@@ -355,7 +246,7 @@ function AchievementModal({ item, onClose }: { item: Achievement | null; onClose
   }, [state, onClose]);
 
   return (
-    <Modal title={item ? "تعديل الإنجاز" : "إنجاز جديد"} onClose={onClose}>
+    <Modal title={item ? "تعديل الوسام" : "وسام جديد"} onClose={onClose}>
       <form action={formAction} className="space-y-(--space-4)">
         {item && <input type="hidden" name="id" value={item.id} />}
         <div>
@@ -368,7 +259,7 @@ function AchievementModal({ item, onClose }: { item: Achievement | null; onClose
         </div>
         <IconPicker name="icon" defaultValue={item?.icon} />
         <div>
-          <Label htmlFor="points_awarded">النقاط الممنوحة تلقائياً</Label>
+          <Label htmlFor="points_awarded">النقاط مع الوسام</Label>
           <Input id="points_awarded" name="points_awarded" type="number" defaultValue={item?.points_awarded ?? 0} />
         </div>
         <DurationField defaultValue={item?.display_duration_days} />

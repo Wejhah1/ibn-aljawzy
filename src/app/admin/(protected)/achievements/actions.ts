@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { notifyAchievementUnlocked, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
 import { studentSearchFilter } from "@/lib/text";
+import { MEDALS } from "@/lib/id/levels";
+import { awardPointsAction } from "../points/actions";
 
 export type FormState = { error?: string; success?: boolean } | null;
 
@@ -173,4 +175,50 @@ export async function grantFlagAction(studentId: string, flagId: string) {
   revalidatePath(`/admin/students/${studentId}`);
   revalidatePath("/admin");
   return { error: error?.message };
+}
+
+/** منح وسام لطالب أو أكثر، مع نقاطه. وسام الهوية الذي لم يُضف بعد يُضاف هنا. */
+export async function grantMedalAction(
+  medal: { kind: "achievements" | "badges"; id: string | null; name: string; points: number },
+  studentIds: string[]
+): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const seasonId = await getCurrentSeasonId(supabase);
+  if (!seasonId) return { error: "لا يوجد فصل حالي." };
+  if (!studentIds.length || studentIds.length > 300) return { error: "اختر طالبًا." };
+
+  if (medal.kind === "badges") {
+    if (!medal.id) return { error: "الوسام غير موجود." };
+    const { error } = await supabase.from("student_badges").insert(studentIds.map((s) => ({ student_id: s, season_id: seasonId, badge_id: medal.id! })));
+    if (error) return { error: error.message };
+    await Promise.allSettled(studentIds.map((s) => notifyBadgeAwarded(s, medal.name)));
+  } else {
+    let id = medal.id;
+    let points = medal.points;
+    if (id) {
+      const { data } = await supabase.from("achievements").select("points_awarded").eq("id", id).maybeSingle();
+      points = data?.points_awarded ?? 0;
+    } else {
+      const known = MEDALS.find((m) => m.name === medal.name);
+      if (!known) return { error: "الوسام غير موجود." };
+      points = known.points;
+      const { data: old } = await supabase.from("achievements").select("id").eq("name", known.name).limit(1).maybeSingle();
+      if (old) id = old.id;
+      else {
+        const { data, error } = await supabase.from("achievements").insert({ name: known.name, points_awarded: points }).select("id").single();
+        if (error) return { error: error.message };
+        id = data.id;
+      }
+    }
+    const { error } = await supabase.from("student_achievements").insert(studentIds.map((s) => ({ student_id: s, season_id: seasonId, achievement_id: id! })));
+    if (error) return { error: error.message };
+    if (points) {
+      const res = await awardPointsAction(studentIds, points, `وسام ${medal.name}`);
+      if (res.error) return { error: "مُنح الوسام ولم تُحفظ نقاطه" };
+    }
+    await Promise.allSettled(studentIds.map((s) => notifyAchievementUnlocked(s, medal.name)));
+  }
+  revalidatePath("/admin");
+  revalidatePath("/admin/leaderboard");
+  return {};
 }

@@ -1,3 +1,5 @@
+import { listDocs } from "@/lib/docs";
+import type { Leave } from "@/lib/tasmee";
 import { createClient } from "@/lib/supabase/server";
 import { todayRiyadh } from "@/lib/date";
 import { getProgramInfo } from "@/lib/settings";
@@ -61,6 +63,9 @@ export default async function AttendancePage({
     attendanceMap = Object.fromEntries((records ?? []).map((r) => [r.student_id, r.status]));
   }
 
+  const leaves = selectedDay
+    ? Object.fromEntries((await listDocs<Leave>(supabase, "leave", { prefix: `${selectedDay.day_date}:` })).map((l) => [l.key.slice(11), l.value.reason ?? ""]))
+    : {};
   const programInfo = await getProgramInfo(supabase);
   const { data: templates } = await supabase
     .from("whatsapp_templates")
@@ -94,7 +99,6 @@ export default async function AttendancePage({
 
   return (
     <AttendanceClient
-      seasonName={currentSeason.name}
       seasonId={currentSeason.id}
       programDays={programDays ?? []}
       selectedDay={selectedDay ?? null}
@@ -106,6 +110,7 @@ export default async function AttendancePage({
       selectedGroup={group}
       rows={rows}
       programInfo={programInfo}
+      leaves={leaves}
       absentTemplate={templateMap.attendance_absent ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent}
       lateTemplate={templateMap.attendance_late ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_late}
     />

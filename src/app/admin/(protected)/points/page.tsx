@@ -1,61 +1,36 @@
 import { createClient } from "@/lib/supabase/server";
-import { PointsClient, type PointsRow } from "./points-client";
+import { getPointsLog, getRoster, getSeason } from "@/lib/roster";
+import { getDoc } from "@/lib/docs";
+import { DEFAULT_RULES, type PointRules } from "@/lib/points";
+import { getAutoPointsSettingsAction } from "../attendance/actions";
+import { PointsClient } from "./points-client";
+import { Head } from "@/components/id/ui";
+import { HeadTools } from "@/components/layout/head-tools";
 
-export default async function PointsPage({ searchParams }: { searchParams: Promise<{ circle?: string; group?: string }> }) {
-  const { circle = "", group = "" } = await searchParams;
-  const supabase = await createClient();
-
-  const { data: season } = await supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle();
-  if (!season) {
+export default async function PointsPage({ searchParams }: PageProps<"/admin/points">) {
+  const { circle, tab } = await searchParams;
+  const db = await createClient();
+  const season = await getSeason(db);
+  if (!season)
     return (
-      <main className="p-(--space-8) max-w-[600px] mx-auto text-center">
-        <p className="text-sm font-semibold text-ink-muted">لا يوجد موسم حالي. أنشئ موسماً أولاً من صفحة المواسم.</p>
-      </main>
+      <>
+        <Head title="النقاط" actions={<HeadTools />} />
+        <main className="pad">
+          <p className="wcard text-center">لا يوجد فصل حالي. ابدأ فصلًا من صفحة الفصول والإجازات.</p>
+        </main>
+      </>
     );
-  }
-
-  const [{ data: circles }, { data: groups }, { data: enrollments }] = await Promise.all([
-    supabase.from("circles").select("id, name").order("name"),
-    supabase.from("groups").select("id, name, color_token").order("name"),
-    supabase
-      .from("student_season_enrollments")
-      .select("student_id, circle_id, group_id, total_points, students(code, full_name, status)")
-      .eq("season_id", season.id)
-      .eq("status", "active"),
-  ]);
-
-  const circleName = new Map((circles ?? []).map((c) => [c.id, c.name]));
-  const groupInfo = new Map((groups ?? []).map((g) => [g.id, g]));
-
-  const rows: PointsRow[] = (enrollments ?? [])
-    .flatMap((e) => {
-      const s = Array.isArray(e.students) ? e.students[0] : e.students;
-      if (!s || s.status !== "active") return [];
-      const g = e.group_id ? groupInfo.get(e.group_id) : undefined;
-      return [
-        {
-          studentId: e.student_id,
-          code: s.code,
-          fullName: s.full_name,
-          circleId: e.circle_id,
-          groupId: e.group_id,
-          circleName: e.circle_id ? (circleName.get(e.circle_id) ?? null) : null,
-          groupName: g?.name ?? null,
-          groupColor: g?.color_token ?? null,
-          points: e.total_points,
-        },
-      ];
-    })
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar"));
-
+  const [roster, log, rules, attendance] = await Promise.all([getRoster(db, season.id), getPointsLog(db, season.id), getDoc<PointRules>(db, "rules", "points"), getAutoPointsSettingsAction(season.id)]);
   return (
     <PointsClient
-      seasonName={season.name}
-      rows={rows}
-      circles={circles ?? []}
-      groups={groups ?? []}
-      initialCircle={circle}
-      initialGroup={group}
+      seasonId={season.id}
+      students={roster.map(({ id, code, name, circleId, circle, points }) => ({ id, code, name, circleId, circle, points }))}
+      log={log.log}
+      today={log.today}
+      rules={{ ...DEFAULT_RULES, ...rules }}
+      attendance={attendance}
+      initialCircle={typeof circle === "string" ? circle : ""}
+      initialTab={tab === "log" ? 1 : tab === "rules" ? 2 : 0}
     />
   );
 }

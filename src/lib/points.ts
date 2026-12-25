@@ -4,3 +4,26 @@ export const POINT_AMOUNTS_MINUS = [1, 2, 5, 10] as const;
 
 export const POINT_REASONS_PLUS = ["حفظ", "مراجعة", "تلاوة متقنة", "مشاركة", "سلوك حسن", "انضباط"] as const;
 export const POINT_REASONS_MINUS = ["عدم الحفظ", "سلوك", "تأخر", "إزعاج"] as const;
+
+/** نقاط التسميع التلقائية. نقاط الحضور في attendance_auto_points_settings كما كانت. */
+export interface PointRules {
+  on: boolean;
+  /** سمّع حفظًا ولم يُعِد */
+  hifz: number;
+  /** راجع ولم يُعِد */
+  murajaa: number;
+  /** زيادة لمن أخذ «ممتاز» في الحفظ */
+  best: number;
+  /** إتمام جزء واختباره */
+  juz: number;
+}
+export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, murajaa: 5, best: 5, juz: 100 };
+
+export function tasmeePoints(rules: PointRules, h: number | null, m: number | null): { points: number; reason: string }[] {
+  if (!rules.on) return [];
+  const out: { points: number; reason: string }[] = [];
+  if (h != null && h < 3 && rules.hifz) out.push({ points: rules.hifz, reason: "حفظ اليوم" });
+  if (m != null && m < 3 && rules.murajaa) out.push({ points: rules.murajaa, reason: "مراجعة اليوم" });
+  if (h === 0 && rules.best) out.push({ points: rules.best, reason: "تسميع ممتاز" });
+  return out;
+}

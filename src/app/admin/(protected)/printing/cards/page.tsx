@@ -1,59 +1,7 @@
-import { createClient } from "@/lib/supabase/server";
-import { getProgramInfo } from "@/lib/settings";
-import { getCardConfig } from "@/lib/print/config";
-import { CardsPrintClient } from "./cards-print-client";
+import { redirect } from "next/navigation";
 
-export default async function StudentCardsPrintPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ circle?: string; group?: string }>;
-}) {
-  const { circle = "", group = "" } = await searchParams;
-  const supabase = await createClient();
-
-  const { data: currentSeason } = await supabase.from("seasons").select("id").eq("status", "current").maybeSingle();
-  const { data: circles } = await supabase.from("circles").select("id, name").order("name");
-  const { data: groups } = await supabase.from("groups").select("id, name").order("name");
-
-  let enrollmentQuery = supabase
-    .from("student_season_enrollments")
-    .select("circle_id, group_id, students(id, code, full_name, status), circles(name), groups(name)")
-    .eq("status", "active");
-  if (currentSeason) enrollmentQuery = enrollmentQuery.eq("season_id", currentSeason.id);
-  if (circle) enrollmentQuery = enrollmentQuery.eq("circle_id", circle);
-  if (group) enrollmentQuery = enrollmentQuery.eq("group_id", group);
-
-  const { data: enrollments } = currentSeason ? await enrollmentQuery : { data: [] };
-
-  const cardConfig = await getCardConfig(supabase);
-  const programInfo = await getProgramInfo(supabase);
-
-  const students = (enrollments ?? [])
-    .map((e) => {
-      const s = Array.isArray(e.students) ? e.students[0] : e.students;
-      const c = Array.isArray(e.circles) ? e.circles[0] : e.circles;
-      const g = Array.isArray(e.groups) ? e.groups[0] : e.groups;
-      if (!s || s.status !== "active") return null;
-      return {
-        id: s.id,
-        code: s.code,
-        fullName: s.full_name,
-        circleName: c?.name ?? null,
-        groupName: g?.name ?? null,
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => !!s)
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar"));
-
-  return (
-    <CardsPrintClient
-      students={students}
-      circles={circles ?? []}
-      groups={groups ?? []}
-      selectedCircle={circle}
-      selectedGroup={group}
-      cardConfig={cardConfig}
-      programInfo={programInfo}
-    />
-  );
+/** الرابط القديم لبطاقات الطلاب */
+export default async function OldCards({ searchParams }: PageProps<"/admin/printing/cards">) {
+  const { circle } = await searchParams;
+  redirect(`/admin/printing?tab=cards${typeof circle === "string" && circle ? `&circle=${circle}` : ""}`);
 }

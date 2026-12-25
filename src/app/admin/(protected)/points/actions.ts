@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { putDoc } from "@/lib/docs";
+import type { PointRules } from "@/lib/points";
 import { notifyPointsChanged } from "@/app/admin/notifications-actions";
 
 export interface PointsResult {
@@ -88,4 +90,15 @@ export async function removePointTransactionsAction(transactionIds: string[]): P
     transactionIds: [],
     totals: seasonId ? await readTotals(supabase, seasonId, studentIds) : {},
   };
+}
+
+/** قواعد نقاط التسميع التلقائية */
+export async function savePointRulesAction(rules: PointRules) {
+  const db = await createClient();
+  const { data: ok } = await db.rpc("is_staff");
+  if (!ok) return { error: "غير مصرّح" };
+  const n = (v: number) => Math.max(0, Math.min(1000, Math.round(Number(v) || 0)));
+  await putDoc(db, "rules", "points", { on: !!rules.on, hifz: n(rules.hifz), murajaa: n(rules.murajaa), best: n(rules.best), juz: n(rules.juz) });
+  revalidatePath("/admin/points");
+  return { error: undefined };
 }
