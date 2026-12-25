@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { studentSearchFilter, toEnglishDigits } from "@/lib/text";
 import { Go, Icon, Row, Section, Sq, STATUS, type Status } from "@/components/id/ui";
+import { getAbsences } from "@/lib/days";
 import { hijriFull } from "@/lib/date";
 import { nDays } from "@/lib/id/words";
 import { getRoster, getSeason, type RosterStudent } from "@/lib/roster";
@@ -19,18 +20,18 @@ export default async function AbsenceSearchPage({
 
   let candidates: { id: string; full_name: string; code: string }[] = [];
 
-  // قبل البحث: من يحتاج متابعة هذا الفصل
+  // قبل البحث: من يحتاج متابعة هذا الموسم
   let often: (RosterStudent & { missed: number })[] = [];
   let flagged: RosterStudent[] = [];
   const season = id || q.trim() ? null : await getSeason(supabase);
   if (season) {
-    const [roster, { data: absences }, { data: flags }] = await Promise.all([
+    const [roster, absences, { data: flags }] = await Promise.all([
       getRoster(supabase, season.id),
-      supabase.from("attendance_records").select("student_id, program_day_id, status").eq("season_id", season.id).eq("status", "absent"),
+      getAbsences(supabase, season.id),
       supabase.from("student_flags").select("student_id").eq("is_resolved", false),
     ]);
     const missed = new Map<string, number>();
-    for (const a of absences ?? []) missed.set(a.student_id, (missed.get(a.student_id) ?? 0) + 1);
+    for (const id of absences) missed.set(id, (missed.get(id) ?? 0) + 1);
     often = roster.map((s) => ({ ...s, missed: missed.get(s.id) ?? 0 })).filter((s) => s.missed >= 3).sort((a, b) => b.missed - a.missed);
     const open = new Set((flags ?? []).map((f) => f.student_id));
     flagged = roster.filter((s) => open.has(s.id));
@@ -101,7 +102,7 @@ export default async function AbsenceSearchPage({
                 ))}
               </div>
             ) : (
-              <p className="wcard text-center">لم يغب أحد 3 أيام هذا الفصل.</p>
+              <p className="wcard text-center">لم يغب أحد 3 أيام هذا الموسم.</p>
             )}
           </Section>
           {flagged.length > 0 && (

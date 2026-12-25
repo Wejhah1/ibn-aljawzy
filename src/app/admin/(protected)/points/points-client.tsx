@@ -164,7 +164,7 @@ export function PointsClient({
               ))}
             </div>
           ) : (
-            <p className="wcard text-center">لم تُمنح نقاط بعد هذا الفصل.</p>
+            <p className="wcard text-center">لم تُمنح نقاط بعد هذا الموسم.</p>
           )}
         </main>
       </>

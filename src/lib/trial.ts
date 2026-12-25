@@ -62,7 +62,8 @@ const getMajd = cache(async () => {
   if (typeof phone !== "string") return null;
   const [season, circles] = await Promise.all([raw("seasons?status=eq.current&select=*&limit=1"), raw("circles?is_active=eq.true&select=*")]);
   if (!season[0]) return null;
-  const circle = circles.find((c) => String(c.name).includes("باز")) ?? circles[0] ?? null;
+  const mine = circles.filter((c) => !c.season_id || c.season_id === season[0].id);
+  const circle = mine.find((c) => String(c.name).includes("باز")) ?? mine[0] ?? null;
   return majdRows(phone, season[0], circle);
 });
 

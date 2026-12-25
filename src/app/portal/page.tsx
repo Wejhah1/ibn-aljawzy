@@ -27,7 +27,7 @@ export default async function ParentPortalPage() {
 
   if (!students || students.length === 0) redirect("/portal/login");
 
-  const { data: currentSeason } = await admin.from("seasons").select("id, name").eq("status", "current").maybeSingle();
+  const { data: currentSeason } = await admin.from("seasons").select("id, name, start_date").eq("status", "current").maybeSingle();
 
   const studentIds = students.map((s) => s.id);
 
@@ -92,7 +92,8 @@ export default async function ParentPortalPage() {
     ]);
   const leaves = days?.next ? await listDocs<Leave>(admin, "leave", { prefix: `${days.next.date}:` }) : [];
 
-  const exam = await getDoc<Exam>(admin, "exam", "current");
+  const saved = await getDoc<Exam>(admin, "exam", "current");
+  const exam = saved && currentSeason && saved.date < currentSeason.start_date ? null : saved;
   const results = exam?.published ? await Promise.all(studentIds.map((id) => getDoc<ExamResult>(admin, "exam_result", `${exam.date}:${id}`))) : [];
 
   const lastDays = [...(recentDays ?? [])].reverse();

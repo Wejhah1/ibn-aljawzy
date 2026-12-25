@@ -60,7 +60,7 @@ export function LeaderView({ rows, circles, me, back, actions, children }: { row
         {!started ? (
           <div className="flex items-center gap-4 py-8">
             <Art k="COIN" w={72} />
-            <p className="text-[20px] font-bold leading-normal">يبدأ السباق مع أول نقطة هذا الفصل</p>
+            <p className="text-[20px] font-bold leading-normal">يبدأ السباق مع أول نقطة هذا الموسم</p>
           </div>
         ) : tab === 0 ? (
           <div className="ldp">

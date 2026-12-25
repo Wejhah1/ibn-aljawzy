@@ -18,6 +18,7 @@ export type DocKind =
   | "student_extra" // الطالب
   | "teacher" // حساب المعلم ← حلقته
   | "rules" // points | reports
+  | "season" // الموسم: إنهاؤه، وما يُنقل إليه حين يبدأ (SeasonMark)
   | "leave" // التاريخ:الطالب
   | "otp" // رموز التحقق، انظر otp.ts
   | "whatsapp"; // main، ربط واتساب التجربة

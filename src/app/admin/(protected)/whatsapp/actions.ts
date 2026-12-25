@@ -102,7 +102,7 @@ export async function sendTextAction(name: "absence" | "registration_accepted"):
   try {
     const db = await guard("is_staff");
     const season = await getSeason(db);
-    if (!season) return { error: "لا يوجد فصل حالي" };
+    if (!season) return { error: "لا يوجد موسم حالي" };
     const [{ data: e }, days] = await Promise.all([
       db.from("student_season_enrollments").select("circles(name)").eq("season_id", season.id).eq("student_id", MAJD).maybeSingle(),
       getStudyDays(db, season.id),

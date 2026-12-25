@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { getRoster, getPointsLog, getSeason } from "@/lib/roster";
+import { getRoster, getPointsLog, getSeason, type SeasonMark } from "@/lib/roster";
 import { getOpenDays } from "@/lib/days";
 import { getDoc, listDocs } from "@/lib/docs";
 import type { Application } from "@/lib/registration";
@@ -24,16 +24,16 @@ export default async function DashboardPage() {
         <Head title="السلام عليكم" sub={hijriFull(iso)} round actions={<HeadTools search={false} />} />
         <main className="pad">
           <p className="wcard text-center">
-            لا يوجد فصل حالي.{" "}
-            <Link href="/admin/seasons" className="lnk">
-              ابدأ فصلًا جديدًا
+            لا يوجد موسم حالي.{" "}
+            <Link href="/admin/seasons?new=1" className="lnk">
+              ابدأ موسمًا جديدًا
             </Link>
           </p>
         </main>
       </>
     );
 
-  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }] = await Promise.all([
+  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }, marks, { data: later }] = await Promise.all([
     getRoster(db, season.id),
     getOpenDays(db, season.id),
     getPointsLog(db, season.id, 1),
@@ -41,7 +41,12 @@ export default async function DashboardPage() {
     listDocs<Application>(db, "application"),
     db.from("circles").select("id, teacher_name, teacher_phone"),
     db.from("parent_notes").select("id, student_id, message, created_at").eq("sender", "parent").eq("is_read_by_admin", false).order("created_at", { ascending: false }).limit(50),
+    listDocs<SeasonMark>(db, "season"),
+    db.from("seasons").select("id").eq("status", "archived").gt("start_date", iso).limit(1),
   ]);
+  // انتهت أيامه ولم يُنهَ، أو أُنهي وبقي معروضًا حتى يبدأ غيره
+  const over = season.ended || season.end_date < iso;
+  const ready = marks.find((m) => m.value.carry)?.key ?? later?.[0]?.id;
   const day = days.today ?? days.last;
   // آخر يوم مضى قبل اليوم: نذكّر به إن بقي ناقصًا
   const prev = days.past.filter((d) => d.date < iso).at(-1);
@@ -119,7 +124,7 @@ export default async function DashboardPage() {
     }
     if (late.length > shown) need.push(<Row key="more" href="/admin/attendance" start={<Sq icon="جدول" {...amber} />} title={late.length - shown === 2 ? "وحلقتان أخريان" : `و${late.length - shown} حلقات أخرى`} end={<Go />} />);
   }
-  if (prev) {
+  if (prev && !season.ended) {
     const seen = new Set((prevAtt ?? []).map((a) => a.student_id));
     const short = circles.filter((c) => roster.some((s) => s.circleId === c.id && !seen.has(s.id)));
     const unsent = circles.filter((c) => !prevEnded.some((e) => e.key.endsWith(c.id)));
@@ -137,7 +142,7 @@ export default async function DashboardPage() {
         />
       );
   }
-  if (exam?.date && !exam.over && exam.date <= iso) need.push(<Row key="exam" href="/admin/exam" start={<Sq icon="اختبار" fg="#12392B" bg="#DDB465" />} title="الاختبار يجري الآن" sub={hijriWeekday(exam.date)} end={<Go />} />);
+  if (!season.ended && exam?.date && !exam.over && exam.date <= iso) need.push(<Row key="exam" href="/admin/exam" start={<Sq icon="اختبار" fg="#12392B" bg="#DDB465" />} title="الاختبار يجري الآن" sub={hijriWeekday(exam.date)} end={<Go />} />);
   if (newApps) need.push(<Row key="reg" href="/admin/registration" start={<Sq icon="سجل" fg="#12392B" bg="#DDB465" />} title={newApps === 1 ? "طلب تسجيل جديد" : newApps === 2 ? "طلبا تسجيل" : `${newApps} ${newApps > 10 ? "طلبًا" : "طلبات"} للتسجيل`} end={<Go />} />);
 
   const wrote = [...new Map((notes ?? []).map((x) => [x.student_id, x])).values()].flatMap((x) => {
@@ -154,7 +159,26 @@ export default async function DashboardPage() {
       </Head>
       <main className="pad">
         <div className="mx-auto grid max-w-[720px] gap-3.5">
-          {days.today && step ? (
+          {over ? (
+            <section className="wcard grid gap-2.5" style={{ padding: 20 }}>
+              <h2 className="text-[22px] font-bold leading-snug">{season.ended ? "انتهى الموسم" : "انتهت أيام الموسم"}</h2>
+              <p style={{ color: "var(--soft)" }}>{season.ended ? `نتائج «${season.name}» محفوظة، والتحضير متوقف حتى يبدأ موسم جديد.` : `كان آخر يوم ${hijriWeekday(season.end_date)}. إن اكتمل التحضير والنقاط فأنهِ الموسم.`}</p>
+              {season.ended ? (
+                <Link href={ready ? `/admin/seasons/${ready}` : "/admin/seasons?new=1"} className="btn w mt-2">
+                  ابدأ الموسم الجديد
+                </Link>
+              ) : (
+                <Link href={`/admin/seasons/${season.id}`} className="btn w mt-2">
+                  راجعه وأنهِه
+                </Link>
+              )}
+              {season.ended && (
+                <Link href={`/admin/seasons/${season.id}`} className="btn s w">
+                  النتائج والتقارير
+                </Link>
+              )}
+            </section>
+          ) : days.today && step ? (
             <section className="wcard" style={{ padding: 20 }} aria-label="تحضير اليوم">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-[22px] font-bold leading-snug">{step.title}</h2>
@@ -201,7 +225,8 @@ export default async function DashboardPage() {
             </section>
           ) : (
             <section className="wcard" style={{ padding: 20 }}>
-              <h2 className="text-[22px] font-bold leading-snug">اليوم إجازة</h2>
+              <h2 className="text-[22px] font-bold leading-snug">{day ? "اليوم إجازة" : "لم يبدأ الموسم بعد"}</h2>
+              {!day && days.next && <p style={{ color: "var(--soft)" }}>أول يوم {hijriWeekday(days.next.date)}</p>}
               {day && (
                 <Link href={`/admin/attendance?day=${day.id}`} className="lnk mt-1 inline-flex min-h-[44px] items-center">
                   كشف {hijriWeekday(day.date)}
@@ -216,7 +241,7 @@ export default async function DashboardPage() {
             </Section>
           )}
 
-          <Link href="/admin/points" className="coin flex items-center gap-4" style={{ padding: "16px 20px" }}>
+          {!season.ended && <Link href="/admin/points" className="coin flex items-center gap-4" style={{ padding: "16px 20px" }}>
             <div className="bgs">
               <Art k="SH2" w={300} />
             </div>
@@ -228,7 +253,7 @@ export default async function DashboardPage() {
               <span className="text-[15px]">{points ? `كسب الطلاب اليوم ${balance(points)}` : "لم تُمنح نقاط اليوم"}</span>
             </span>
             <Go />
-          </Link>
+          </Link>}
         </div>
       </main>
     </>

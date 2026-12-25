@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { putDoc } from "@/lib/docs";
+import { getSeason, seasonClosed } from "@/lib/roster";
 import type { PointRules } from "@/lib/points";
 import { notifyPointsChanged } from "@/app/admin/notifications-actions";
 
@@ -39,11 +40,12 @@ export async function awardPointsAction(studentIds: string[], points: number, re
   }
 
   const supabase = await createClient();
-  const [{ data: season }, { data: auth }] = await Promise.all([
-    supabase.from("seasons").select("id").eq("status", "current").maybeSingle(),
+  const [season, { data: auth }] = await Promise.all([
+    getSeason(supabase),
     supabase.auth.getUser(),
   ]);
   if (!season) return { error: "لا يوجد موسم حالي", transactionIds: [], totals: {} };
+  if (season.ended) return { error: "انتهى الموسم، فمنح النقاط متوقف", transactionIds: [], totals: {} };
 
   const cleanReason = reason?.trim() || null;
   const { data, error } = await supabase
@@ -72,6 +74,8 @@ export async function awardPointsAction(studentIds: string[], points: number, re
 export async function removePointTransactionsAction(transactionIds: string[]): Promise<PointsResult> {
   if (transactionIds.length === 0) return { transactionIds: [], totals: {} };
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed, transactionIds: [], totals: {} };
   const { data, error } = await supabase
     .from("point_transactions")
     .delete()

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { seasonClosed } from "@/lib/roster";
 import { notifyAchievementUnlocked, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
 import { studentSearchFilter } from "@/lib/text";
 import { MEDALS } from "@/lib/id/levels";
@@ -124,6 +125,8 @@ async function getCurrentSeasonId(supabase: Awaited<ReturnType<typeof createClie
 
 export async function grantAchievementAction(studentId: string, achievementId: string) {
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed };
   const seasonId = await getCurrentSeasonId(supabase);
   if (!seasonId) return { error: "لا يوجد موسم حالي." };
 
@@ -186,8 +189,13 @@ export async function grantMedalAction(
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
   const seasonId = await getCurrentSeasonId(supabase);
-  if (!seasonId) return { error: "لا يوجد فصل حالي." };
+  if (!seasonId) return { error: "لا يوجد موسم حالي." };
   if (!studentIds.length || studentIds.length > 300) return { error: "اختر طالبًا." };
+  // الأوسمة بنقاط، فإن مُنحت بعد الإنهاء غيّرت النتائج
+  if (medal.kind === "achievements") {
+    const closed = await seasonClosed(supabase);
+    if (closed) return { error: closed };
+  }
 
   if (medal.kind === "badges") {
     if (!medal.id) return { error: "الوسام غير موجود." };

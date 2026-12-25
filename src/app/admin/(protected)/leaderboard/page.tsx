@@ -15,7 +15,7 @@ export default async function LeaderboardPage() {
   const started = (top[0]?.points ?? 0) > 0;
   const pub = top.map((r) => ({ name: publicName(r.name), circle: circleRef(r.circle), points: r.points }));
   const two = (n: string) => n.split(" ").slice(0, firstName(n).includes(" ") ? 3 : 2).join(" ");
-  const tv = tvBoard(pub, season ? `مجموع النقاط في ${season}` : "مجموع النقاط منذ بداية الفصل");
+  const tv = tvBoard(pub, season ? `مجموع النقاط في ${season}` : "مجموع النقاط منذ بداية الموسم");
   const race = raceBoard(circles.map((c) => ({ circle: circleRef(c.name), avg: c.avg })));
   const paper = paperBoard(top.map((r, k) => ({ ...pub[k], name: two(r.name) })), hijriFull(todayRiyadh()));
   return (
@@ -24,7 +24,7 @@ export default async function LeaderboardPage() {
       <main className="pad">
         {!started ? (
           <p className="wcard text-center">
-            تظهر اللوحات مع أول نقطة هذا الفصل.{" "}
+            تظهر اللوحات مع أول نقطة هذا الموسم.{" "}
             <Link href="/admin/points" className="lnk">
               امنح نقاطًا
             </Link>

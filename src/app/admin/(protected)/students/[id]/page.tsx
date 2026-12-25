@@ -4,6 +4,7 @@ import { otpOn } from "@/lib/otp";
 import { MAJD } from "@/lib/trial-id";
 import { listWaNotes, windowEnds } from "@/lib/whatsapp-inbox";
 import { createClient } from "@/lib/supabase/server";
+import { getCircles, pickCircles } from "@/lib/roster";
 import { getDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
 import { getProgramInfo } from "@/lib/settings";
@@ -25,7 +26,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     { data: achievements },
     { data: badges },
     { data: dropoutPeriods },
-    { data: circles },
+    circles,
     { data: groups },
     { data: currentSeason },
     { data: parentNotes },
@@ -48,7 +49,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     supabase.from("student_achievements").select("season_id, achievements(name, icon)").eq("student_id", id),
     supabase.from("student_badges").select("season_id, badges(name, icon, color_token)").eq("student_id", id),
     supabase.from("dropout_periods").select("dropped_at, returned_at, reason").eq("student_id", id).order("dropped_at", { ascending: false }),
-    supabase.from("circles").select("id, name").eq("is_active", true).order("name"),
+    getCircles(supabase).then(pickCircles),
     supabase.from("groups").select("id, name").order("name"),
     supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle(),
     supabase.from("parent_notes").select("id, sender, message, created_at, is_read_by_admin").eq("student_id", id).order("created_at", { ascending: true }),
@@ -94,7 +95,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       achievements={achievements ?? []}
       badges={badges ?? []}
       dropoutPeriods={dropoutPeriods ?? []}
-      circles={circles ?? []}
+      circles={circles}
       groups={groups ?? []}
       currentSeason={currentSeason}
       allAchievements={allAchievements ?? []}

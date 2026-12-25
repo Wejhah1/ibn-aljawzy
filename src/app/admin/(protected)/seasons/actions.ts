@@ -2,161 +2,88 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getDoc, listDocs, putDocs } from "@/lib/docs";
+import { deleteDoc, getDoc, putDoc } from "@/lib/docs";
+import type { SeasonMark } from "@/lib/roster";
+import { startSeason } from "@/lib/season-carry";
 import { getTeacherCircle } from "@/lib/teacher";
 import { isTrial } from "@/lib/trial";
 import { todayRiyadh } from "@/lib/date";
 import type { Exam } from "@/lib/exam";
 
-export type SeasonActionState = { error?: string; success?: boolean } | null;
+type Db = Awaited<ReturnType<typeof createClient>>;
+type Result = { error?: string; trial?: boolean };
 
-export async function createSeasonAction(
-  _prev: SeasonActionState,
-  formData: FormData
-): Promise<SeasonActionState> {
-  const name = String(formData.get("name") ?? "").trim();
-  const startDate = String(formData.get("start_date") ?? "");
-  const endDate = String(formData.get("end_date") ?? "");
-  const weeklyOffDays = formData.getAll("weekly_off_days").map((v) => Number(v));
-  const carryOverPoints = formData.get("carry_over_points") === "on";
-  const setAsCurrent = formData.get("set_as_current") === "on";
-  const carryCircles = formData.get("carry_circles") === "on";
-  const carryGroups = formData.get("carry_groups") === "on";
-
-  if (!name || !startDate || !endDate) {
-    return { error: "الرجاء تعبئة اسم الموسم وفترته." };
-  }
-  if (new Date(endDate) <= new Date(startDate)) {
-    return { error: "تاريخ النهاية يجب أن يكون بعد تاريخ البداية." };
-  }
-
-  const supabase = await createClient();
-  const { data: newSeasonId, error } = await supabase.rpc("create_season", {
-    p_name: name,
-    p_start_date: startDate,
-    p_end_date: endDate,
-    p_weekly_off_days: weeklyOffDays,
-    p_carry_over_points: carryOverPoints,
-    p_set_as_current: setAsCurrent,
-  });
-
-  if (error) {
-    return { error: "تعذّر إنشاء الموسم: " + error.message };
-  }
-
-  if (newSeasonId) {
-    const carryError = await carryStructureToSeason(supabase, newSeasonId, carryCircles, carryGroups);
-    if (carryError) return { error: "أُنشئ الموسم لكن تعذّر ترحيل الحلقات/المجموعات: " + carryError };
-    if (carryOverPoints) {
-      const pointsError = await recordCarriedPoints(supabase, newSeasonId, startDate);
-      if (pointsError) return { error: "أُنشئ الموسم لكن تعذّر تثبيت النقاط المرحّلة: " + pointsError };
-    }
-    if (setAsCurrent) await relinkTeachers(supabase, newSeasonId).catch((e) => console.error("ربط المعلمين بحلقات الموسم:", e));
-  }
-
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin/circles");
-  revalidatePath("/admin/students");
-  revalidatePath("/admin");
-  return { success: true };
+/** المواسم للإدارة وحدها، لا لحسابات المعلمين */
+async function manager(db: Db) {
+  const { data: auth } = await db.auth.getUser();
+  if (!auth.user) throw new Error("سجّل الدخول من جديد.");
+  const [{ data: me }, teacher] = await Promise.all([db.from("profiles").select("full_name, role, is_active").eq("id", auth.user.id).maybeSingle(), getTeacherCircle(db, auth.user.id)]);
+  if (!me?.is_active || (me.role !== "admin" && teacher)) throw new Error("المواسم للإدارة فقط.");
+  return me.full_name;
 }
-
-/**
- * create_season ينسخ حلقة/مجموعة الطالب من الموسم السابق كما هي (تشير لحلقات الموسم القديم).
- * هنا: إن طُلب ترحيل الحلقات ننشئ نسخاً جديدة لها في الموسم الجديد ونربط الطلاب بها.
- * المجموعات عامة (مستقلة عن الحلقات ولا تخص موسماً) فترحيلها يعني إبقاء مجموعة الطالب كما هي.
- * وإن لم يُطلب أيٌّ منهما نفك الارتباط.
- */
-async function carryStructureToSeason(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  seasonId: string,
-  carryCircles: boolean,
-  carryGroups: boolean
-): Promise<string | null> {
-  const { data: enrollments, error: enrollError } = await supabase
-    .from("student_season_enrollments")
-    .select("id, circle_id, group_id")
-    .eq("season_id", seasonId);
-  if (enrollError) return enrollError.message;
-  if (!enrollments?.length) return null;
-
-  const circleMap = new Map<string, string>();
-
-  if (carryCircles) {
-    const oldIds = [...new Set(enrollments.map((e) => e.circle_id).filter((x): x is string => !!x))];
-    if (oldIds.length) {
-      const { data: oldCircles, error } = await supabase.from("circles").select("*").in("id", oldIds);
-      if (error) return error.message;
-      for (const c of oldCircles ?? []) {
-        const { data: created, error: insErr } = await supabase
-          .from("circles")
-          .insert({
-            name: c.name,
-            color_token: c.color_token,
-            leader_name: c.leader_name,
-            leader_phone: c.leader_phone,
-            teacher_name: c.teacher_name,
-            teacher_phone: c.teacher_phone,
-            is_active: c.is_active,
-            season_id: seasonId,
-          })
-          .select("id")
-          .single();
-        if (insErr || !created) return insErr?.message ?? "insert circle failed";
-        circleMap.set(c.id, created.id);
-      }
-    }
-  }
-
-  for (const e of enrollments) {
-    const newCircle = e.circle_id ? circleMap.get(e.circle_id) ?? null : null;
-    // المجموعات عامة وغير مرتبطة بالحلقات: تبقى كما هي إن طُلب ترحيلها
-    const newGroup = carryGroups ? e.group_id : null;
-    const { error } = await supabase
-      .from("student_season_enrollments")
-      .update({ circle_id: newCircle, group_id: newGroup })
-      .eq("id", e.id);
-    if (error) return error.message;
-  }
+const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+function checkDates(name: string, start: string, end: string, off: number[]) {
+  if (!name || !isDate(start) || !isDate(end)) return "اكتب اسم الموسم وفترته.";
+  if (end <= start) return "آخر يوم يجب أن يكون بعد أول يوم.";
+  if (Date.parse(end) - Date.parse(start) > 400 * 86_400_000) return "الفترة أطول من سنة، راجع التاريخين.";
+  if (off.length === 7) return "اترك يومًا واحدًا على الأقل للدراسة.";
   return null;
 }
+const cleanOff = (off: number[]) => [...new Set(off)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
 
-/**
- * create_season يكتب المجموع المرحّل رقمًا فقط، وقاعدة البيانات تعيد حساب المجموع من الحركات عند
- * أول نقطة جديدة، فيضيع. نسجّله حركةً حتى يبقى، بتاريخ قبل الموسم فلا يُحسب في صدارة الأسبوع ولا تقاريره.
- */
-async function recordCarriedPoints(supabase: Awaited<ReturnType<typeof createClient>>, seasonId: string, startDate: string): Promise<string | null> {
-  const [{ data, error }, { data: auth }] = await Promise.all([
-    supabase.from("student_season_enrollments").select("student_id, total_points").eq("season_id", seasonId).neq("total_points", 0),
-    supabase.auth.getUser(),
-  ]);
-  if (error) return error.message;
-  if (!data?.length) return null;
-  const before = new Date(`${startDate}T12:00:00Z`);
-  before.setUTCDate(before.getUTCDate() - 1);
-  const { error: failed } = await supabase.from("point_transactions").insert(
-    data.map((e) => ({
-      student_id: e.student_id,
-      season_id: seasonId,
-      points: e.total_points,
-      source: "manual" as const,
-      reason: "رصيد من الموسم السابق",
-      created_by: auth.user?.id ?? null,
-      created_at: before.toISOString(),
-    }))
-  );
-  return failed?.message ?? null;
+/** ينشئ الموسم مجهّزًا، ثم يبدؤه إن طُلب. وإن تعذّر البدء بقي مجهّزًا ويُبدأ من صفحته. */
+export async function createSeasonAction(v: { name: string; start: string; end: string; off: number[]; circles: boolean; points: boolean; now: boolean }): Promise<Result & { id?: string }> {
+  try {
+    const name = v.name.trim();
+    const off = cleanOff(v.off);
+    const bad = checkDates(name, v.start, v.end, off);
+    if (bad) return { error: bad };
+    const db = await createClient();
+    const by = await manager(db);
+    const { data: prev } = await db.from("seasons").select("end_date").eq("status", "current").maybeSingle();
+    // التسميع وإنهاء اليوم محفوظة بالتاريخ، فلا يتقاسم موسمان يومًا مضى
+    const used = prev && (prev.end_date < todayRiyadh() ? prev.end_date : todayRiyadh());
+    if (used && v.start < used) return { error: "أول يوم يقع داخل الموسم الحالي. اختر يومًا بعده." };
+    if (isTrial()) return { trial: true };
+    const { data: id, error } = await db.rpc("create_season", { p_name: name, p_start_date: v.start, p_end_date: v.end, p_weekly_off_days: off, p_carry_over_points: false, p_set_as_current: false });
+    if (error || !id) return { error: "تعذّر إنشاء الموسم، ولم يتغيّر شيء. حاول مرة أخرى." };
+    await putDoc(db, "season", id, { carry: { circles: v.circles, points: v.points } } satisfies SeasonMark);
+    const failed = v.now && (await startSeason(db, id, by).then(() => false, (e) => (console.error("بدء الموسم:", e), true)));
+    revalidatePath("/", "layout");
+    return { id, error: failed ? "جُهّز الموسم ولم يبدأ، والموسم الحالي كما هو. اضغط «ابدأ هذا الموسم» مرة أخرى." : undefined };
+  } catch (e) {
+    revalidatePath("/", "layout");
+    return { error: (e as Error).message };
+  }
 }
 
-/** حلقات كل موسم نسخ جديدة، فننقل حساب كل معلم إلى حلقته بالاسم نفسه في الموسم الذي صار حاليًا */
-async function relinkTeachers(supabase: Awaited<ReturnType<typeof createClient>>, seasonId: string) {
-  const [links, { data: circles }] = await Promise.all([listDocs<{ circleId: string }>(supabase, "teacher"), supabase.from("circles").select("id, name, season_id")]);
-  const moved = links.flatMap((l) => {
-    const now = circles?.find((c) => c.id === l.value.circleId);
-    const next = now && now.season_id !== seasonId ? circles?.find((c) => c.season_id === seasonId && c.name === now.name) : null;
-    return next ? [{ key: l.key, value: { ...l.value, circleId: next.id } }] : [];
-  });
-  await putDocs(supabase, "teacher", moved);
+/** يبدأ موسمًا مجهّزًا، أو يعيد موسمًا سابقًا ليكون الحالي */
+export async function startSeasonAction(seasonId: string): Promise<Result> {
+  try {
+    const db = await createClient();
+    const by = await manager(db);
+    if (isTrial()) return { trial: true };
+    await startSeason(db, seasonId, by);
+    revalidatePath("/", "layout");
+    return {};
+  } catch (e) {
+    console.error("بدء الموسم:", e);
+    return { error: "تعذّر بدء الموسم. حاول مرة أخرى، وما نُقل لن يتكرر." };
+  }
+}
+
+/** إنهاء الموسم الحالي: يتوقف التحضير والنقاط، ويبقى كل شيء معروضًا. ويُتراجع عنه في أي وقت. */
+export async function endSeasonAction(seasonId: string, ended: boolean): Promise<Result> {
+  try {
+    const db = await createClient();
+    const by = await manager(db);
+    const old = await getDoc<SeasonMark>(db, "season", seasonId);
+    await putDoc(db, "season", seasonId, (ended ? { ...old, endedAt: new Date().toISOString(), by } : { ...old, endedAt: undefined }) satisfies SeasonMark);
+    revalidatePath("/", "layout");
+    return {};
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
 }
 
 const chunks = <T,>(list: T[], size = 100) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
@@ -171,19 +98,17 @@ export async function updateSeasonAction(
 ): Promise<{ error?: string; added: number; removed: number; trial: boolean }> {
   const fail = (error: string) => ({ error, added: 0, removed: 0, trial: isTrial() });
   const name = v.name.trim();
-  const off = [...new Set(v.off)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
-  const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
-  if (!name || !isDate(v.start) || !isDate(v.end)) return fail("اكتب اسم الموسم وفترته.");
-  if (v.end <= v.start) return fail("آخر يوم يجب أن يكون بعد أول يوم.");
-  if (Date.parse(v.end) - Date.parse(v.start) > 400 * 86_400_000) return fail("الفترة أطول من سنة، راجع التاريخين.");
-  if (off.length === 7) return fail("اترك يومًا واحدًا على الأقل للدراسة.");
+  const off = cleanOff(v.off);
+  const bad = checkDates(name, v.start, v.end, off);
+  if (bad) return fail(bad);
 
   try {
     const db = await createClient();
-    const { data: auth } = await db.auth.getUser();
-    if (!auth.user) return fail("سجّل الدخول من جديد.");
-    const [{ data: me }, teacher] = await Promise.all([db.from("profiles").select("role, is_active").eq("id", auth.user.id).maybeSingle(), getTeacherCircle(db, auth.user.id)]);
-    if (!me?.is_active || (me.role !== "admin" && teacher)) return fail("تعديل الموسم للإدارة فقط.");
+    try {
+      await manager(db);
+    } catch (e) {
+      return fail((e as Error).message);
+    }
 
     const [{ data: old }, { data: days, error: noDays }, exam] = await Promise.all([
       db.from("seasons").select("start_date, end_date").eq("id", seasonId).maybeSingle(),
@@ -226,23 +151,6 @@ export async function updateSeasonAction(
   }
 }
 
-export async function setCurrentSeasonAction(seasonId: string) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("set_current_season", { p_season_id: seasonId });
-  if (!error) await relinkTeachers(supabase, seasonId).catch((e) => console.error("ربط المعلمين بحلقات الموسم:", e));
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin");
-  return { error: error?.message };
-}
-
-export async function archiveSeasonAction(seasonId: string) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("archive_season", { p_season_id: seasonId });
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin");
-  return { error: error?.message };
-}
-
 export interface ProgramDay {
   id: string;
   day_date: string;
@@ -266,10 +174,8 @@ export async function toggleHolidayAction(dayId: string, isHoliday: boolean, not
     .from("program_days")
     .update({ is_holiday: isHoliday, note: isHoliday ? note || null : null })
     .eq("id", dayId);
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/reports");
-  return { error: error?.message };
+  revalidatePath("/", "layout");
+  return { error: error?.message, trial: isTrial() };
 }
 
 export async function markHolidayRangeAction(
@@ -277,7 +183,7 @@ export async function markHolidayRangeAction(
   startDate: string,
   endDate: string,
   note: string
-): Promise<{ error?: string; count?: number }> {
+): Promise<{ error?: string; count?: number; trial?: boolean }> {
   if (!startDate || !endDate || endDate < startDate) return { error: "فترة غير صالحة." };
 
   const supabase = await createClient();
@@ -291,16 +197,14 @@ export async function markHolidayRangeAction(
 
   if (error) return { error: error.message };
 
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/reports");
-  return { count: data?.length ?? 0 };
+  revalidatePath("/", "layout");
+  return { count: data?.length ?? 0, trial: isTrial() };
 }
 
 export async function deleteSeasonPermanentlyAction(seasonId: string) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_season_permanently", { p_season_id: seasonId });
-  revalidatePath("/admin/seasons");
-  revalidatePath("/admin");
-  return { error: error?.message };
+  if (!error) await deleteDoc(supabase, "season", seasonId).catch(() => {});
+  revalidatePath("/", "layout");
+  return { error: error?.message, trial: isTrial() };
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ID_TYPE_LABELS } from "@/lib/student-import";
-import { hijriDate, hijriDateTime } from "@/lib/date";
+import { hijriDate, hijriDateTime, todayRiyadh } from "@/lib/date";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { levelOf, MEDALS } from "@/lib/id/levels";
 import { balance, fmt, nJuz, nPoints } from "@/lib/id/words";
@@ -178,7 +178,7 @@ export function StudentProfileClient(props: {
               <Juz key={props.juz} id={student.id} first={props.juz} />
             </div>
             <Section
-              title="حضوره هذا الفصل"
+              title="حضوره هذا الموسم"
               link={
                 <Link href={`/admin/absence-search?id=${student.id}`} prefetch={false} className="lnk">
                   الأيام
@@ -441,7 +441,8 @@ function Juz({ id, first }: { id: string; first: number | null }) {
 
 function PointsTab({ enrollments, pointTransactions, currentSeason, student, onAward }: { enrollments: Enrollment[]; pointTransactions: PointTransaction[]; currentSeason: Named | null; student: Student; onAward: () => void }) {
   const log = pointTransactions.filter((t) => t.season_id === currentSeason?.id);
-  const past = enrollments.filter((e) => e.season_id !== currentSeason?.id);
+  // موسم جُهّز ولم يبدأ ليس من المواسم السابقة
+  const past = enrollments.filter((e) => e.season_id !== currentSeason?.id && (one(e.seasons)?.start_date ?? "") <= todayRiyadh());
   return (
     <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
       {currentSeason && student.status === "active" && (
@@ -471,13 +472,13 @@ function PointsTab({ enrollments, pointTransactions, currentSeason, student, onA
           ))}
         </div>
       ) : (
-        <p className="wcard text-center">لم يأخذ نقاطًا بعد هذا الفصل.</p>
+        <p className="wcard text-center">لم يأخذ نقاطًا بعد هذا الموسم.</p>
       )}
       {past.length > 0 && (
-        <Section title="الفصول الماضية">
+        <Section title="المواسم السابقة">
           <div className="list">
             {past.map((e) => (
-              <Row key={e.id} start={<Sq icon="جدول" />} title={one(e.seasons)?.name ?? ""} sub={one(e.circles) ? circleStyle(one(e.circles)!.name).short : "بلا حلقة"} end={<b>{fmt(e.total_points)}</b>} />
+              <Row key={e.id} href={`/admin/reports/view?scope=student&id=${student.id}&kind=month&season=${e.season_id}`} start={<Sq icon="جدول" />} title={one(e.seasons)?.name ?? ""} sub={one(e.circles) ? circleStyle(one(e.circles)!.name).short : "بلا حلقة"} end={<b>{fmt(e.total_points)}</b>} />
             ))}
           </div>
         </Section>

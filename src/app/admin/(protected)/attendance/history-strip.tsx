@@ -8,7 +8,7 @@ import { getStudentAttendanceHistoryAction, type AttendanceHistoryEntry } from "
 
 type Cell = AttendanceHistoryEntry & { off?: string };
 
-/** أيام الفصل في شريط أفقي: ما مضى عن اليمين وما يأتي عن اليسار، ويُفتح واليوم في الوسط */
+/** أيام الموسم في شريط أفقي: ما مضى عن اليمين وما يأتي عن اليسار، ويُفتح واليوم في الوسط */
 export function AttendanceHistoryModal({ seasonId, studentId, name, today, onClose }: { seasonId: string; studentId: string; name: string; today: string; onClose: () => void }) {
   const [entries, setEntries] = useState<AttendanceHistoryEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -31,7 +31,7 @@ export function AttendanceHistoryModal({ seasonId, studentId, name, today, onClo
           لحظة
         </p>
       ) : entries.length === 0 ? (
-        <p>لم تُضف أيام هذا الفصل بعد.</p>
+        <p>لم تُضف أيام هذا الموسم بعد.</p>
       ) : (
         <Strip entries={entries} today={today} />
       )}
@@ -45,14 +45,14 @@ function Strip({ entries, today }: { entries: AttendanceHistoryEntry[]; today: s
   const [away, setAway] = useState(false);
   const cells = useMemo<Cell[]>(() => {
     const list: Cell[] = entries.map((e) => ({ ...e, off: e.holiday ? "إجازة" : undefined }));
-    // الجمعة والسبت ليسا من أيام الفصل، فنضيف اليوم حتى يعرف المدير موضعه
+    // الجمعة والسبت ليسا من أيام الموسم، فنضيف اليوم حتى يعرف المدير موضعه
     if (!list.some((e) => e.dayDate === today) && list[0].dayDate < today && list[list.length - 1].dayDate > today) {
       list.push({ dayDate: today, status: null, holiday: true, off: "لا حلقة" });
       list.sort((a, b) => a.dayDate.localeCompare(b.dayDate));
     }
     return list;
   }, [entries, today]);
-  // قبل بداية الفصل نقف عند أول يوم، وبعد نهايته عند آخر يوم
+  // قبل بداية الموسم نقف عند أول يوم، وبعد نهايته عند آخر يوم
   const focus = cells.find((c) => c.dayDate >= today)?.dayDate ?? cells[cells.length - 1].dayDate;
 
   const offset = useCallback(() => {
@@ -71,7 +71,7 @@ function Strip({ entries, today }: { entries: AttendanceHistoryEntry[]; today: s
     <div>
       <p className="font-bold">{hijriFull(today)}</p>
       <p className="text-[15px]" style={{ color: "var(--soft)" }}>
-        {gone === 0 ? "لم يبدأ الفصل بعد" : gone === study.length && study[gone - 1].dayDate < today ? "انتهت أيام الفصل" : `مضى ${gone} من ${study.length} يوم دراسة`}
+        {gone === 0 ? "لم يبدأ الموسم بعد" : gone === study.length && study[gone - 1].dayDate < today ? "انتهت أيام الموسم" : `مضى ${gone} من ${study.length} يوم دراسة`}
       </p>
       <div className="mt-3 grid grid-cols-4 gap-2">
         {STATUS_KEYS.map((k) => (
@@ -86,7 +86,7 @@ function Strip({ entries, today }: { entries: AttendanceHistoryEntry[]; today: s
         ref={box}
         tabIndex={0}
         role="region"
-        aria-label="أيام الفصل"
+        aria-label="أيام الموسم"
         className="no-scrollbar relative -mx-(--space-4) mt-4 overflow-x-auto overscroll-x-contain px-(--space-4)"
         onScroll={() => setAway(Math.abs(box.current!.scrollLeft - offset()) > 120)}
       >

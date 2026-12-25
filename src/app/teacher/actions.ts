@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { deleteDoc, getDoc, listDocs, putDoc } from "@/lib/docs";
+import { getSeason } from "@/lib/roster";
 import { getTeacherCircle } from "@/lib/teacher";
 import { isTrial } from "@/lib/trial";
 import { DEFAULT_RULES, tasmeePoints, type PointRules } from "@/lib/points";
@@ -22,8 +23,9 @@ async function guard(studentId?: string, circleId?: string) {
   const { data: auth } = await db.auth.getUser();
   const { data: staff } = await db.rpc("is_staff");
   if (!auth.user || !staff) throw new Error("غير مصرّح");
-  const { data: season } = await db.from("seasons").select("id").eq("status", "current").maybeSingle();
-  if (!season) throw new Error("لا يوجد فصل حالي");
+  const season = await getSeason(db);
+  if (!season) throw new Error("لا يوجد موسم حالي");
+  if (season.ended) throw new Error("انتهى الموسم");
   const mine = await getTeacherCircle(db, auth.user.id);
   if (mine && circleId && mine !== circleId) throw new Error("غير مصرّح");
   if (studentId) {

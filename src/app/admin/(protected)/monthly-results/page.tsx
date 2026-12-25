@@ -1,10 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
+import { getSeason } from "@/lib/roster";
 import { getProgramInfo } from "@/lib/settings";
 import { MonthlyResultsClient } from "./monthly-results-client";
 
-export default async function MonthlyResultsPage() {
+export default async function MonthlyResultsPage({ searchParams }: PageProps<"/admin/monthly-results">) {
+  const { season } = await searchParams;
   const supabase = await createClient();
-  const { data: currentSeason } = await supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle();
+  const currentSeason = await getSeason(supabase, typeof season === "string" ? season : undefined);
 
   if (!currentSeason) {
     return (

@@ -16,10 +16,11 @@ export default async function ReportsPage() {
   if (!season)
     return (
       <main className="pad">
-        <p className="wcard text-center">لا يوجد فصل حالي.</p>
+        <p className="wcard text-center">لا يوجد موسم حالي.</p>
       </main>
     );
   const [roster, week, exam] = await Promise.all([getRoster(db, season.id), buildReport(db, { scope: "all", kind: "week" }), getDoc<Exam>(db, "exam", "current")]);
+  const tested = exam?.over && exam.date >= season.start_date;
   const circles = sortCircles([...new Map(roster.filter((s) => s.circleId && s.circle).map((s) => [s.circleId!, { id: s.circleId!, name: s.circle! }])).values()]);
   return (
     <main className="pad">
@@ -37,9 +38,10 @@ export default async function ReportsPage() {
             <div className="list">
               <Row start={<Sq icon="تقرير" />} title="تقرير الأسبوع" sub="الحضور في كل حلقة، ومن تقدّم" href="/admin/reports/view?scope=all&kind=week" end={<Go />} />
               <Row start={<Sq icon="جدول" />} title="تقرير الشهر" sub="مقارنة بالشهر الذي قبله" href="/admin/reports/view?scope=all&kind=month" end={<Go />} />
-              {exam?.over && <Row start={<Sq icon="اختبار" />} title="نتائج الاختبار الشهري" sub="متوسط الدرجة في كل حلقة" href="/admin/reports/view?scope=all&kind=exam" end={<Go />} />}
+              {tested && <Row start={<Sq icon="اختبار" />} title="نتائج الاختبار الشهري" sub="متوسط الدرجة في كل حلقة" href="/admin/reports/view?scope=all&kind=exam" end={<Go />} />}
               <Row start={<Sq icon="بحث" />} title="بحث الغياب" sub="من غاب بين تاريخين" href="/admin/absence-search" end={<Go />} />
-              <Row start={<Sq icon="طباعة" />} title="كشف الفصل للطباعة" sub="جدول الحضور والنقاط لكل الطلاب" href="/admin/reports/print" end={<Go />} />
+              <Row start={<Sq icon="طباعة" />} title="كشف الموسم للطباعة" sub="جدول الحضور والنقاط لكل الطلاب" href="/admin/reports/print" end={<Go />} />
+              <Row start={<Sq icon="سجل" />} title="المواسم السابقة" sub="نتائجها وتقاريرها" href="/admin/seasons" end={<Go />} />
             </div>
           </Section>
         </div>

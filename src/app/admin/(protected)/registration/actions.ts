@@ -48,7 +48,7 @@ export async function closeRegistrationAction() {
   });
 }
 
-/** القبول ينشئ الطالب ويسجّله في الفصل الحالي في الحلقة المختارة */
+/** القبول ينشئ الطالب ويسجّله في الموسم الحالي في الحلقة المختارة */
 export async function acceptApplicationAction(key: string, circleId: string) {
   return run(async () => {
     const db = await staff();

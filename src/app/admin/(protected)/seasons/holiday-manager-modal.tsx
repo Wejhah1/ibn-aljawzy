@@ -1,154 +1,101 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Modal } from "@/components/ui/modal";
-import { Button } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { getProgramDaysAction, toggleHolidayAction, markHolidayRangeAction, type ProgramDay } from "./actions";
-import { CalendarOff, CalendarCheck, Loader2 } from "lucide-react";
-import { hijriWeekday } from "@/lib/date";
+import { Seg, Switch } from "@/components/id/controls";
+import { hijriWeekday, todayRiyadh } from "@/lib/date";
+import { nDaysA } from "@/lib/id/words";
+import { getProgramDaysAction, markHolidayRangeAction, toggleHolidayAction, type ProgramDay } from "./actions";
 
-export function HolidayManagerModal({
-  seasonId,
-  seasonName,
-  startDate,
-  endDate,
-  onClose,
-}: {
-  seasonId: string;
-  seasonName: string;
-  startDate: string;
-  endDate: string;
-  onClose: () => void;
-}) {
+export function HolidayManagerModal({ seasonId, start, end, onClose }: { seasonId: string; start: string; end: string; onClose: () => void }) {
+  const today = todayRiyadh();
   const [days, setDays] = useState<ProgramDay[] | null>(null);
-  const [rangeStart, setRangeStart] = useState("");
-  const [rangeEnd, setRangeEnd] = useState("");
-  const [rangeNote, setRangeNote] = useState("");
-  const [rangePending, setRangePending] = useState(false);
-  const [rangeMessage, setRangeMessage] = useState<string | null>(null);
+  const [view, setView] = useState<"next" | "all">(end < today ? "all" : "next");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const load = async () => {
-    const data = await getProgramDaysAction(seasonId);
-    setDays(data);
-  };
-
+  const load = useCallback(() => getProgramDaysAction(seasonId).then(setDays).catch(() => toast("تعذّر تحميل الأيام، أغلقها ثم افتحها")), [seasonId]);
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seasonId]);
+  }, [load]);
 
-  const submitRange = async () => {
-    setRangePending(true);
-    setRangeMessage(null);
-    const res = await markHolidayRangeAction(seasonId, rangeStart, rangeEnd, rangeNote);
-    if (res.error) {
-      setRangeMessage(res.error);
-    } else {
-      setRangeMessage(`تم تعليم ${res.count ?? 0} يوم كعطلة.`);
-      setRangeStart("");
-      setRangeEnd("");
-      setRangeNote("");
-      await load();
+  const addRange = async () => {
+    setBusy(true);
+    const r = await markHolidayRangeAction(seasonId, from, to || from, note.trim()).catch(() => ({ error: "x", count: 0, trial: false }));
+    setBusy(false);
+    if (r.error) return toast("تعذّر حفظ الإجازة، حاول مرة أخرى");
+    toast(r.trial ? "في نسخة التجربة لا تُحفظ الإجازات" : r.count ? `أصبحت الإجازة ${nDaysA(r.count)}` : "ليس في هذه الفترة أيام دراسة");
+    if (r.trial) return;
+    setFrom("");
+    setTo("");
+    setNote("");
+    load();
+  };
+  const toggle = async (d: ProgramDay) => {
+    const set = (h: boolean) => setDays((L) => L?.map((x) => (x.id === d.id ? { ...x, is_holiday: h } : x)) ?? L);
+    set(!d.is_holiday);
+    const r = await toggleHolidayAction(d.id, !d.is_holiday).catch(() => ({ error: "x", trial: false }));
+    if (r.error || r.trial) {
+      set(d.is_holiday);
+      toast(r.trial ? "في نسخة التجربة لا تُحفظ الإجازات" : "تعذّر الحفظ، حاول مرة أخرى");
     }
-    setRangePending(false);
   };
-
-  const toggleDay = async (day: ProgramDay) => {
-    setDays((prev) => prev?.map((d) => (d.id === day.id ? { ...d, is_holiday: !d.is_holiday } : d)) ?? prev);
-    await toggleHolidayAction(day.id, !day.is_holiday);
-  };
+  const shown = days?.filter((d) => view === "all" || d.day_date >= today);
 
   return (
-    <Modal title={`إدارة الأيام والعطل — ${seasonName}`} onClose={onClose} maxWidth="640px">
-      <div className="space-y-(--space-5)">
-        <div className="rounded-(--radius-md) border-bold border-line-strong bg-surface-sunken p-(--space-4)">
-          <p className="text-[13px] font-bold text-ink mb-(--space-3) flex items-center gap-2">
-            <CalendarOff size={15} className="text-danger" /> تعليم عطلة مفاجئة (مثل إجازة اليوم الوطني أو إجازة مطوّلة)
-          </p>
-          <div className="grid sm:grid-cols-2 gap-(--space-3)">
-            <div>
-              <Label htmlFor="range_start">من تاريخ</Label>
-              <Input
-                id="range_start"
-                type="date"
-                min={startDate}
-                max={endDate}
-                value={rangeStart}
-                onChange={(e) => setRangeStart(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label htmlFor="range_end">إلى تاريخ</Label>
-              <Input
-                id="range_end"
-                type="date"
-                min={startDate}
-                max={endDate}
-                value={rangeEnd}
-                onChange={(e) => setRangeEnd(e.target.value)}
-              />
-            </div>
+    <Modal title="الأيام والإجازات" onClose={onClose}>
+      <div className="grid gap-5">
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            addRange();
+          }}
+        >
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+            <label className="fld">
+              من يوم
+              <input type="date" min={start} max={end} value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="fld">
+              إلى يوم
+              <input type="date" min={from || start} max={end} value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
           </div>
-          <div className="mt-(--space-3)">
-            <Label htmlFor="range_note">سبب العطلة (اختياري)</Label>
-            <Input id="range_note" value={rangeNote} onChange={(e) => setRangeNote(e.target.value)} placeholder="اليوم الوطني" />
-          </div>
-          {rangeMessage && <p className="text-[12px] font-semibold text-brand mt-(--space-2)">{rangeMessage}</p>}
-          <div className="flex justify-end mt-(--space-3)">
-            <Button size="sm" disabled={!rangeStart || !rangeEnd || rangePending} onClick={submitRange}>
-              {rangePending ? <Loader2 size={14} className="animate-spin" /> : <CalendarOff size={14} />} تعليم كعطلة
-            </Button>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-[13px] font-bold text-ink mb-(--space-2)">كل أيام البرنامج ({days?.length ?? "..."})</p>
-          <div className="space-y-1 max-h-[320px] overflow-y-auto rounded-(--radius-sm) border border-line">
-            {!days && <p className="text-sm text-ink-muted p-(--space-4)">جارِ التحميل...</p>}
-            {days?.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center justify-between px-(--space-3) py-(--space-2) border-b border-line last:border-b-0"
-              >
-                <div className="flex items-center gap-(--space-2)">
-                  <span className="text-sm font-semibold text-ink">
-                    {hijriWeekday(d.day_date)}
+          <label className="fld">
+            السبب (اختياري)
+            <input value={note} placeholder="اليوم الوطني" onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <button type="submit" className="btn w" disabled={!from || (!!to && to < from) || busy}>
+            {busy ? "جارٍ الحفظ" : "أضف إجازة"}
+          </button>
+        </form>
+        <div className="grid gap-3">
+          <Seg label="الأيام" items={[["next", "الأيام القادمة"], ["all", "كل الأيام"]] as const} value={view} onChange={setView} />
+          {!shown ? (
+            <p className="py-6 text-center" style={{ color: "var(--soft)" }}>
+              لحظة
+            </p>
+          ) : shown.length === 0 ? (
+            <p className="py-6 text-center" style={{ color: "var(--soft)" }}>
+              انتهت أيام الموسم
+            </p>
+          ) : (
+            <ul>
+              {shown.map((d) => (
+                <li key={d.id} className="flex min-h-14 items-center gap-3 border-t first:border-t-0" style={{ borderColor: "var(--line)" }}>
+                  <span className="flex-1 leading-snug">
+                    <b className="block">{hijriWeekday(d.day_date)}</b>
+                    <small style={{ color: d.is_holiday ? "var(--red)" : "var(--soft)" }}>{d.is_holiday ? (d.note ? `إجازة، ${d.note}` : "إجازة") : "دراسة"}</small>
                   </span>
-                  {d.is_holiday && (
-                    <Badge tone="danger">
-                      <CalendarOff size={10} /> عطلة{d.note ? `: ${d.note}` : ""}
-                    </Badge>
-                  )}
-                </div>
-                <button
-                  onClick={() => toggleDay(d)}
-                  className={`flex items-center gap-1 h-8 px-3 rounded-(--radius-sm) border-bold text-[12px] font-bold ${
-                    d.is_holiday
-                      ? "bg-brand-soft border-brand text-brand-hover"
-                      : "bg-danger-soft border-danger text-danger"
-                  }`}
-                >
-                  {d.is_holiday ? (
-                    <>
-                      <CalendarCheck size={12} /> إلغاء العطلة
-                    </>
-                  ) : (
-                    <>
-                      <CalendarOff size={12} /> تعليم عطلة
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-(--space-2)">
-          <Button variant="ghost" onClick={onClose}>
-            تم
-          </Button>
+                  <Switch on={!d.is_holiday} onChange={() => toggle(d)} label={`${hijriWeekday(d.day_date)} يوم دراسة`} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </Modal>

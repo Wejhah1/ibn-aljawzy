@@ -2,8 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { getDoc, listDocs } from "@/lib/docs";
-import { getStudyDays, type Day } from "@/lib/days";
-import { getRoster, getSeason, type RosterStudent } from "@/lib/roster";
+import { getAttendance, getStudyDays, type Day } from "@/lib/days";
+import { getCircles, getRoster, getSeason, type RosterStudent } from "@/lib/roster";
 import { hijriShort, todayRiyadh } from "@/lib/date";
 import { hifzScore, totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { RATES, type StudentExtra, type Tasmee } from "@/lib/tasmee";
@@ -47,17 +47,8 @@ const rate = (L: DayMark[]) => {
 
 async function attendanceOf(db: Db, days: Day[], ids?: string[]) {
   const out = new Map<string, DayMark>();
-  // خمسة أيام في كل طلب، حتى لا نتجاوز حد الألف صف
-  const parts = Array.from({ length: Math.ceil(days.length / 5) }, (_, k) => days.slice(k * 5, k * 5 + 5));
   const date = new Map(days.map((d) => [d.id, d.date]));
-  const got = await Promise.all(
-    parts.map((p) => {
-      let q = db.from("attendance_records").select("student_id, program_day_id, status").in("program_day_id", p.map((d) => d.id));
-      if (ids && ids.length <= 60) q = q.in("student_id", ids);
-      return q;
-    })
-  );
-  for (const g of got) for (const a of g.data ?? []) out.set(`${date.get(a.program_day_id)}:${a.student_id}`, shown(a.status));
+  for (const a of await getAttendance(db, days, ids)) out.set(`${date.get(a.program_day_id)}:${a.student_id}`, shown(a.status));
   return out;
 }
 async function pointsOf(db: Db, season: string, ids: string[], from: string, to: string) {
@@ -111,23 +102,24 @@ const weeksOf = (days: Day[]) => {
 };
 const nth = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس"];
 
-export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportKind; id?: string; at?: string; onlyPublished?: boolean }): Promise<Report | null> {
-  const season = await getSeason(db);
+export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportKind; id?: string; at?: string; onlyPublished?: boolean; season?: string }): Promise<Report | null> {
+  const season = await getSeason(db, o.season);
   if (!season) return null;
   const all = await getStudyDays(db, season.id);
   const past = all.filter((d) => d.date <= todayRiyadh());
-  let roster = await getRoster(db, season.id, o.scope === "circle" ? o.id : undefined);
+  let roster = await getRoster(db, season.id, o.scope === "circle" ? o.id : undefined, season.past);
   if (o.scope === "student") roster = roster.filter((s) => s.id === o.id);
   if (!roster.length || !past.length) return null;
   const ids = roster.map((s) => s.id);
-  const { data: circles } = await db.from("circles").select("id, name, teacher_name");
-  const teacher = (id: string | null) => circles?.find((c) => c.id === id)?.teacher_name ?? null;
+  const circles = await getCircles(db, season.id);
+  const teacher = (id: string | null) => circles.find((c) => c.id === id)?.teacher_name ?? null;
 
   /* ---------- الاختبار الشهري ---------- */
   if (o.kind === "exam") {
     const current = await getDoc<Exam>(db, "exam", "current");
     const exam = o.at ? ((await getDoc<Exam>(db, "exam", o.at)) ?? (current?.date === o.at ? current : null)) : current;
-    if (!exam || (o.onlyPublished && !exam.published)) return null;
+    // اختبار موسم آخر لا يُعرض على أنه اختبار هذا الموسم
+    if (!exam || exam.date < season.start_date || exam.date > season.end_date || (o.onlyPublished && !exam.published)) return null;
     const docs = await listDocs<ExamResult>(db, "exam_result", { prefix: `${exam.date}:` });
     const res = new Map(docs.map((d) => [d.key.slice(11), d.value]));
     const upto = past.filter((d) => d.date <= exam.date).slice(-20);

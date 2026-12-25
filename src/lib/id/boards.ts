@@ -190,12 +190,12 @@ export function raceBoard(v: { circle: CircleRef; avg: number }[]): Board {
   );
 }
 
-export const paperBoard = (L: Ranked[], sub: string): Board =>
+export const paperBoard = (L: Ranked[], sub: string, title = "أبطال الحلقات", foot = "الأسبوع القادم فرصة جديدة للجميع."): Board =>
   page(
     1123,
     1587,
     "background:#fff",
-    `<div style="position:absolute;left:0;top:0;width:1123px;height:860px;background:#C3DAC6;overflow:hidden"><div style="position:absolute;left:60px;top:40px;opacity:.13">${img("SHg", 1000)}</div></div><div style="position:absolute;right:60px;left:60px;top:50px;display:flex;justify-content:space-between;align-items:flex-start"><div><b style="display:block;font-size:88px;line-height:1.25">أبطال الحلقات</b><div style="font-size:26px">${esc(sub)}</div></div>${img("primary-green", 190)}</div><div style="position:absolute;left:90px;right:90px;top:340px;height:520px;display:flex;align-items:flex-end;justify-content:space-between">${(
+    `<div style="position:absolute;left:0;top:0;width:1123px;height:860px;background:#C3DAC6;overflow:hidden"><div style="position:absolute;left:60px;top:40px;opacity:.13">${img("SHg", 1000)}</div></div><div style="position:absolute;right:60px;left:60px;top:50px;display:flex;justify-content:space-between;align-items:flex-start"><div><b style="display:block;font-size:88px;line-height:1.25">${esc(title)}</b><div style="font-size:26px">${esc(sub)}</div></div>${img("primary-green", 190)}</div><div style="position:absolute;left:90px;right:90px;top:340px;height:520px;display:flex;align-items:flex-end;justify-content:space-between">${(
       [
         [1, 290, 420, "#fff"],
         [0, 320, 510, GOLD],
@@ -212,7 +212,7 @@ export const paperBoard = (L: Ranked[], sub: string): Board =>
         (r, i) =>
           `<div style="display:grid;grid-template-columns:74px minmax(0,1fr) 270px 170px;align-items:center;height:72px;${i < 6 ? "border-bottom:2px solid #7E9C89;" : ""}background:${i % 2 ? "#F1F6EF" : "#fff"};font-size:25px"><b style="font-size:32px;text-align:center">${i + 4}</b>${[esc(r.name), esc(r.circle.short), fm(r.points)].map((x, j) => `<div style="border-right:2px solid #7E9C89;height:72px;line-height:72px;padding:0 20px;white-space:nowrap;overflow:hidden;${j ? "text-align:center" : "font-weight:700"}">${x}</div>`).join("")}</div>`
       )
-      .join("")}</div><p style="position:absolute;left:0;right:0;bottom:26px;margin:0;text-align:center;font-size:22px">الأسبوع القادم فرصة جديدة للجميع.</p>`
+      .join("")}</div><p style="position:absolute;left:0;right:0;bottom:26px;margin:0;text-align:center;font-size:22px">${esc(foot)}</p>`
   );
 
 /* ---------- لوحات أماكن الحلقات ---------- */

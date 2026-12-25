@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { todayRiyadh } from "@/lib/date";
+import { getAttendance } from "@/lib/days";
+import { getCircles, getSeason } from "@/lib/roster";
 import { getProgramInfo } from "@/lib/settings";
 import { ClassicReportClient } from "./classic-report-client";
 
@@ -8,21 +10,17 @@ export type SortKey = "name" | "circle" | "points" | "attendance";
 export default async function ClassicReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ circle?: string; group?: string; from?: string; to?: string; sort?: string }>;
+  searchParams: Promise<{ circle?: string; group?: string; from?: string; to?: string; sort?: string; season?: string }>;
 }) {
-  const { circle = "", group = "" } = await searchParams;
+  const { circle = "", group = "", season = "" } = await searchParams;
   const supabase = await createClient();
 
-  const { data: currentSeason } = await supabase
-    .from("seasons")
-    .select("id, name, start_date, end_date")
-    .eq("status", "current")
-    .maybeSingle();
+  const currentSeason = await getSeason(supabase, season || undefined);
 
   if (!currentSeason) {
     return (
       <main className="p-(--space-8) max-w-[600px] mx-auto text-center">
-        <p className="text-sm font-semibold text-ink-muted">لا يوجد موسم حالي لعرض تقريره.</p>
+        <p className="text-sm font-semibold text-ink-muted">لا يوجد موسم لعرض كشفه.</p>
       </main>
     );
   }
@@ -35,7 +33,7 @@ export default async function ClassicReportPage({
     ? (sortParam as SortKey)
     : "name";
 
-  const { data: circles } = await supabase.from("circles").select("id, name").order("name");
+  const circles = (await getCircles(supabase, currentSeason.id)).map((c) => ({ id: c.id, name: c.name }));
   const { data: groups } = await supabase.from("groups").select("id, name").order("name");
   const programInfo = await getProgramInfo(supabase);
 
@@ -47,7 +45,6 @@ export default async function ClassicReportPage({
     .gte("day_date", fromDate)
     .lte("day_date", toDate);
   const dayCount = programDays?.length ?? 0;
-  const dayIds = new Set((programDays ?? []).map((d) => d.id));
 
   let enrollmentQuery = supabase
     .from("student_season_enrollments")
@@ -60,13 +57,7 @@ export default async function ClassicReportPage({
 
   const studentIds = (enrollments ?? []).map((e) => e.student_id);
 
-  const { data: attendance } = studentIds.length
-    ? await supabase
-        .from("attendance_records")
-        .select("student_id, status, program_day_id")
-        .eq("season_id", currentSeason.id)
-        .in("student_id", studentIds)
-    : { data: [] };
+  const attendance = studentIds.length ? await getAttendance(supabase, programDays ?? []) : [];
 
   const { data: flags } = studentIds.length
     ? await supabase
@@ -81,13 +72,14 @@ export default async function ClassicReportPage({
       const s = Array.isArray(e.students) ? e.students[0] : e.students;
       const c = Array.isArray(e.circles) ? e.circles[0] : e.circles;
       const g = Array.isArray(e.groups) ? e.groups[0] : e.groups;
-      if (!s || s.status !== "active") return null;
-      const att = (attendance ?? []).filter((a) => a.student_id === e.student_id && dayIds.has(a.program_day_id));
+      if (!s || (!currentSeason.past && s.status !== "active")) return null;
+      const att = attendance.filter((a) => a.student_id === e.student_id);
       const present = att.filter((a) => a.status === "present").length;
       const late = att.filter((a) => a.status === "late").length;
       const excused = att.filter((a) => a.status === "excused").length;
       const absent = att.filter((a) => a.status === "absent").length;
-      const marked = present + late + excused + absent;
+      // المستأذن لا يُحسب عليه، كما في بقية التقارير
+      const marked = present + late + absent;
       const studentFlags = (flags ?? [])
         .filter((f) => f.student_id === e.student_id)
         .map((f) => (Array.isArray(f.flags) ? f.flags[0]?.name : f.flags?.name))
@@ -116,9 +108,15 @@ export default async function ClassicReportPage({
     return a.fullName.localeCompare(b.fullName, "ar");
   });
 
+  /** نسبة المجموعة كلها، لا متوسط نسب طلابها، فتطابق تقارير الحلقات */
+  const rateOf = (L: typeof rows) => {
+    const came = L.reduce((n, r) => n + r.present + r.late, 0);
+    const all = came + L.reduce((n, r) => n + r.absent, 0);
+    return all ? Math.round((came / all) * 100) : 0;
+  };
   const summary = {
     totalPoints: rows.reduce((sum, r) => sum + r.points, 0),
-    avgAttendance: rows.length > 0 ? Math.round(rows.reduce((sum, r) => sum + r.attendanceRate, 0) / rows.length) : 0,
+    avgAttendance: rateOf(rows),
     absent: rows.reduce((sum, r) => sum + r.absent, 0),
     excused: rows.reduce((sum, r) => sum + r.excused, 0),
     late: rows.reduce((sum, r) => sum + r.late, 0),
@@ -126,17 +124,17 @@ export default async function ClassicReportPage({
     studentCount: rows.length,
   };
 
-  const circleMap = new Map<string, { name: string; points: number; attendanceSum: number; count: number }>();
+  const circleMap = new Map<string, { name: string; points: number; rows: typeof rows; count: number }>();
   for (const r of rows) {
     const key = r.circleName ?? "بلا حلقة";
-    if (!circleMap.has(key)) circleMap.set(key, { name: key, points: 0, attendanceSum: 0, count: 0 });
+    if (!circleMap.has(key)) circleMap.set(key, { name: key, points: 0, rows: [], count: 0 });
     const entry = circleMap.get(key)!;
     entry.points += r.points;
-    entry.attendanceSum += r.attendanceRate;
+    entry.rows.push(r);
     entry.count++;
   }
   const circleStats = Array.from(circleMap.values())
-    .map((c) => ({ name: c.name, avgPoints: c.count ? Math.round(c.points / c.count) : 0, avgAttendance: c.count ? Math.round(c.attendanceSum / c.count) : 0, count: c.count }))
+    .map((c) => ({ name: c.name, avgPoints: c.count ? Math.round(c.points / c.count) : 0, avgAttendance: rateOf(c.rows), count: c.count }))
     .sort((a, b) => b.avgPoints - a.avgPoints);
 
   const attendanceBuckets = [
@@ -155,7 +153,8 @@ export default async function ClassicReportPage({
       seasonStart={currentSeason.start_date}
       seasonEnd={currentSeason.end_date}
       dayCount={dayCount}
-      circles={circles ?? []}
+      season={season}
+      circles={circles}
       groups={groups ?? []}
       selectedCircle={circle}
       selectedGroup={group}

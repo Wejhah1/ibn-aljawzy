@@ -11,7 +11,9 @@ import { ExamClient } from "./exam-client";
 export default async function ExamPage() {
   const db = await createClient();
   const season = await getSeason(db);
-  const [exam, days, roster] = await Promise.all([getDoc<Exam>(db, "exam", "current"), season ? getOpenDays(db, season.id) : null, season ? getRoster(db, season.id) : []]);
+  const [saved, days, roster] = await Promise.all([getDoc<Exam>(db, "exam", "current"), season ? getOpenDays(db, season.id) : null, season ? getRoster(db, season.id) : []]);
+  // اختبار الموسم السابق في صفحة موسمه
+  const exam = saved && season && saved.date < season.start_date ? null : saved;
   const iso = todayRiyadh();
   const docs = exam ? await listDocs<ExamResult>(db, "exam_result", { prefix: `${exam.date}:` }) : [];
   const res = new Map(docs.map((d) => [d.key.slice(11), d.value]));

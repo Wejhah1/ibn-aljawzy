@@ -8,6 +8,7 @@ import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
 import { notifyAttendanceUpdate, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
+import { seasonClosed } from "@/lib/roster";
 import { studentSearchFilter } from "@/lib/text";
 
 export interface StudentSearchResult {
@@ -221,6 +222,8 @@ export async function quickMarkAttendanceAction(
   status: "present" | "absent" | "late" | "excused"
 ) {
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed, data: null };
   const { error } = await supabase.rpc("mark_attendance", {
     p_student_id: studentId,
     p_program_day_id: programDayId,

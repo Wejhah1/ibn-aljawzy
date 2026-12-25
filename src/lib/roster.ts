@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { todayRiyadh } from "@/lib/date";
+import { listDocs } from "@/lib/docs";
 
 type Db = SupabaseClient<Database>;
 const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
@@ -17,13 +18,47 @@ export interface RosterStudent {
   points: number;
 }
 
-export async function getSeason(db: Db) {
-  const { data } = await db.from("seasons").select("id, name, start_date, end_date").eq("status", "current").maybeSingle();
-  return data;
+export interface SeasonMark {
+  /** أُنهي الموسم: يبقى معروضًا بنتائجه، ويتوقف التحضير والنقاط */
+  endedAt?: string;
+  by?: string;
+  /** موسم جُهّز ولم يبدأ: ما يُنقل إليه من الموسم الحالي لحظة بدئه */
+  carry?: { circles: boolean; points: boolean };
 }
 
-/** طلاب الفصل الحالي المنتظمون، بترتيب الاسم */
-export async function getRoster(db: Db, seasonId: string, circleId?: string): Promise<RosterStudent[]> {
+/** الموسم الحالي، أو موسم بعينه لعرضه وطباعة تقاريره */
+export async function getSeason(db: Db, id?: string) {
+  const q = db.from("seasons").select("id, name, start_date, end_date, status");
+  const [{ data }, marks] = await Promise.all([(id ? q.eq("id", id) : q.eq("status", "current")).maybeSingle(), listDocs<SeasonMark>(db, "season").catch(() => [])]);
+  if (!data) return null;
+  const mark = marks.find((m) => m.key === data.id)?.value;
+  const past = data.status !== "current";
+  return { ...data, past, ended: past || !!mark?.endedAt };
+}
+
+/** سبب منع التحضير والنقاط، أو null إن كان الموسم مفتوحًا */
+export async function seasonClosed(db: Db): Promise<string | null> {
+  const s = await getSeason(db);
+  return !s ? "لا يوجد موسم حالي" : s.ended ? "انتهى الموسم. للتعديل تراجع عن إنهائه من صفحة المواسم" : null;
+}
+
+/** حلقات الموسم وحده (الحالي إن لم يُحدَّد): لكل موسم نسخته من الحلقات بالأسماء نفسها */
+export async function getCircles(db: Db, seasonId?: string) {
+  const [{ data }, season] = await Promise.all([
+    db.from("circles").select("*").order("created_at"),
+    seasonId ? seasonId : db.from("seasons").select("id").eq("status", "current").maybeSingle().then((r) => r.data?.id),
+  ]);
+  return (data ?? []).filter((c) => !season || !c.season_id || c.season_id === season);
+}
+
+/** لقوائم الاختيار: الحلقات العاملة بترتيب الاسم */
+export const pickCircles = (L: Awaited<ReturnType<typeof getCircles>>) => L.filter((c) => c.is_active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+
+/**
+ * طلاب الموسم المنتظمون، بترتيب الاسم.
+ * في موسم مضى نعرض من كان منتظمًا فيه وقتها، ولو انقطع بعده.
+ */
+export async function getRoster(db: Db, seasonId: string, circleId?: string, past = false): Promise<RosterStudent[]> {
   let q = db
     .from("student_season_enrollments")
     .select("student_id, circle_id, total_points, circles(name), students(id, code, full_name, guardian_phone, photo_url, status)")
@@ -34,11 +69,14 @@ export async function getRoster(db: Db, seasonId: string, circleId?: string): Pr
   return (data ?? [])
     .flatMap((e) => {
       const s = one(e.students);
-      if (!s || s.status !== "active") return [];
+      if (!s || (!past && s.status !== "active")) return [];
       return [{ id: s.id, code: s.code, name: s.full_name, phone: s.guardian_phone, photo: s.photo_url, circleId: e.circle_id, circle: one(e.circles)?.name ?? null, points: e.total_points }];
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
 }
+
+/** سبب الحركة التي يبدأ بها الطالب موسمه إن اختير إكمال النقاط */
+export const CARRIED = "رصيد من الموسم السابق";
 
 export interface PointLog {
   id: string;
@@ -61,7 +99,7 @@ export async function getPointsLog(db: Db, seasonId: string, limit = 60) {
   const who = new Map((profiles ?? []).map((p) => [p.id, p.full_name]));
   return {
     today: (today ?? []).filter((t) => new Date(t.created_at) >= new Date(since) && t.points > 0).reduce((a, t) => a + t.points, 0),
-    log: (rows ?? []).slice(0, limit).map<PointLog>((r) => ({
+    log: (rows ?? []).filter((r) => r.reason !== CARRIED).slice(0, limit).map<PointLog>((r) => ({
       id: r.id,
       studentId: r.student_id,
       points: r.points,

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { seasonClosed } from "@/lib/roster";
 import { MAJD } from "@/lib/trial-id";
 import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getDoc, putDoc } from "@/lib/docs";
@@ -181,9 +182,23 @@ export async function dropoutStudentAction(studentId: string, reason: string) {
   return { error: error?.message };
 }
 
+/** من عاد في موسم غير الذي انقطع فيه ليس مسجّلًا في الحالي، فنضعه في حلقته بالاسم نفسه */
+async function enrollReturned(supabase: Awaited<ReturnType<typeof createClient>>, studentId: string) {
+  const [{ data: season }, { data: old }] = await Promise.all([
+    supabase.from("seasons").select("id").eq("status", "current").maybeSingle(),
+    supabase.from("student_season_enrollments").select("season_id, group_id, circles(name)").eq("student_id", studentId).order("created_at", { ascending: false }),
+  ]);
+  if (!season || old?.some((e) => e.season_id === season.id)) return;
+  const last = old?.[0];
+  const name = (Array.isArray(last?.circles) ? last.circles[0] : last?.circles)?.name;
+  const { data: circle } = name ? await supabase.from("circles").select("id").eq("season_id", season.id).eq("name", name).limit(1).maybeSingle() : { data: null };
+  await supabase.from("student_season_enrollments").insert({ student_id: studentId, season_id: season.id, circle_id: circle?.id ?? null, group_id: last?.group_id ?? null });
+}
+
 export async function returnStudentAction(studentId: string) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("mark_student_returned", { p_student_id: studentId });
+  if (!error) await enrollReturned(supabase, studentId);
   revalidatePath(`/admin/students/${studentId}`);
   revalidatePath("/admin/students");
   return { error: error?.message };
@@ -191,6 +206,8 @@ export async function returnStudentAction(studentId: string) {
 
 export async function awardAchievementAction(studentId: string, seasonId: string, achievementId: string) {
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed };
   const { data: achievement } = await supabase
     .from("achievements")
     .select("points_awarded")

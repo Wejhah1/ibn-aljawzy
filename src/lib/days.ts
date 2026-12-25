@@ -13,6 +13,29 @@ export async function getStudyDays(db: SupabaseClient<Database>, seasonId: strin
   return (data ?? []).map((d) => ({ id: d.id, date: d.day_date }));
 }
 
+/** سجلات الحضور لأيام محددة، على دفعات حتى لا نتجاوز حد الألف صف في الطلب الواحد */
+export async function getAttendance(db: SupabaseClient<Database>, days: Pick<Day, "id">[], ids?: string[]) {
+  const parts = Array.from({ length: Math.ceil(days.length / 5) }, (_, k) => days.slice(k * 5, k * 5 + 5));
+  const got = await Promise.all(
+    parts.map((p) => {
+      let q = db.from("attendance_records").select("student_id, program_day_id, status").in("program_day_id", p.map((d) => d.id));
+      if (ids && ids.length <= 60) q = q.in("student_id", ids);
+      return q;
+    })
+  );
+  return got.flatMap((g) => g.data ?? []);
+}
+
+/** كل غياب بلا عذر في الموسم، ولو تجاوز ألف سجل */
+export async function getAbsences(db: SupabaseClient<Database>, seasonId: string) {
+  const out = new Map<string, string>();
+  for (let at = 0; ; at += 1000) {
+    const { data } = await db.from("attendance_records").select("student_id, program_day_id, status").eq("season_id", seasonId).eq("status", "absent").order("id").range(at, at + 999);
+    for (const a of data ?? []) out.set(`${a.program_day_id}:${a.student_id}`, a.student_id);
+    if ((data?.length ?? 0) < 1000) return [...out.values()];
+  }
+}
+
 /** يوم الحلقة إن كان اليوم دراسة، وآخر يوم مضى، واليوم القادم */
 export async function getOpenDays(db: SupabaseClient<Database>, seasonId: string) {
   const all = await getStudyDays(db, seasonId);

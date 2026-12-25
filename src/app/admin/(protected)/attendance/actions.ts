@@ -5,7 +5,7 @@ import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
 import { listDocs, putDocs } from "@/lib/docs";
-import { getRoster, getSeason } from "@/lib/roster";
+import { getRoster, getSeason, seasonClosed } from "@/lib/roster";
 import { getTeacherCircle } from "@/lib/teacher";
 import type { DayEnd } from "@/app/teacher/actions";
 import { isTrial } from "@/lib/trial";
@@ -52,7 +52,7 @@ export async function saveAutoPointsSettingsAction(seasonId: string, settings: A
     { onConflict: "season_id" }
   );
   revalidatePath("/admin/attendance");
-  return { error: error?.message };
+  return { error: error?.message, closed: false };
 }
 
 type AttendanceStatus = "present" | "absent" | "late" | "excused";
@@ -63,6 +63,8 @@ type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
 export async function setAttendanceAction(studentId: string, programDayId: string, status: AttendanceStatus) {
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed, closed: true };
   const { error } = await supabase.rpc("mark_attendance", {
     p_student_id: studentId,
     p_program_day_id: programDayId,
@@ -70,25 +72,28 @@ export async function setAttendanceAction(studentId: string, programDayId: strin
   });
   revalidatePath("/admin");
   if (!error) notifyAttendanceUpdate(studentId, status).catch((e) => console.error("فشل إشعار الحضور:", e));
-  return { error: error?.message };
+  return { error: error?.message, closed: false };
 }
 
 /** يمسح حالة الحضور؛ نقاطها التلقائية تُحذف معها (on delete cascade). */
 export async function clearAttendanceAction(studentIds: string[], programDayId: string) {
   if (studentIds.length === 0) return { error: undefined };
   const supabase = await createClient();
+  const closed = await seasonClosed(supabase);
+  if (closed) return { error: closed, closed: true };
   const { error } = await supabase
     .from("attendance_records")
     .delete()
     .eq("program_day_id", programDayId)
     .in("student_id", studentIds);
   revalidatePath("/admin");
-  return { error: error?.message };
+  return { error: error?.message, closed: false };
 }
 
 /** يسجّل عدة طلاب حاضرين بالتوازي على دفعات (بدل واحد تلو الآخر)، ويُرجع من فشل حفظه. */
 export async function bulkMarkPresentAction(studentIds: string[], programDayId: string) {
   const supabase = await createClient();
+  if (await seasonClosed(supabase)) return { failed: studentIds };
   const failed: string[] = [];
   const CHUNK = 10;
   for (let i = 0; i < studentIds.length; i += CHUNK) {
@@ -113,7 +118,7 @@ export interface AttendanceHistoryEntry {
   status: "present" | "absent" | "late" | "excused" | null;
 }
 
-/** أيام الفصل كلها، ما مضى وما يأتي، من الأقدم */
+/** أيام الموسم كلها، ما مضى وما يأتي، من الأقدم */
 export async function getStudentAttendanceHistoryAction(
   studentId: string,
   seasonId: string
@@ -205,6 +210,7 @@ export async function endDayForAllAction(dayId: string, sentIds: string[]): Prom
       getTeacherCircle(db, auth.user.id),
       db.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle(),
     ]);
+    if (season?.ended) return { ...none, error: "انتهى الموسم" };
     if (!day || !season || day.day_date > todayRiyadh()) return { ...none, error: "اليوم غير صالح" };
     const [roster, { data: att }, before] = await Promise.all([
       getRoster(db, season.id, mine ?? undefined),

@@ -51,6 +51,7 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 ];
 
 export function ClassicReportClient({
+  season,
   programInfo,
   seasonName,
   startDate,
@@ -68,6 +69,8 @@ export function ClassicReportClient({
   circleStats,
   attendanceBuckets,
 }: {
+  /** يُحمل مع النموذج حين يُعرض موسم سابق */
+  season: string;
   programInfo: ProgramInfo;
   seasonName: string;
   startDate: string;
@@ -95,7 +98,7 @@ export function ClassicReportClient({
       <div className="print:hidden mb-(--space-6)">
         <div className="flex items-center justify-between flex-wrap gap-(--space-3) mb-(--space-4)">
           <div>
-            <h1 className="text-[22px] leading-[30px] font-bold text-ink">التقرير الكلاسيكي — الحضور والنقاط</h1>
+            <h1 className="text-[22px] leading-[30px] font-bold text-ink">{seasonName}</h1>
             <p className="text-sm text-ink-muted mt-1">{rows.length} طالب</p>
           </div>
           <Button onClick={() => window.print()}>
@@ -103,6 +106,7 @@ export function ClassicReportClient({
           </Button>
         </div>
         <form method="get" className="flex flex-wrap gap-(--space-3) rounded-(--radius-md) border border-line bg-surface-raised p-(--space-4)">
+          {season && <input type="hidden" name="season" value={season} />}
           <div>
             <label className="block text-[12px] font-semibold text-ink-muted mb-1">من تاريخ</label>
             <input
@@ -195,9 +199,9 @@ export function ClassicReportClient({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-(--space-2) mb-(--space-5)">
+      <div className="grid grid-cols-3 gap-(--space-2) sm:grid-cols-7 print:grid-cols-7 mb-(--space-5)">
         <StatBox label="مجموع النقاط" value={summary.totalPoints} tone="brand" />
-        <StatBox label="متوسط الحضور" value={`${summary.avgAttendance}%`} tone="brand" />
+        <StatBox label="نسبة الحضور" value={`${summary.avgAttendance}%`} tone="brand" />
         <StatBox label="غياب" value={summary.absent} tone="danger" />
         <StatBox label="غياب بعذر" value={summary.excused} tone="info" />
         <StatBox label="تأخر" value={summary.late} tone="warning" />
@@ -212,7 +216,8 @@ export function ClassicReportClient({
         </div>
       )}
 
-      <table className="w-full text-[11px] border-collapse">
+      <div className="overflow-x-auto print:overflow-visible">
+      <table className="w-full min-w-[720px] text-[11px] border-collapse print:min-w-0">
         <thead>
           <tr className="border-b-2 border-ink">
             <th className="p-1.5 text-right font-bold">#</th>
@@ -255,6 +260,7 @@ export function ClassicReportClient({
           ))}
         </tbody>
       </table>
+      </div>
 
       {rows.length === 0 && <p className="text-center text-sm text-ink-muted py-(--space-8)">لا يوجد طلاب مطابقون.</p>}
     </main>

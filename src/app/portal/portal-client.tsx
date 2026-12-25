@@ -158,7 +158,7 @@ function Home({ s, students, today, next, pick, go }: { s: Student; students: St
               <div className="leading-snug">
                 <b className="text-[20px]">{status ? `${DID[status]} ${name} ${when}` : now ? "لم يُسجَّل حضوره بعد" : "لا حلقة اليوم"}</b>
                 <br />
-                <span style={{ color: "var(--deep)" }}>{rating(t || undefined) || (now ? "يظهر تقييمه هنا بعد التسميع" : next ? `الحلقة القادمة ${hijriWeekday(next.date)}` : "انتهى الفصل")}</span>
+                <span style={{ color: "var(--deep)" }}>{rating(t || undefined) || (now ? "يظهر تقييمه هنا بعد التسميع" : next ? `الحلقة القادمة ${hijriWeekday(next.date)}` : "انتهى الموسم")}</span>
               </div>
             </div>
             <Section title="نقاطه">
@@ -255,7 +255,7 @@ function Progress({ s }: { s: Student }) {
       <div className="pad">
         <div className="two">
           <div className="grid content-start gap-[26px]">
-            <Section title={s.attendanceRate != null ? `حضوره ${s.attendanceRate}% هذا الفصل` : "الحضور"}>
+            <Section title={s.attendanceRate != null ? `حضوره ${s.attendanceRate}% هذا الموسم` : "الحضور"}>
               <div className="grid grid-cols-4 gap-2 text-center">
                 {STATUS_KEYS.map((k) => (
                   <div key={k} className="rounded-[18px] px-1 py-3" style={{ background: STATUS[k].bg, color: STATUS[k].fg }}>

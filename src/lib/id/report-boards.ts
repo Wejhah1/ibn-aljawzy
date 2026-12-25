@@ -94,7 +94,7 @@ export function studentReport(o: StudentReport): Board {
     "background:#fff",
     `${head(c, o.kind, o.name, `حلقة ${c.name}`)}<div style="padding:20px 48px 0;font-size:14px;line-height:1.6"><div style="display:grid;grid-template-columns:318px minmax(0,1fr);gap:34px;align-items:center">${
       o.juz === null
-        ? wheel(c, { n: Math.round(o.attendancePct * 0.3), top: `${o.attendancePct}%`, under: o.pctLabel ?? "حضوره هذا الفصل", numbers: false })
+        ? wheel(c, { n: Math.round(o.attendancePct * 0.3), top: `${o.attendancePct}%`, under: o.pctLabel ?? "حضوره هذا الموسم", numbers: false })
         : wheel(c, { n: o.juz, top: String(o.juz), under: "من 30 جزءًا", numbers: true })
     }<div>${h2(o.title, 27)}<p style="margin:4px 0 0;font-size:16px">${esc(o.text)}</p><div style="height:14px;border-radius:99px;background:${c.tint};margin-top:12px;overflow:hidden"><div style="width:${Math.min(100, o.bar)}%;height:14px;background:${c.color};border-radius:99px"></div></div><span style="display:block;font-size:13px;margin:10px 0 -10px">${esc(o.barsTitle)}</span>${bars(c, o.bars)}</div></div>
 <div style="display:grid;grid-template-columns:318px minmax(0,1fr);gap:34px;margin-top:22px;padding-top:18px;border-top:1.5px solid #D5DFD6;min-height:236px">${calendar(o.calTitle, o.days, o.calNote)}<div>${h2(o.lineTitle)}${line(c, o.line, o.lo, o.hi)}</div></div>

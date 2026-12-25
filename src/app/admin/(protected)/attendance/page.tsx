@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { todayRiyadh } from "@/lib/date";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
+import { getCircles, getSeason } from "@/lib/roster";
+import { SeasonOver } from "@/components/id/season-over";
 import { AttendanceClient } from "./attendance-client";
 
 export default async function AttendancePage({
@@ -14,23 +16,12 @@ export default async function AttendancePage({
   const { day, circle = "", group = "", end } = await searchParams;
   const supabase = await createClient();
 
-  const { data: currentSeason } = await supabase
-    .from("seasons")
-    .select("id, name")
-    .eq("status", "current")
-    .maybeSingle();
+  const currentSeason = await getSeason(supabase);
+  if (!currentSeason || currentSeason.ended) return <SeasonOver title="الحضور" season={currentSeason} what="التحضير متوقف" />;
 
-  if (!currentSeason) {
-    return (
-      <main className="p-(--space-8) max-w-[600px] mx-auto text-center">
-        <p className="text-sm font-semibold text-ink-muted">لا يوجد موسم حالي. أنشئ موسماً أولاً من صفحة المواسم.</p>
-      </main>
-    );
-  }
-
-  const [{ data: programDays }, { data: circles }, { data: groups }, { data: enrollments }, programInfo, { data: templates }] = await Promise.all([
+  const [{ data: programDays }, circles, { data: groups }, { data: enrollments }, programInfo, { data: templates }] = await Promise.all([
     supabase.from("program_days").select("id, day_date, is_holiday, note").eq("season_id", currentSeason.id).order("day_date"),
-    supabase.from("circles").select("id, name").order("name"),
+    getCircles(supabase, currentSeason.id).then((L) => L.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "ar"))),
     supabase.from("groups").select("id, name, color_token").order("name"),
     supabase
       .from("student_season_enrollments")
@@ -69,7 +60,7 @@ export default async function AttendancePage({
     })
     .map((e) => {
       const s = Array.isArray(e.students) ? e.students[0] : e.students;
-      const c = circles?.find((c) => c.id === e.circle_id);
+      const c = circles.find((c) => c.id === e.circle_id);
       const g = groups?.find((g) => g.id === e.group_id);
       return {
         studentId: s!.id,
@@ -93,7 +84,7 @@ export default async function AttendancePage({
       selectedDay={selectedDay ?? null}
       todayIso={todayIso}
       openSummary={end === "1"}
-      circles={circles ?? []}
+      circles={circles}
       groups={groups ?? []}
       selectedCircle={circle}
       selectedGroup={group}

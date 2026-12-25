@@ -4,21 +4,12 @@ import { getDoc } from "@/lib/docs";
 import { DEFAULT_RULES, type PointRules } from "@/lib/points";
 import { getAutoPointsSettingsAction } from "../attendance/actions";
 import { PointsClient } from "./points-client";
-import { Head } from "@/components/id/ui";
-import { HeadTools } from "@/components/layout/head-tools";
+import { SeasonOver } from "@/components/id/season-over";
 
 export default async function PointsPage() {
   const db = await createClient();
   const season = await getSeason(db);
-  if (!season)
-    return (
-      <>
-        <Head title="النقاط" actions={<HeadTools />} />
-        <main className="pad">
-          <p className="wcard text-center">لا يوجد فصل حالي. ابدأ فصلًا من صفحة الفصول والإجازات.</p>
-        </main>
-      </>
-    );
+  if (!season || season.ended) return <SeasonOver title="النقاط" season={season} what="منح النقاط متوقف، والصدارة باقية كما هي" />;
   const [roster, log, rules, attendance] = await Promise.all([getRoster(db, season.id), getPointsLog(db, season.id), getDoc<PointRules>(db, "rules", "points"), getAutoPointsSettingsAction(season.id)]);
   return (
     <PointsClient

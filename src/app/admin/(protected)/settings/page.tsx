@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProgramInfo } from "@/lib/settings";
+import { getCircles } from "@/lib/roster";
 import { listDocs } from "@/lib/docs";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { SettingsClient } from "./settings-client";
@@ -10,7 +11,7 @@ export default async function SettingsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [{ data: myProfile }, programInfo, { data: templates }, { data: whatsappSettings }, { data: profiles }, { data: auditLog }, { data: circles }, teachers] = await Promise.all([
+  const [{ data: myProfile }, programInfo, { data: templates }, { data: whatsappSettings }, { data: profiles }, { data: auditLog }, circles, teachers] = await Promise.all([
     supabase.from("profiles").select("role, full_name").eq("id", user!.id).single(),
     getProgramInfo(supabase),
     supabase.from("whatsapp_templates").select("*").order("context"),
@@ -21,14 +22,14 @@ export default async function SettingsPage() {
       .select("id, action, entity_type, entity_id, created_at, metadata, profiles(full_name)")
       .order("created_at", { ascending: false })
       .limit(100),
-    supabase.from("circles").select("id, name"),
+    getCircles(supabase),
     listDocs<{ circleId: string }>(supabase, "teacher"),
   ]);
   const cloudApiEnabled = Boolean(whatsappSettings?.find((s) => s.key === "cloud_api_enabled")?.value);
 
   return (
     <SettingsClient
-      circles={sortCircles(circles ?? []).map((c) => ({ id: c.id, name: circleStyle(c.name).short }))}
+      circles={sortCircles(circles).map((c) => ({ id: c.id, name: circleStyle(c.name).short }))}
       teacherOf={Object.fromEntries(teachers.map((t) => [t.key, t.value.circleId]))}
       myRole={myProfile?.role ?? "data_entry"}
       programInfo={programInfo}

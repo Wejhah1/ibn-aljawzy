@@ -46,7 +46,7 @@ export const MENU: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/teacher", label: "شاشة المعلم", sub: "كما يراها المعلم", icon: "معلّم" },
       { href: "/admin/frames", label: "إطارات الصور", sub: "صور الحلقات بهويتكم", icon: "صورة" },
-      { href: "/admin/seasons", label: "الفصول والإجازات", sub: "تقويم الدراسة", icon: "جدول" },
+      { href: "/admin/seasons", label: "المواسم والإجازات", sub: "تقويم الدراسة", icon: "جدول" },
       { href: "/admin/import", label: "استيراد من Excel", sub: "طلاب جدد أو تحديث", icon: "رفع" },
       { href: "/admin/content", label: "الأخبار والصفحة الرئيسية", sub: "ما يراه الزائر", icon: "خبر" },
       { href: "/admin/settings", label: "الإعدادات", sub: "المستخدمون والرسائل", icon: "إعدادات" },

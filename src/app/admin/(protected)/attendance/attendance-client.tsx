@@ -166,16 +166,25 @@ export function AttendanceClient({
     setIn(setSaving, studentId, true);
     let op = queued.current.get(studentId)!;
     let ok = true;
+    let closed = "";
     while (queued.current.has(studentId)) {
       op = queued.current.get(studentId)!;
       queued.current.delete(studentId);
       const request = op.status
         ? setAttendanceAction(studentId, op.dayId, op.status)
         : clearAttendanceAction([studentId], op.dayId);
-      ok = await request.then((res) => !res.error).catch(() => false);
+      ok = await request.then((res) => ((closed = res.closed ? (res.error ?? "") : ""), !res.error)).catch(() => false);
     }
     inflight.current.delete(studentId);
     lastLocalChange.current.set(studentId, Date.now());
+    if (closed) {
+      // أُنهي الموسم والشاشة مفتوحة: لا فائدة من إعادة المحاولة
+      unconfirmed.current.clear();
+      setIn(setSaving, studentId, false);
+      toast.error(closed);
+      router.refresh();
+      return;
+    }
     if (ok) unconfirmed.current.delete(`${op.dayId}:${studentId}`);
     const failedOp = op;
     setFailed((prev) => {
@@ -192,7 +201,7 @@ export function AttendanceClient({
       toast.error("تعذّر الحفظ — تحقق من الشبكة، سنعيد المحاولة تلقائياً");
     }
     setIn(setSaving, studentId, false);
-  }, []);
+  }, [router]);
 
   const save = useCallback(
     (studentId: string, dayId: string, status: Status) => {
@@ -509,7 +518,7 @@ export function AttendanceClient({
             </div>
           )}
         </div>
-        {!selectedDay && <p className="wcard text-center">لا توجد أيام دراسة في هذا الفصل بعد.</p>}
+        {!selectedDay && <p className="wcard text-center">لا توجد أيام دراسة في هذا الموسم بعد.</p>}
         {selectedDay && filteredRows.length === 0 && (
           <p className="wcard text-center">{statusFilter === "unmarked" && !nameQuery.trim() ? "سُجّل الجميع" : "لا يوجد طالب مطابق."}</p>
         )}
@@ -744,7 +753,7 @@ function StudentSheet({
           </a>
         )}
         <button type="button" onClick={onHistory} className={itemClass}>
-          <History size={18} className="text-ink-muted" /> سجل الحضور هذا الفصل
+          <History size={18} className="text-ink-muted" /> سجل الحضور هذا الموسم
         </button>
         {canClear && row.status && (
           <button type="button" onClick={onClear} className={`${itemClass} text-danger`}>
