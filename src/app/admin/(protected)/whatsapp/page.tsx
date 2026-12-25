@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { buildReport } from "@/lib/reports";
@@ -6,6 +7,8 @@ import { MAJD } from "@/lib/trial-id";
 import { getWaState } from "@/lib/whatsapp-trial";
 import { Go, Row, Section, Sq } from "@/components/id/ui";
 import type { IconName } from "@/lib/id/icons";
+import { hookKey, listWaNotes } from "@/lib/whatsapp-inbox";
+import { CopyRow } from "./copy-row";
 import { ConnectForm } from "./connect-form";
 import { SendRow, type ReportToSend } from "./send-buttons";
 
@@ -43,6 +46,8 @@ export default async function WhatsappTrialPage() {
     buildReport(db, { scope: "student", kind: "exam", id: MAJD }),
     buildReport(db, { scope: "all", kind: "month" }),
   ]);
+  const receiving = (await listWaNotes()).some((n) => n.wa === "in");
+  const hook = `https://${(await headers()).get("host")}/api/whatsapp/hook/${hookKey()}`;
   const st = (n: string) => STATE[wa.templates[n]] ?? "غير موجودة عند Meta";
   const reports: [string, IconName, string, ReportToSend | null][] = [
     ["التقرير الأسبوعي", "تقرير", "weekly_report", week && { board: week.board, kind: "week", scope: "student" }],
@@ -79,6 +84,14 @@ export default async function WhatsappTrialPage() {
               <Row href={`/admin/reports/view?scope=student&id=${MAJD}&kind=week`} start={<Sq icon="تقرير" />} title="تقرير مجد" sub="وتحته زر الإرسال" end={<Go />} />
             </div>
           </Section>
+          {!receiving && (
+            <Section title="استقبال الردود">
+              <div className="list">
+                <CopyRow title="رابط الاستقبال" sub="الصقه في خانة Callback URL عند Meta" value={hook} />
+                <CopyRow title="كلمة التحقق" sub="الصقها في خانة Verify token" value={hookKey()} />
+              </div>
+            </Section>
+          )}
           <Section title="الربط">
             <p className="mb-3 text-[15px]" style={{ color: "var(--soft)" }}>
               مربوط بالرقم <bdi dir="ltr">{wa.number}</bdi>
