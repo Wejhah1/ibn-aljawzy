@@ -22,10 +22,10 @@ export function SeasonWizard({ onClose, hasCurrentSeason }: { onClose: () => voi
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [offDays, setOffDays] = useState<number[]>([5]); // الجمعة افتراضياً
+  const [offDays, setOffDays] = useState<number[]>([5, 6]); // الجمعة والسبت
   const [carryOver, setCarryOver] = useState(false);
-  const [carryCircles, setCarryCircles] = useState(false);
-  const [carryGroups, setCarryGroups] = useState(false);
+  const [carryCircles, setCarryCircles] = useState(true);
+  const [carryGroups, setCarryGroups] = useState(true);
   const [setCurrent, setSetCurrent] = useState(!hasCurrentSeason);
 
   const [state, formAction, pending] = useActionState<SeasonActionState, FormData>(

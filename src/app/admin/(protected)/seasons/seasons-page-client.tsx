@@ -1,16 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { SeasonWizard } from "./season-wizard";
+import { SeasonEdit } from "./season-edit";
 import { HolidayManagerModal } from "./holiday-manager-modal";
 import { setCurrentSeasonAction, archiveSeasonAction, deleteSeasonPermanentlyAction } from "./actions";
-import { Plus, Calendar, Archive, CheckCircle2, Trash2, CalendarOff } from "lucide-react";
+import { Plus } from "lucide-react";
+import { hijriDate } from "@/lib/date";
 
-interface Season {
+export interface Season {
   id: string;
   name: string;
   start_date: string;
@@ -23,89 +25,73 @@ interface Season {
 export function SeasonsPageClient({ seasons, dayCounts }: { seasons: Season[]; dayCounts: Record<string, number> }) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState<Season | null>(null);
   const [deleteSeason, setDeleteSeason] = useState<Season | null>(null);
   const [holidaySeason, setHolidaySeason] = useState<Season | null>(null);
   const hasCurrentSeason = seasons.some((s) => s.status === "current");
 
-  return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[1000px] mx-auto">
-      <div className="flex items-center justify-between mb-(--space-8)">
-        <div>
-          <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink">المواسم</h1>
-          <p className="text-sm text-ink-muted mt-1">موسم واحد فقط يكون &quot;حالياً&quot; في أي وقت.</p>
-        </div>
-        <Button onClick={() => setWizardOpen(true)}>
-          <Plus size={16} /> موسم جديد
-        </Button>
-      </div>
+  const act = (ask: string, done: string, run: () => Promise<{ error?: string }>) => {
+    if (!window.confirm(ask)) return;
+    setEditing(null);
+    startTransition(async () => {
+      const r = await run().catch(() => ({ error: "x" }));
+      toast(r.error ? "تعذّر التنفيذ، حاول مرة أخرى" : done);
+    });
+  };
 
-      <div className="space-y-(--space-3)">
-        {seasons.length === 0 && (
-          <Card>
-            <CardDescription>لا توجد مواسم بعد. أنشئ أول موسم لبدء تسجيل الحضور والنقاط.</CardDescription>
-          </Card>
-        )}
-        {seasons.map((s) => (
-          <Card key={s.id} className={s.status === "current" ? "border-line-strong shadow-brutal-sm" : undefined}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-(--space-3)">
-              <div>
-                <div className="flex items-center gap-(--space-2) mb-1">
-                  <CardTitle>{s.name}</CardTitle>
-                  {s.status === "current" ? (
-                    <Badge tone="success">
-                      <CheckCircle2 size={12} /> الموسم الحالي
-                    </Badge>
-                  ) : (
-                    <Badge tone="neutral">مؤرشف</Badge>
-                  )}
-                </div>
-                <CardDescription className="flex items-center gap-(--space-3) flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <Calendar size={13} />
-                    {s.start_date} → {s.end_date}
-                  </span>
-                  <span>{dayCounts[s.id] ?? 0} يوم برنامج</span>
-                  {s.carry_over_points && <span>ترحيل النقاط مفعّل</span>}
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-(--space-2) shrink-0">
-                <Button size="sm" variant="outline" onClick={() => setHolidaySeason(s)}>
-                  <CalendarOff size={14} /> الأيام والعطل
-                </Button>
-                {s.status !== "current" && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => startTransition(() => setCurrentSeasonAction(s.id))}
-                  >
-                    تعيين كحالي
-                  </Button>
-                )}
-                {s.status === "current" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => startTransition(() => archiveSeasonAction(s.id))}
-                  >
-                    <Archive size={14} /> أرشفة
-                  </Button>
-                )}
-                <button
-                  onClick={() => setDeleteSeason(s)}
-                  className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-danger hover:bg-danger-soft"
-                  title="حذف الموسم نهائياً"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+  return (
+    <main className="mx-auto max-w-[760px] space-y-(--space-3) p-(--space-4) md:p-(--space-8)">
+      {seasons.length === 0 && <p className="rounded-(--radius-lg) bg-white p-(--space-5) text-ink-muted">لا توجد مواسم بعد. أنشئ أول موسم لبدء تسجيل الحضور والنقاط.</p>}
+      {seasons.map((s) => (
+        <article key={s.id} className="rounded-(--radius-lg) bg-white p-(--space-5)">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 break-words">{s.name}</h2>
+            <Badge tone={s.status === "current" ? "success" : "neutral"}>{s.status === "current" ? "الموسم الحالي" : "مؤرشف"}</Badge>
+          </div>
+          <p className="mt-1 text-[15px] text-ink-muted">
+            من {hijriDate(s.start_date)} إلى {hijriDate(s.end_date)}
+          </p>
+          <p className="text-[15px] text-ink-muted">أيام الدراسة: {dayCounts[s.id] ?? 0}</p>
+          <div className="mt-(--space-4) flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setEditing(s)}>
+              تعديل
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setHolidaySeason(s)}>
+              الأيام والعطل
+            </Button>
+            {s.status !== "current" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => act(`يصبح «${s.name}» هو الموسم الحالي${hasCurrentSeason ? "، ويُؤرشف الموسم الحالي الآن" : ""}. متابعة؟`, "تغيّر الموسم الحالي", () => setCurrentSeasonAction(s.id))}
+              >
+                اجعله الحالي
+              </Button>
+            )}
+          </div>
+        </article>
+      ))}
+      <Button variant="outline" className="w-full" onClick={() => setWizardOpen(true)}>
+        <Plus size={18} /> موسم جديد
+      </Button>
 
       {wizardOpen && <SeasonWizard onClose={() => setWizardOpen(false)} hasCurrentSeason={hasCurrentSeason} />}
+      {editing && (
+        <SeasonEdit
+          season={editing}
+          onClose={() => setEditing(null)}
+          onArchive={
+            editing.status === "current"
+              ? () => act(`أرشفة «${editing.name}» توقف التحضير والنقاط حتى تختار موسمًا آخر. متابعة؟`, "أُرشف الموسم", () => archiveSeasonAction(editing.id))
+              : undefined
+          }
+          onDelete={() => {
+            setDeleteSeason(editing);
+            setEditing(null);
+          }}
+        />
+      )}
       {holidaySeason && (
         <HolidayManagerModal
           seasonId={holidaySeason.id}
@@ -120,7 +106,8 @@ export function SeasonsPageClient({ seasons, dayCounts }: { seasons: Season[]; d
           season={deleteSeason}
           onCancel={() => setDeleteSeason(null)}
           onConfirm={async () => {
-            await deleteSeasonPermanentlyAction(deleteSeason.id);
+            const r = await deleteSeasonPermanentlyAction(deleteSeason.id).catch(() => ({ error: "x" }));
+            toast(r.error ? "تعذّر الحذف. الحذف للمدير فقط" : "حُذف الموسم");
             setDeleteSeason(null);
           }}
         />
