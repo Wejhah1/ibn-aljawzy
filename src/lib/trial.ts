@@ -57,7 +57,8 @@ const raw = async (query: string): Promise<Row[]> => {
 };
 /** الطالب الوهمي، ويظهر بعد كتابة جوال التجربة */
 const getMajd = cache(async () => {
-  const phone = (await readStore(TRIAL_WA))[0]?.phone;
+  // في القسم نفسه صف آخر لمفتاح الرسائل النصية، بلا جوال
+  const phone = (await readStore(TRIAL_WA)).find((r) => r.phone)?.phone;
   if (typeof phone !== "string") return null;
   const [season, circles] = await Promise.all([raw("seasons?status=eq.current&select=*&limit=1"), raw("circles?is_active=eq.true&select=*")]);
   if (!season[0]) return null;
