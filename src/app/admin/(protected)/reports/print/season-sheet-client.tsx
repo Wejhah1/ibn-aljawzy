@@ -5,13 +5,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { hijriShort, hijriWeekday } from "@/lib/date";
 import { circleRef, circleStyle } from "@/lib/id/circles";
-import { BANDS, circlesOf, inBand, pct, rateOf, seasonSheets, type SeasonRow } from "@/lib/id/list-boards";
+import { BANDS, circlesOf, inBand, pct, rateOf, scoreOf, seasonSheets, TASMEE_BANDS, type SeasonRow } from "@/lib/id/list-boards";
 import { count, fmt, nDays, nStudents } from "@/lib/id/words";
 import { BoardActions, BoardView } from "@/components/id/board";
 import { Chips, Seg } from "@/components/id/controls";
 import { circleVars, Go, Icon, Section, ShamsaSmall } from "@/components/id/ui";
 
-export type SortKey = "circle" | "name" | "points" | "attendance" | "absent";
+export type SortKey = "circle" | "name" | "points" | "attendance" | "absent" | "tasmee" | "unheard";
+type View = "days" | "tasmee" | "paper";
+const TASMEE_SORTS = [
+  ["circle", "حسب الحلقة"],
+  ["tasmee", "الأعلى تسميعًا"],
+  ["unheard", "الأقل تسميعًا"],
+  ["points", "الأعلى نقاطًا"],
+  ["name", "حسب الاسم"],
+] as const;
 const SORTS = [
   ["circle", "حسب الحلقة"],
   ["points", "الأعلى نقاطًا"],
@@ -19,7 +27,7 @@ const SORTS = [
   ["absent", "الأكثر غيابًا"],
   ["name", "حسب الاسم"],
 ] as const;
-const TITLES: Record<SortKey, string> = { circle: "كل الطلاب", name: "كل الطلاب", points: "الأعلى نقاطًا", attendance: "الأعلى حضورًا", absent: "الأكثر غيابًا" };
+const TITLES: Record<SortKey, string> = { circle: "كل الطلاب", name: "كل الطلاب", points: "الأعلى نقاطًا", attendance: "الأعلى حضورًا", absent: "الأكثر غيابًا", tasmee: "الأعلى تسميعًا", unheard: "الأقل تسميعًا" };
 const byName = (a: SeasonRow, b: SeasonRow) => a.name.localeCompare(b.name, "ar");
 const rank = (r: SeasonRow) => {
   const i = circleStyle(r.circle).i;
@@ -30,12 +38,14 @@ const ORDER: Record<SortKey, (a: SeasonRow, b: SeasonRow) => number> = {
   circle: (a, b) => rank(a) - rank(b) || (a.circle ?? "").localeCompare(b.circle ?? "", "ar") || byName(a, b),
   points: (a, b) => b.points - a.points || byName(a, b),
   attendance: (a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.present - a.present || byName(a, b),
+  tasmee: (a, b) => (scoreOf([b]) ?? -1) - (scoreOf([a]) ?? -1) || b.heard - a.heard || byName(a, b),
+  unheard: (a, b) => a.heard - b.heard || (scoreOf([a]) ?? 0) - (scoreOf([b]) ?? 0) || byName(a, b),
   absent: (a, b) => b.absent - a.absent || (a.rate ?? 101) - (b.rate ?? 101) || byName(a, b),
 };
 const plain = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
 
 /** وردة الثلاثين كما في تقارير الهوية: تمتلئ بقدر النسبة */
-function Wheel({ rate, color, tint }: { rate: number | null; color: string; tint: string }) {
+function Wheel({ rate, color, tint, unit = "%", label = "الحضور" }: { rate: number | null; color: string; tint: string; unit?: string; label?: string }) {
   const n = Math.round((rate ?? 0) * 0.3);
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[190px] shrink-0">
@@ -50,9 +60,10 @@ function Wheel({ rate, color, tint }: { rate: number | null; color: string; tint
         ) : (
           <>
             <b className="text-[34px]" style={{ color }}>
-              {rate}%
+              {rate}
+              {unit}
             </b>
-            <span className="text-[14px]">الحضور</span>
+            <span className="text-[14px]">{label}</span>
           </>
         )}
       </div>
@@ -82,13 +93,16 @@ export function SeasonSheetClient({
   month: string | null;
   groups: { id: string; name: string }[];
   rows: SeasonRow[];
-  initial: { circle: string; group: string; sort: SortKey; paper: boolean };
+  initial: { circle: string; group: string; sort: SortKey; view: View };
 }) {
   const router = useRouter();
   const [circle, setCircle] = useState(initial.circle);
   const [group, setGroup] = useState(initial.group);
   const [sort, setSort] = useState<SortKey>(initial.sort);
-  const [paper, setPaper] = useState(initial.paper);
+  const [view, setView] = useState<View>(initial.view);
+  const paper = view === "paper";
+  const tasmee = view === "tasmee";
+  const bands = tasmee ? TASMEE_BANDS : BANDS;
   const [band, setBand] = useState("");
   const [find, setFind] = useState("");
   const [dates, setDates] = useState({ from, to });
@@ -98,7 +112,7 @@ export function SeasonSheetClient({
   const [own, setOwn] = useState(now === "own");
 
   const params = (o: Partial<Record<"circle" | "group" | "sort" | "view" | "from" | "to", string>>) => {
-    const all: Record<string, string> = { season: seasonParam, from: whole ? "" : from, to: whole ? "" : to, circle, group, sort: sort === "circle" ? "" : sort, view: paper ? "paper" : "", ...o };
+    const all: Record<string, string> = { season: seasonParam, from: whole ? "" : from, to: whole ? "" : to, circle, group, sort: sort === "circle" ? "" : sort, view: view === "days" ? "" : view, ...o };
     const s = new URLSearchParams(Object.entries(all).filter(([, v]) => v)).toString();
     return `/admin/reports/print${s ? `?${s}` : ""}`;
   };
@@ -113,6 +127,14 @@ export function SeasonSheetClient({
     setSort(v);
     keep({ sort: v === "circle" ? "" : v });
   };
+  const pickView = (v: View) => {
+    setView(v);
+    setBand("");
+    // ترتيب لا معنى له في العرض الآخر يرجع إلى ترتيب الحلقات، والورقة تبقى على ما اختير
+    const fits = v === "paper" || (v === "tasmee" ? TASMEE_SORTS : SORTS).some(([k]) => k === sort);
+    if (!fits) setSort("circle");
+    keep({ view: v === "days" ? "" : v, ...(fits ? {} : { sort: "" }) });
+  };
   const pickPeriod = (k: string) => {
     if (k === "own") return setOwn(true);
     setOwn(false);
@@ -124,12 +146,14 @@ export function SeasonSheetClient({
   const scope = useMemo(() => inGroup.filter((r) => !circle || r.circleId === circle).sort(ORDER[sort]), [inGroup, circle, sort]);
   const shown = useMemo(() => {
     const w = plain(find.trim());
-    return scope.filter((r) => inBand(r, band) && (!w || plain(r.name).includes(w) || r.code.includes(w)));
-  }, [scope, band, find]);
+    return scope.filter((r) => inBand(r, band, tasmee) && (!w || plain(r.name).includes(w) || r.code.includes(w)));
+  }, [scope, band, find, tasmee]);
 
   const mine = circle ? scope[0]?.circle ?? circles.find((c) => c.id === circle)?.name : null;
   const c = circleRef(mine);
-  const rate = rateOf(scope);
+  const rate = tasmee ? scoreOf(scope) : rateOf(scope);
+  const heard = scope.reduce((n, r) => n + r.heard, 0);
+  const shownCircles = tasmee ? [...circles].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)) : circles;
   const sum = (k: "late" | "excused" | "absent" | "points") => scope.reduce((n, r) => n + r[k], 0);
   const period = from === to ? hijriWeekday(from) : `من ${hijriShort(from)} إلى ${hijriShort(to)}`;
   const groupName = groups.find((g) => g.id === group)?.name;
@@ -192,14 +216,12 @@ export function SeasonSheetClient({
         <div className="mx-auto w-full max-w-[420px] lg:mx-0">
           <Seg
             label="طريقة العرض"
-            value={paper ? 1 : 0}
-            onChange={(v) => {
-              setPaper(!!v);
-              keep({ view: v ? "paper" : "" });
-            }}
+            value={view}
+            onChange={pickView}
             items={[
-              [0, "الأرقام والطلاب"],
-              [1, "الورقة"],
+              ["days", "الحضور"],
+              ["tasmee", "التسميع"],
+              ["paper", "الورقة"],
             ]}
           />
         </div>
@@ -220,26 +242,42 @@ export function SeasonSheetClient({
               ))}
             </div>
           </>
+        ) : tasmee && !heard ? (
+          <div className="wcard text-center" style={{ padding: "34px 20px" }}>
+            <b className="block text-[19px]">لا تسميع في هذه الفترة</b>
+            <p>يظهر هنا تلقائيًا متى سجّله المعلم من شاشته.</p>
+          </div>
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-[26px]">
             <div className="two">
               <div className="wcard flex flex-col items-center gap-4 sm:flex-row sm:gap-6" style={{ padding: 20 }}>
-                <Wheel rate={rate} color={c.color} tint={c.tint} />
+                <Wheel rate={rate} color={c.color} tint={c.tint} {...(tasmee ? { unit: "", label: "من 100" } : {})} />
                 <div className="w-full min-w-0 flex-1">
                   <h2>{mine ? `حلقة ${c.name}` : groupName ? `مجموعة ${groupName}` : "المجمع كله"}</h2>
                   <p>{`${season.name}، ${period}، ${nDays(days)}`}</p>
                   <dl className="mt-3 grid grid-cols-2 gap-2">
+                    {tasmee ? (
+                      <>
+                        <Num v={String(scoreOf(scope, "h") ?? "لا يوجد")} t="معدل الحفظ" />
+                        <Num v={String(scoreOf(scope, "m") ?? "لا يوجد")} t="معدل المراجعة" />
+                        <Num v={fmt(heard)} t="مرات التسميع" />
+                        <Num v={fmt(scope.filter((r) => !r.heard).length)} t="لم يسمّعوا" color="var(--red)" />
+                      </>
+                    ) : (
+                      <>
                     <Num v={fmt(scope.length)} t="عدد الطلاب" />
                     <Num v={fmt(Math.round(sum("points") / scope.length))} t="متوسط النقاط" />
                     <Num v={fmt(sum("absent"))} t="مرات الغياب" color="var(--red)" />
                     <Num v={fmt(sum("late"))} t="مرات التأخر" color="var(--amb)" />
+                      </>
+                    )}
                   </dl>
                 </div>
               </div>
-              <Section title="كم حضر كل طالب؟">
+              <Section title={tasmee ? "كيف كان تسميعهم؟" : "كم حضر كل طالب؟"}>
                 <div className="list">
-                  {BANDS.map((b) => {
-                    const n = scope.filter((r) => inBand(r, b.key)).length;
+                  {bands.map((b) => {
+                    const n = scope.filter((r) => inBand(r, b.key, tasmee)).length;
                     const on = band === b.key;
                     return (
                       <button key={b.key} type="button" className="li" aria-pressed={on} disabled={!n && !on} onClick={() => setBand(on ? "" : b.key)} style={on ? { background: "var(--l)" } : undefined}>
@@ -257,20 +295,20 @@ export function SeasonSheetClient({
             </div>
 
             {!circle && circles.length > 1 && (
-              <Section title="حضور الحلقات">
+              <Section title={tasmee ? "تسميع الحلقات" : "حضور الحلقات"}>
                 <div className="list grid-cols-2 lg:grid">
-                  {circles.map((x) => (
+                  {shownCircles.map((x) => (
                     <button key={x.name} type="button" className="li" disabled={!x.id} onClick={() => pickCircle(x.id!)}>
                       <ShamsaSmall i={x.ref.i} w={42} />
                       <span className="x">
                         <span className="flex items-baseline justify-between gap-2">
                           <b>{x.ref.short}</b>
-                          <b style={{ color: x.ref.color }}>{pct(x.rate)}</b>
+                          <b style={{ color: x.ref.color }}>{tasmee ? (x.score ?? "لم يُسجّل") : pct(x.rate)}</b>
                         </span>
                         <span className="pbar my-1" style={{ background: x.ref.tint }}>
-                          <i style={{ width: `${x.rate ?? 0}%`, background: x.ref.color }} />
+                          <i style={{ width: `${(tasmee ? x.score : x.rate) ?? 0}%`, background: x.ref.color }} />
                         </span>
-                        <small>{`${nStudents(x.rows.length)}، متوسط النقاط ${fmt(x.avg)}`}</small>
+                        <small>{tasmee ? `سمّع ${x.rows.filter((r) => r.heard).length} من ${nStudents(x.rows.length)}` : `${nStudents(x.rows.length)}، متوسط النقاط ${fmt(x.avg)}`}</small>
                       </span>
                       <Go />
                     </button>
@@ -280,7 +318,7 @@ export function SeasonSheetClient({
             )}
 
             <Section
-              title={band ? `حضورهم ${BANDS.find((b) => b.key === band)!.label}` : "الطلاب"}
+              title={band ? `${tasmee ? "تسميعهم" : "حضورهم"}: ${bands.find((b) => b.key === band)!.label}` : "الطلاب"}
               link={
                 band ? (
                   <button type="button" className="lnk" onClick={() => setBand("")}>
@@ -296,30 +334,30 @@ export function SeasonSheetClient({
                   <Icon name="بحث" size={22} />
                   <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="ابحث بالاسم أو الرقم" aria-label="ابحث بالاسم أو الرقم" />
                 </label>
-                <Chips label="الترتيب" items={circle ? SORTS.filter(([k]) => k !== "circle") : SORTS} value={circle && sort === "circle" ? "name" : sort} onChange={pickSort} />
+                <Chips label="الترتيب" items={(tasmee ? TASMEE_SORTS : SORTS).filter(([k]) => !circle || k !== "circle")} value={circle && sort === "circle" ? "name" : sort} onChange={pickSort} />
                 {shown.length ? (
                   <div className="list">
                     <div className="hidden items-center gap-3 px-3.5 py-2.5 text-[14px] font-bold lg:flex" style={{ background: "var(--l)" }} aria-hidden>
                       <span className="w-7" />
                       <span className="w-9" />
                       <span className="flex-1">الاسم</span>
-                      {["حاضر", "متأخر", "بعذر", "غائب"].map((t) => (
-                        <span key={t} className="w-14 text-center">
+                      {(tasmee ? ["سمّع", "الحفظ", "المراجعة"] : ["حاضر", "متأخر", "بعذر", "غائب"]).map((t) => (
+                        <span key={t} className="w-16 text-center">
                           {t}
                         </span>
                       ))}
-                      <span className="w-[170px]">نسبة الحضور</span>
+                      <span className="w-[170px]">{tasmee ? "معدل التسميع" : "نسبة الحضور"}</span>
                       <span className="w-20 text-end">النقاط</span>
                       <span className="w-6" />
                     </div>
                     {shown.map((r, k) => (
-                      <StudentRow key={r.id} r={r} n={k + 1} />
+                      <StudentRow key={r.id} r={r} n={k + 1} tasmee={tasmee} />
                     ))}
                   </div>
                 ) : (
                   <p className="wcard text-center">لا أحد بهذا الاسم.</p>
                 )}
-                {!whole && <p className="note">النقاط رصيد الطالب في الموسم كله، والحضور للفترة التي اخترتها.</p>}
+                {!whole && <p className="note">النقاط رصيد الطالب في الموسم كله، وما عداها للفترة التي اخترتها.</p>}
               </div>
             </Section>
           </div>
@@ -359,9 +397,21 @@ function Num({ v, t, color }: { v: string; t: string; color?: string }) {
   );
 }
 
-function StudentRow({ r, n }: { r: SeasonRow; n: number }) {
+function StudentRow({ r, n, tasmee }: { r: SeasonRow; n: number; tasmee: boolean }) {
   const s = circleStyle(r.circle);
-  const told = [r.absent && `غاب ${r.absent}`, r.late && `تأخر ${r.late}`, r.excused && `بعذر ${r.excused}`].filter(Boolean).join("، ");
+  const [h, m] = [scoreOf([r], "h"), scoreOf([r], "m")];
+  const value = tasmee ? scoreOf([r]) : r.rate;
+  const unit = tasmee ? "" : "%";
+  const told = tasmee
+    ? r.heard
+      ? [`سمّع ${count(r.heard, "مرة واحدة", "مرتين", "مرات", "مرة")}`, h !== null && `الحفظ ${h}`, m !== null && `المراجعة ${m}`].filter(Boolean).join("، ")
+      : "لم يسمّع"
+    : r.rate === null
+      ? "لم يُسجّل حضوره"
+      : [r.absent && `غاب ${r.absent}`, r.late && `تأخر ${r.late}`, r.excused && `بعذر ${r.excused}`].filter(Boolean).join("، ") || "لم يغب ولم يتأخر";
+  const cells: [number | null, string][] = tasmee
+    ? [[r.heard, "var(--grn)"], [h, "var(--deep)"], [m, "var(--deep)"]]
+    : [[r.present, "var(--grn)"], [r.late, "var(--amb)"], [r.excused, "var(--blu)"], [r.absent, "var(--red)"]];
   return (
     <Link href={`/admin/students/${r.id}`} prefetch={false} className="li">
       <b className="w-7 shrink-0 text-center text-[14px]">{n}</b>
@@ -369,27 +419,28 @@ function StudentRow({ r, n }: { r: SeasonRow; n: number }) {
       <span className="x">
         <b>{r.name}</b>
         <small>
-          <span className="lg:hidden">{r.rate === null ? "لم يُسجّل حضوره" : told || "لم يغب ولم يتأخر"}</span>
+          <span className="lg:hidden">{told}</span>
           <span className="hidden lg:inline">{`${s.short}، رقمه ${r.code}`}</span>
           {r.flags.length > 0 && <span style={{ color: "var(--red)" }}>{`، ${r.flags.join("، ")}`}</span>}
         </small>
       </span>
-      {([["present", "var(--grn)"], ["late", "var(--amb)"], ["excused", "var(--blu)"], ["absent", "var(--red)"]] as const).map(([k, color]) => (
-        <b key={k} className="hidden w-14 text-center lg:block" style={r[k] ? { color } : { color: "var(--soft)", fontWeight: 400 }}>
-          {r[k]}
+      {cells.map(([v, color], k) => (
+        <b key={k} className="hidden w-16 text-center lg:block" style={v ? { color } : { color: "var(--soft)", fontWeight: 400 }}>
+          {v}
         </b>
       ))}
       <span className="hidden w-[170px] items-center gap-2.5 lg:flex">
         <span className="pbar flex-1" style={{ background: s.tint }}>
-          <i style={{ width: `${r.rate ?? 0}%`, background: s.color }} />
+          <i style={{ width: `${value ?? 0}%`, background: s.color }} />
         </span>
-        <b className="w-12 text-[14px]">{r.rate === null ? "" : `${r.rate}%`}</b>
+        <b className="w-12 text-[14px]">{value === null ? "" : `${value}${unit}`}</b>
       </span>
       <b className="hidden w-20 text-end lg:block">{fmt(r.points)}</b>
       <span className="text-end leading-snug lg:hidden">
-        {r.rate !== null && (
+        {value !== null && (
           <b className="block text-[17px]" style={{ color: s.color }}>
-            {r.rate}%
+            {value}
+            {unit}
           </b>
         )}
         <small>{fmt(r.points)} نقطة</small>

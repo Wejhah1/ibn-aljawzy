@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { hijriDay, todayRiyadh } from "@/lib/date";
-import { getAttendance } from "@/lib/days";
+import { getAttendance, getTasmee } from "@/lib/days";
 import { getSeason } from "@/lib/roster";
 import type { SeasonRow } from "@/lib/id/list-boards";
+import { SCORE } from "@/lib/tasmee";
 import { SeasonSheetClient, type SortKey } from "./season-sheet-client";
 
 const one = <T,>(v: T | T[] | null) => (Array.isArray(v) ? (v[0] ?? null) : v);
@@ -34,12 +35,13 @@ export default async function SeasonSheetPage({ searchParams }: PageProps<"/admi
 
   const [{ data: groups }, { data: days }, { data: enrollments }] = await Promise.all([
     db.from("groups").select("id, name").order("name"),
-    db.from("program_days").select("id").eq("season_id", season.id).eq("is_holiday", false).gte("day_date", from).lte("day_date", to),
+    db.from("program_days").select("id, day_date").eq("season_id", season.id).eq("is_holiday", false).gte("day_date", from).lte("day_date", to).order("day_date"),
     db.from("student_season_enrollments").select("student_id, total_points, circle_id, group_id, students(code, full_name, status), circles(name)").eq("season_id", season.id).eq("status", "active"),
   ]);
   const ids = (enrollments ?? []).map((e) => e.student_id);
-  const [attendance, { data: flags }] = await Promise.all([
+  const [attendance, tasmee, { data: flags }] = await Promise.all([
     ids.length ? getAttendance(db, days ?? []) : [],
+    ids.length ? getTasmee(db, (days ?? []).map((d) => ({ id: d.id, date: d.day_date }))) : [],
     ids.length ? db.from("student_flags").select("student_id, flags(name)").in("student_id", ids).eq("is_resolved", false) : { data: [] },
   ]);
   const marks = new Map<string, Record<string, number>>();
@@ -47,6 +49,15 @@ export default async function SeasonSheetPage({ searchParams }: PageProps<"/admi
     const m = marks.get(a.student_id) ?? {};
     m[a.status] = (m[a.status] ?? 0) + 1;
     marks.set(a.student_id, m);
+  }
+  const heard = new Map<string, { h: number[]; m: number[]; times: number }>();
+  for (const t of tasmee) {
+    if (t.h === null && t.m === null) continue;
+    const x = heard.get(t.student) ?? { h: [], m: [], times: 0 };
+    x.times++;
+    if (t.h !== null) x.h.push(SCORE[t.h]);
+    if (t.m !== null) x.m.push(SCORE[t.m]);
+    heard.set(t.student, x);
   }
   const flagsOf = new Map<string, string[]>();
   for (const f of flags ?? []) {
@@ -59,7 +70,7 @@ export default async function SeasonSheetPage({ searchParams }: PageProps<"/admi
     const { present = 0, late = 0, excused = 0, absent = 0 } = marks.get(e.student_id) ?? {};
     // المستأذن لا يُحسب عليه، كما في بقية التقارير
     const counted = present + late + absent;
-    return [{ id: e.student_id, code: s.code, name: s.full_name, circleId: e.circle_id, circle: one(e.circles)?.name ?? null, groupId: e.group_id, present, late, excused, absent, rate: counted ? Math.round(((present + late) / counted) * 100) : null, points: e.total_points, flags: flagsOf.get(e.student_id) ?? [] }];
+    return [{ id: e.student_id, code: s.code, name: s.full_name, circleId: e.circle_id, circle: one(e.circles)?.name ?? null, groupId: e.group_id, present, late, excused, absent, rate: counted ? Math.round(((present + late) / counted) * 100) : null, points: e.total_points, flags: flagsOf.get(e.student_id) ?? [], heard: heard.get(e.student_id)?.times ?? 0, h: heard.get(e.student_id)?.h ?? [], m: heard.get(e.student_id)?.m ?? [] }];
   });
 
   const sort = str("sort");
@@ -75,7 +86,7 @@ export default async function SeasonSheetPage({ searchParams }: PageProps<"/admi
       month={season.past ? null : inside(back(last, (iso) => hijriDay(iso) === "1"), first)}
       groups={(groups ?? []).filter((g) => rows.some((r) => r.groupId === g.id))}
       rows={rows}
-      initial={{ circle: str("circle"), group: str("group"), sort: (["name", "points", "attendance", "absent"].includes(sort) ? sort : "circle") as SortKey, paper: str("view") === "paper" }}
+      initial={{ circle: str("circle"), group: str("group"), sort: (["name", "points", "attendance", "absent", "tasmee", "unheard"].includes(sort) ? sort : "circle") as SortKey, view: str("view") === "paper" ? "paper" : str("view") === "tasmee" ? "tasmee" : "days" }}
     />
   );
 }

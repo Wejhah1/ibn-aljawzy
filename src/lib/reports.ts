@@ -6,7 +6,7 @@ import { getAttendance, getStudyDays, type Day } from "@/lib/days";
 import { getCircles, getRoster, getSeason, type RosterStudent } from "@/lib/roster";
 import { hijriShort, todayRiyadh } from "@/lib/date";
 import { hifzScore, totalScore, type Exam, type ExamResult } from "@/lib/exam";
-import { RATES, type StudentExtra, type Tasmee } from "@/lib/tasmee";
+import { RATES, SCORE, type StudentExtra, type Tasmee } from "@/lib/tasmee";
 import { surahName } from "@/lib/id/surahs";
 import { circleRef, sortCircles } from "@/lib/id/circles";
 import { count, nDays, nDaysA, nStudents, shortName } from "@/lib/id/words";
@@ -24,8 +24,6 @@ export interface Report {
   next: string | null;
 }
 
-/** درجة كل تقدير من 100 */
-const SCORE = [100, 90, 80, 60];
 const avg = (a: number[]) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
 const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 const weekStart = (iso: string) => {
@@ -341,7 +339,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
   const v = groups.map((g) => {
     const value = pctOf(g.students, days);
     const old = p.prevDays.length ? pctOf(g.students, p.prevDays) : null;
-    return { circle: g.ref, value, students: g.students.length, attendance: value, diff: old ? value - old : null };
+    const heard = g.students.flatMap((s) => scores(days, s.id));
+    return { circle: g.ref, value, students: g.students.length, attendance: value, tasmee: heard.length ? avg(heard) : undefined, diff: old ? value - old : null };
   });
   const allScores = tas.flatMap((d) => [d.value.h, d.value.m]).flatMap((x) => (x === null ? [] : [SCORE[x]]));
   return {

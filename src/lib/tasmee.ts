@@ -2,6 +2,9 @@
 export const RATES = ["ممتاز", "جيد جدًا", "جيد", "يعيد"] as const;
 export const RATE_COLORS = ["#307036", "#1173AE", "#8A5A0A", "#A8321E"] as const;
 
+/** درجة كل تقدير من 100، لحساب المعدل */
+export const SCORE = [100, 90, 80, 60] as const;
+
 export interface Tasmee {
   h: number | null;
   m: number | null;

@@ -36,7 +36,7 @@ export default async function ReportsPage() {
           )}
           <Section title="المجمع كله">
             <div className="list">
-              <Row start={<Sq icon="طباعة" />} title="كشف الموسم" sub="حضور كل طالب ونقاطه، للعرض والطباعة" href="/admin/reports/print" end={<Go />} />
+              <Row start={<Sq icon="طباعة" />} title="كشف الموسم" sub="حضور كل طالب وتسميعه، للعرض والطباعة" href="/admin/reports/print" end={<Go />} />
               <Row start={<Sq icon="تقرير" />} title="تقرير الأسبوع" sub="الحضور في كل حلقة، ومن تقدّم" href="/admin/reports/view?scope=all&kind=week" end={<Go />} />
               <Row start={<Sq icon="جدول" />} title="تقرير الشهر" sub="مقارنة بالشهر الذي قبله" href="/admin/reports/view?scope=all&kind=month" end={<Go />} />
               {tested && <Row start={<Sq icon="اختبار" />} title="نتائج الاختبار الشهري" sub="متوسط الدرجة في كل حلقة" href="/admin/reports/view?scope=all&kind=exam" end={<Go />} />}

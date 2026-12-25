@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { todayRiyadh } from "@/lib/date";
+import { listDocs } from "@/lib/docs";
+import type { Tasmee } from "@/lib/tasmee";
 
 export interface Day {
   id: string;
@@ -24,6 +26,13 @@ export async function getAttendance(db: SupabaseClient<Database>, days: Pick<Day
     })
   );
   return got.flatMap((g) => g.data ?? []);
+}
+
+/** التسميع في أيام مرتبة، على دفعات متوازية لأن الموسم كله آلاف السجلات */
+export async function getTasmee(db: SupabaseClient<Database>, days: Day[]) {
+  const parts = Array.from({ length: Math.ceil(days.length / 5) }, (_, k) => days.slice(k * 5, k * 5 + 5));
+  const got = await Promise.all(parts.map((p) => listDocs<Tasmee>(db, "tasmee", { from: p[0].date, to: p.at(-1)!.date })));
+  return got.flat().map((d) => ({ student: d.key.slice(11), h: d.value.h, m: d.value.m }));
 }
 
 /** كل غياب بلا عذر في الموسم، ولو تجاوز ألف سجل */

@@ -10,7 +10,7 @@ const OWN = ["/admin", "/admin/students", "/admin/attendance", "/admin/points", 
 const OWN_PREFIX = ["/admin/reports/view", "/admin/leaderboard/", "/admin/seasons/"];
 const EXTRA: [RegExp, string, string, string][] = [
   [/^\/admin\/students\/new/, "طالب جديد", "", "/admin/students"],
-  [/^\/admin\/reports\/print/, "كشف الموسم", "حضور كل طالب ونقاطه", "/admin/reports"],
+  [/^\/admin\/reports\/print/, "كشف الموسم", "حضور كل طالب وتسميعه ونقاطه", "/admin/reports"],
   [/^\/admin\/whatsapp/, "تجربة واتساب", "رسائل المجمع إلى جوالك أنت", "/admin"],
   [/^\/admin\/more/, "كل الأقسام", "", ""],
 ];
