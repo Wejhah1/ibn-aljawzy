@@ -52,7 +52,7 @@ export default async function HomePage() {
           </Link>
         </div>
         <div className="two items-center! gap-3.5! pt-5">
-          <div>
+          <div className="lg:pb-11">
             <h1 style={{ fontSize: "clamp(38px, 10.5vw, 64px)", lineHeight: 1.22 }} className="whitespace-pre-line">
               {old(content?.hero_title) ? "رحلة الأنس\nمع القرآن الكريم" : content!.hero_title}
             </h1>
@@ -68,7 +68,7 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
-          <div className="arches mx-auto w-full max-w-[620px] pt-5" aria-hidden>
+          <div className="arches mx-auto w-full max-w-[620px] self-end pt-5" aria-hidden>
             {CIRCLES.map((c, k) => (
               <div key={c.i} className="ar" style={{ height: ARCHES[k] }}>
                 <Arch w={48} h={ARCHES[k]} color={c.color} />
