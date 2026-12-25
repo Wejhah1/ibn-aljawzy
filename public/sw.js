@@ -1,8 +1,8 @@
 // Service Worker: يجمع بين تخزين قشرة التطبيق (App Shell) مؤقتاً لتسريع
 // الإقلاع، ومعالجة إشعارات Web Push. لا يخزّن أي بيانات ديناميكية (لا API
 // ولا صفحات محتوى)، فتبقى دائماً محدّثة من الشبكة.
-const CACHE_NAME = "ibn-aljawzy-shell-v1";
-const SHELL_ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE_NAME = "altarbaq-shell-v2";
+const SHELL_ASSETS = ["/manifest.webmanifest", "/icons/altarbaq-192.png", "/icons/altarbaq-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -36,8 +36,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title || "إشعار جديد", {
       body: body || "",
-      icon: icon || "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: icon || "/icons/altarbaq-192.png",
+      badge: "/icons/altarbaq-badge.png",
       data: customData || {},
       requireInteraction: true,
       actions: [

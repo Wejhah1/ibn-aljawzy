@@ -16,8 +16,8 @@ const icon = (n: IconName, c: string, s = 19, w = 4) => {
 };
 /** نصف اللون مع الأبيض، للقيم الأقل */
 const soft = (hex: string) => `#${[1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("")}`;
-const foot = (note: string, lr = 48) => `<div style="position:absolute;right:${lr}px;left:${lr}px;bottom:16px;display:flex;justify-content:space-between;font-size:12px"><span>مجمع الطرباق القرآني</span><span>${esc(note)}</span></div>`;
-const head = (c: CircleRef, small: string, title: string, under: string) =>
+export const foot = (note: string, lr = 48) => `<div style="position:absolute;right:${lr}px;left:${lr}px;bottom:16px;display:flex;justify-content:space-between;font-size:12px"><span>مجمع الطرباق القرآني</span><span>${esc(note)}</span></div>`;
+export const head = (c: CircleRef, small: string, title: string, under: string) =>
   `<div style="position:relative;height:142px;background:${c.color};color:#fff;overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.14;background:url(${tile(c.i)}) 0 0/86px"></div><div style="position:absolute;right:48px;top:0;height:142px;display:flex;gap:22px;align-items:center">${img(shamsa(c.i, "w"), 82)}<div style="line-height:1.4"><span style="font-size:15px">${esc(small)}</span><b style="display:block;font-size:${title.length > 26 ? 27 : 34}px;line-height:1.35">${esc(title)}</b><span style="font-size:16px">${esc(under)}</span></div></div>${img("horizontal-white", 190, "position:absolute;left:48px;top:53px", 37)}</div>`;
 const h2 = (t: string, s = 20) => `<b style="display:block;font-size:${s}px;line-height:1.4">${esc(t)}</b>`;
 

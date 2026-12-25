@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { renamed } from "@/lib/settings";
 import { ContentClient } from "./content-client";
 
 export default async function ContentPage() {
@@ -8,12 +9,12 @@ export default async function ContentPage() {
     supabase.from("app_settings").select("key, value").eq("category", "homepage"),
     supabase.from("news_posts").select("*").order("published_at", { ascending: false }),
   ]);
-  const homepage = {
-    hero_title: "",
-    hero_subtitle: "",
-    logo_url: "",
-    ...Object.fromEntries((homepageSettings ?? []).map((s) => [s.key, s.value as string])),
+  // الصفحة الرئيسية تتجاهل النص الذي فيه الاسم القديم، فلا يُعرض هنا
+  const text = (key: string) => {
+    const v = homepageSettings?.find((s) => s.key === key)?.value;
+    return typeof v === "string" && !v.includes("ابن الجوزي") ? v : "";
   };
+  const homepage = { hero_title: text("hero_title"), hero_subtitle: text("hero_subtitle") };
 
-  return <ContentClient homepage={homepage} news={news ?? []} />;
+  return <ContentClient homepage={homepage} news={(news ?? []).map((n) => ({ ...n, title: renamed(n.title), body: n.body && renamed(n.body) }))} />;
 }

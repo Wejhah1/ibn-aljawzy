@@ -10,7 +10,6 @@ import { CircleFormModal } from "./circle-form-modal";
 import { GroupFormModal } from "./group-form-modal";
 import { RosterPosterModal } from "./roster-poster-modal";
 import { deleteCircleAction, deleteGroupAction, setCircleRemoteAction, setGlobalRemoteAction } from "./actions";
-import type { ProgramInfo } from "@/lib/settings";
 
 interface Group {
   id: string;
@@ -48,7 +47,6 @@ export function CirclesPageClient({
   currentSeasonId,
   circleCounts,
   groupCounts,
-  programInfo,
   remoteStudyEnabled,
 }: {
   circles: Circle[];
@@ -56,7 +54,6 @@ export function CirclesPageClient({
   currentSeasonId: string | null;
   circleCounts: Record<string, number>;
   groupCounts: Record<string, number>;
-  programInfo: ProgramInfo;
   remoteStudyEnabled: boolean;
 }) {
   const [newCircleOpen, setNewCircleOpen] = useState(false);
@@ -219,8 +216,6 @@ export function CirclesPageClient({
           id={viewCircle.id}
           name={viewCircle.name}
           leaderName={viewCircle.teacher_name}
-          colorToken={viewCircle.color_token}
-          programInfo={programInfo}
           onClose={() => setViewCircle(null)}
         />
       )}
@@ -230,8 +225,6 @@ export function CirclesPageClient({
           id={viewGroup.id}
           name={viewGroup.name}
           leaderName={viewGroup.leader_name}
-          colorToken={viewGroup.color_token}
-          programInfo={programInfo}
           onClose={() => setViewGroup(null)}
         />
       )}

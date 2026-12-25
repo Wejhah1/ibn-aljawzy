@@ -31,14 +31,14 @@ export function ContentClient({
   homepage,
   news,
 }: {
-  homepage: { hero_title: string; hero_subtitle: string; logo_url: string };
+  homepage: { hero_title: string; hero_subtitle: string };
   news: NewsPost[];
 }) {
   return (
     <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
       <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-2)">محتوى الصفحة الرئيسية</h1>
       <p className="text-sm text-ink-muted mb-(--space-6)">
-        عدّل نص الصفحة الرئيسية العامة، الشعار، وانشر الأخبار والصور التي تظهر للزوار.
+        عدّل نص الصفحة الرئيسية، وانشر الأخبار والصور التي يراها الزوار.
       </p>
 
       <HomepageContentForm initial={homepage} />
@@ -47,16 +47,16 @@ export function ContentClient({
   );
 }
 
-function HomepageContentForm({ initial }: { initial: { hero_title: string; hero_subtitle: string; logo_url: string } }) {
+function HomepageContentForm({ initial }: { initial: { hero_title: string; hero_subtitle: string } }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(saveHomepageContentAction, null);
 
   return (
     <Card className="mb-(--space-8)">
-      <CardTitle className="mb-(--space-4)">نص الصفحة الرئيسية والشعار</CardTitle>
+      <CardTitle className="mb-(--space-4)">نص الصفحة الرئيسية</CardTitle>
       <form action={formAction} className="space-y-(--space-4)">
         <div>
-          <Label htmlFor="hero_title">العنوان الرئيسي (اتركه فارغاً لاستخدام الاسم الافتراضي)</Label>
-          <Input id="hero_title" name="hero_title" defaultValue={initial.hero_title} placeholder="حلقات ابن الجوزي" />
+          <Label htmlFor="hero_title">العنوان الرئيسي</Label>
+          <Input id="hero_title" name="hero_title" defaultValue={initial.hero_title} placeholder="رحلة الأنس مع القرآن الكريم" />
         </div>
         <div>
           <Label htmlFor="hero_subtitle">الوصف التعريفي</Label>
@@ -65,13 +65,10 @@ function HomepageContentForm({ initial }: { initial: { hero_title: string; hero_
             name="hero_subtitle"
             rows={3}
             defaultValue={initial.hero_subtitle}
-            placeholder="برنامج تحفيظ صيفي بمسجد الطرباق — يجمع بين حفظ القرآن الكريم..."
+            placeholder="حلقات للطلاب بعد صلاة العصر، من الأحد إلى الخميس، في مسجد الطرباق."
           />
         </div>
-        <div>
-          <Label htmlFor="logo_url">رابط الشعار (صورة)</Label>
-          <Input id="logo_url" name="logo_url" dir="ltr" defaultValue={initial.logo_url} placeholder="https://..." />
-        </div>
+        <p className="text-[13px] text-ink-muted">ما تتركه فارغًا يظهر بالنص المكتوب بالرمادي.</p>
         {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
         <div className="flex justify-end">
           <Button type="submit" disabled={pending}>

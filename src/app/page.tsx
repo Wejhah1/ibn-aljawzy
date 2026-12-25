@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getProgramInfo } from "@/lib/settings";
+import { getProgramInfo, renamed } from "@/lib/settings";
 import { getOpenRegistration } from "@/lib/registration";
 import { hijriDate } from "@/lib/date";
 import { getPublicCircles } from "@/lib/public-circles";
@@ -30,6 +30,7 @@ export default async function HomePage() {
   ]);
   const content = contentData as unknown as HomepageContent | null;
   const old = (s?: string | null) => !s?.trim() || s.includes("ابن الجوزي");
+  for (const n of news ?? []) n.title = renamed(n.title);
   const photos = (news ?? []).filter((n) => n.image_url);
 
   return (

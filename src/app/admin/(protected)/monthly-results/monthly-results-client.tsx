@@ -36,14 +36,10 @@ export function MonthlyResultsClient({
   seasonId,
   seasonName,
   periods,
-  programName,
-  mosqueName,
 }: {
   seasonId: string;
   seasonName: string;
   periods: Period[];
-  programName: string;
-  mosqueName: string;
 }) {
   const [periodLabel, setPeriodLabel] = useState("");
   const [examDate, setExamDate] = useState("");
@@ -239,8 +235,6 @@ export function MonthlyResultsClient({
         <WhatsappExportModal
           seasonId={seasonId}
           periodLabel={whatsappPeriod}
-          programName={programName}
-          mosqueName={mosqueName}
           onClose={() => setWhatsappPeriod(null)}
         />
       )}

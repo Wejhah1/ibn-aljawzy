@@ -13,7 +13,7 @@ export async function saveHomepageContentAction(_prev: FormState, formData: Form
     data: { user },
   } = await supabase.auth.getUser();
 
-  const fields = ["hero_title", "hero_subtitle", "logo_url"] as const;
+  const fields = ["hero_title", "hero_subtitle"] as const;
   for (const key of fields) {
     const value = String(formData.get(key) ?? "");
     await supabase

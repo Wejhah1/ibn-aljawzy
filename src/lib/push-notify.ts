@@ -97,7 +97,7 @@ async function dispatch<Sub extends BaseSubscription>(
   const body = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    icon: payload.icon || "/icons/icon-192.png",
+    icon: payload.icon || "/icons/altarbaq-192.png",
     data: { url: "/", ...payload.data },
   });
 

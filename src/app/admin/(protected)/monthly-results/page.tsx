@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
 import { getSeason } from "@/lib/roster";
-import { getProgramInfo } from "@/lib/settings";
 import { MonthlyResultsClient } from "./monthly-results-client";
 
 export default async function MonthlyResultsPage({ searchParams }: PageProps<"/admin/monthly-results">) {
@@ -16,10 +15,7 @@ export default async function MonthlyResultsPage({ searchParams }: PageProps<"/a
     );
   }
 
-  const [{ data: results }, programInfo] = await Promise.all([
-    supabase.from("monthly_results").select("period_label, is_published, percentage, exam_date").eq("season_id", currentSeason.id),
-    getProgramInfo(supabase),
-  ]);
+  const { data: results } = await supabase.from("monthly_results").select("period_label, is_published, percentage, exam_date").eq("season_id", currentSeason.id);
 
   const periodMap = new Map<string, { total: number; count: number; avg: number; isPublished: boolean; examDate: string | null }>();
   for (const r of results ?? []) {
@@ -45,8 +41,6 @@ export default async function MonthlyResultsPage({ searchParams }: PageProps<"/a
       seasonId={currentSeason.id}
       seasonName={currentSeason.name}
       periods={periods}
-      programName={programInfo.program_name}
-      mosqueName={programInfo.mosque_name}
     />
   );
 }

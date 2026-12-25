@@ -1,12 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
-import { getProgramInfo, getRemoteStudyEnabled } from "@/lib/settings";
+import { getRemoteStudyEnabled } from "@/lib/settings";
 import { getCircles } from "@/lib/roster";
 import { CirclesPageClient } from "./circles-page-client";
 
 export default async function CirclesPage() {
   const supabase = await createClient();
-  const [programInfo, remoteStudyEnabled, { data: currentSeason }, circles, { data: groups }, { data: enrollmentCounts }] = await Promise.all([
-    getProgramInfo(supabase),
+  const [remoteStudyEnabled, { data: currentSeason }, circles, { data: groups }, { data: enrollmentCounts }] = await Promise.all([
     getRemoteStudyEnabled(supabase),
     supabase.from("seasons").select("id, name").eq("status", "current").maybeSingle(),
     getCircles(supabase),
@@ -28,7 +27,6 @@ export default async function CirclesPage() {
       currentSeasonId={currentSeason?.id ?? null}
       circleCounts={circleCounts}
       groupCounts={groupCounts}
-      programInfo={programInfo}
       remoteStudyEnabled={remoteStudyEnabled}
     />
   );
