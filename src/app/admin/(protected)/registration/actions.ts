@@ -6,8 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getDoc, putDoc } from "@/lib/docs";
 import { todayRiyadh } from "@/lib/date";
 import { isTrial } from "@/lib/trial";
-import { CLOSE, SEATS } from "@/lib/registration-options";
-import type { Application, Registration } from "@/lib/registration";
+import { CLOSE } from "@/lib/registration-options";
+import { getOpenRegistration, type Application, type Registration } from "@/lib/registration";
 
 type Result = { error?: string };
 async function staff() {
@@ -28,15 +28,25 @@ const run = async (f: () => Promise<Result | void>): Promise<Result> => {
   }
 };
 
-export async function openRegistrationAction(circleIds: string[], seats: number, days: number) {
+/** circleIds: الحلقات التي يختار منها ولي الأمر، أو null ليسجّل بلا حلقة. days = 0 يبقي موعد الإغلاق كما هو. */
+export async function openRegistrationAction(circleIds: string[] | null, days: number) {
   return run(async () => {
     const db = await staff();
-    if (!circleIds.length || !(SEATS as readonly number[]).includes(seats) || !CLOSE.some(([, d]) => d === days)) return { error: "أكمل الاختيارات" };
-    const { data: circles } = await db.from("circles").select("id, name").in("id", circleIds);
-    if (!circles?.length) return { error: "الحلقة غير موجودة" };
+    // تعديل التسجيل المفتوح يبقي رابطه الذي أُرسل للناس
+    const now = await getOpenRegistration(db);
+    if (circleIds?.length === 0 || !(CLOSE.some(([, d]) => d === days) || (days === 0 && now))) return { error: "أكمل الاختيارات" };
+    const { data: circles } = circleIds ? await db.from("circles").select("id, name").in("id", circleIds) : { data: [] };
+    if (circleIds && !circles?.length) return { error: "الحلقة غير موجودة" };
     const until = new Date(`${todayRiyadh()}T12:00:00Z`);
     until.setUTCDate(until.getUTCDate() + days);
-    const doc: Registration = { token: randomBytes(6).toString("hex"), circles, seats, until: until.toISOString().slice(0, 10), open: true, openedAt: new Date().toISOString() };
+    const doc: Registration = {
+      token: now?.token ?? randomBytes(6).toString("hex"),
+      choose: !!circleIds,
+      circles: circles ?? [],
+      until: days || !now ? until.toISOString().slice(0, 10) : now.until,
+      open: true,
+      openedAt: now?.openedAt ?? new Date().toISOString(),
+    };
     await putDoc(db, "registration", "current", doc);
   });
 }

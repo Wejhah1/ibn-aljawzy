@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getRemoteStudyEnabled } from "@/lib/settings";
 import { getCircles } from "@/lib/roster";
+import { sortCircles } from "@/lib/id/circles";
 import { CirclesPageClient } from "./circles-page-client";
 
 export default async function CirclesPage() {
@@ -22,7 +23,7 @@ export default async function CirclesPage() {
 
   return (
     <CirclesPageClient
-      circles={circles}
+      circles={sortCircles(circles)}
       groups={groups ?? []}
       currentSeasonId={currentSeason?.id ?? null}
       circleCounts={circleCounts}

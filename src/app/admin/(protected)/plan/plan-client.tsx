@@ -19,9 +19,9 @@ export interface PlanRow {
   wa: string | null;
 }
 
-export function PlanClient({ rows, circles, owing }: { rows: PlanRow[]; circles: { id: string; name: string }[]; owing: boolean }) {
+export function PlanClient({ rows, circles, owing, first }: { rows: PlanRow[]; circles: { id: string; name: string }[]; owing: boolean; first?: string }) {
   const [tab, setTab] = useState<"plan" | "owe">(owing ? "owe" : "plan");
-  const [circle, setCircle] = useState(owing ? "" : (circles[0]?.id ?? ""));
+  const [circle, setCircle] = useState(owing ? "" : (first ?? circles[0]?.id ?? ""));
   const [edit, setEdit] = useState<PlanRow | null>(null);
   const [all, setAll] = useState(false);
   const debt = (r: PlanRow) => r.owe.h + r.owe.m;

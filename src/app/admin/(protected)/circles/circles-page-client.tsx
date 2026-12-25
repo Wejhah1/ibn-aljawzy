@@ -1,45 +1,31 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
-import { Plus, Pencil, Phone, Users, CircleDot, Trash2, Eye, GraduationCap, Video, VideoOff, Copy, Check } from "lucide-react";
-import { CircleFormModal } from "./circle-form-modal";
-import { GroupFormModal } from "./group-form-modal";
-import { RosterPosterModal } from "./roster-poster-modal";
+import { useCallback, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { circleStyle, fullCircle } from "@/lib/id/circles";
+import { nStudents } from "@/lib/id/words";
+import { buildWaMeLink } from "@/lib/whatsapp";
+import { Arch, circleVars, Go, Icon, Pattern, Row, Shamsa, Sq } from "@/components/id/ui";
+import { Seg, Sheet, Switch } from "@/components/id/controls";
+import { CircleForm, GroupForm } from "./forms";
+import { NamesPaper } from "./names-paper";
 import { deleteCircleAction, deleteGroupAction, setCircleRemoteAction, setGlobalRemoteAction } from "./actions";
 
-interface Group {
+export interface Group {
   id: string;
   name: string;
   leader_name: string | null;
   leader_phone: string | null;
   color_token: string;
 }
-interface Circle {
-  id: string;
-  name: string;
-  leader_name: string | null;
-  leader_phone: string | null;
+export interface Circle extends Group {
   teacher_name: string | null;
   teacher_phone: string | null;
-  color_token: string;
-  is_active: boolean;
   meeting_url: string | null;
   remote_active: boolean;
 }
-
-const TONE_STYLE: Record<string, { fg: string; bg: string }> = {
-  "group-1": { fg: "var(--color-group-1-fg)", bg: "var(--color-group-1-bg)" },
-  "group-2": { fg: "var(--color-group-2-fg)", bg: "var(--color-group-2-bg)" },
-  "group-3": { fg: "var(--color-group-3-fg)", bg: "var(--color-group-3-bg)" },
-  "group-4": { fg: "var(--color-group-4-fg)", bg: "var(--color-group-4-bg)" },
-  "group-5": { fg: "var(--color-group-5-fg)", bg: "var(--color-group-5-bg)" },
-  "group-6": { fg: "var(--color-group-6-fg)", bg: "var(--color-group-6-bg)" },
-};
-
+type View = "card" | "paper" | "edit" | "delete" | "remote";
+type Open = { kind: "circle" | "group"; id: string; view: View } | { kind: "newCircle" | "newGroup" | "remoteAll" } | null;
 
 export function CirclesPageClient({
   circles,
@@ -47,7 +33,7 @@ export function CirclesPageClient({
   currentSeasonId,
   circleCounts,
   groupCounts,
-  remoteStudyEnabled,
+  remoteStudyEnabled: allRemote,
 }: {
   circles: Circle[];
   groups: Group[];
@@ -56,340 +42,220 @@ export function CirclesPageClient({
   groupCounts: Record<string, number>;
   remoteStudyEnabled: boolean;
 }) {
-  const [newCircleOpen, setNewCircleOpen] = useState(false);
-  const [editCircle, setEditCircle] = useState<Circle | null>(null);
-  const [deleteCircle, setDeleteCircle] = useState<Circle | null>(null);
-  const [viewCircle, setViewCircle] = useState<Circle | null>(null);
-  const [newGroupOpen, setNewGroupOpen] = useState(false);
-  const [editGroup, setEditGroup] = useState<Group | null>(null);
-  const [deleteGroup, setDeleteGroup] = useState<Group | null>(null);
-  const [viewGroup, setViewGroup] = useState<Group | null>(null);
+  const [tab, setTab] = useState<"circles" | "groups">("circles");
+  const [open, setOpen] = useState<Open>(null);
+  const [pending, start] = useTransition();
+  const close = useCallback(() => setOpen(null), []);
+  const run = (act: () => Promise<{ error?: string }>, said: string) =>
+    start(async () => {
+      const r = await act().catch(() => ({ error: "تعذّر الاتصال، جرّب مرة أخرى" }));
+      if (r?.error) return void toast.error(r.error);
+      toast.success(said);
+      close();
+    });
+
+  const view = open && "view" in open ? open.view : null;
+  const to = (v: View) => open && "view" in open && setOpen({ ...open, view: v });
+  const circle = open?.kind === "circle" ? circles.find((c) => c.id === open.id) : undefined;
+  const group = open?.kind === "group" ? groups.find((g) => g.id === open.id) : undefined;
+  const item = circle ?? group;
+  const n = circle ? (circleCounts[circle.id] ?? 0) : group ? (groupCounts[group.id] ?? 0) : 0;
+  const s = circleStyle(circle?.name);
+  const linked = circles.filter((c) => c.meeting_url).length;
 
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[1000px] mx-auto">
-      <div className="mb-(--space-8)">
-        <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink">الحلقات والمجموعات</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          الحلقات والمجموعات تصنيفان مستقلان — أضِف كلاً منهما بشكل منفصل، ثم اختر لكل طالب حلقته ومجموعته دون ارتباط بينهما.
-        </p>
-      </div>
+    <main className="pad" style={{ maxWidth: 940 }}>
+      <Seg label="العرض" value={tab} onChange={setTab} items={[["circles", "الحلقات"], ["groups", "المجموعات"]] as const} />
 
-      <RemoteStudyBanner enabled={remoteStudyEnabled} circles={circles} />
-
-      {/* الحلقات */}
-      <div className="flex items-center justify-between mb-(--space-4)">
-        <h2 className="text-[16px] font-bold text-ink flex items-center gap-2">
-          <CircleDot size={18} className="text-brand" /> الحلقات
-        </h2>
-        <Button size="sm" onClick={() => setNewCircleOpen(true)}>
-          <Plus size={14} /> حلقة جديدة
-        </Button>
-      </div>
-      <div className="space-y-(--space-3) mb-(--space-8)">
-        {circles.length === 0 && (
-          <Card>
-            <CardDescription>لا توجد حلقات بعد.</CardDescription>
-          </Card>
-        )}
-        {circles.map((circle) => {
-          const tone = TONE_STYLE[circle.color_token] ?? TONE_STYLE["group-1"];
-          return (
-            <div key={circle.id}>
-              <Card className="flex items-center justify-between gap-(--space-3) flex-wrap">
-                <div className="flex items-center gap-(--space-3)">
-                  <div
-                    className="flex h-10 w-10 items-center justify-center rounded-(--radius-sm) shrink-0"
-                    style={{ backgroundColor: tone.bg, color: tone.fg }}
-                  >
-                    <CircleDot size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-(--space-2)">
-                      <CardTitle>{circle.name}</CardTitle>
-                      <Badge tone="neutral">{circleCounts[circle.id] ?? 0} طالب</Badge>
-                    </div>
-                    <div className="flex items-center gap-(--space-3) flex-wrap mt-1">
-                      {circle.teacher_name && (
-                        <CardDescription className="flex items-center gap-1">
-                          <GraduationCap size={12} /> {circle.teacher_name}
-                        </CardDescription>
-                      )}
-                      {circle.leader_name && (
-                        <CardDescription className="flex items-center gap-1">
-                          <Users size={12} /> {circle.leader_name}
-                          {circle.leader_phone && (
-                            <>
-                              {" "}
-                              · <Phone size={12} /> {circle.leader_phone}
-                            </>
-                          )}
-                        </CardDescription>
-                      )}
-                    </div>
-                    <CircleRemoteRow circle={circle} globalEnabled={remoteStudyEnabled} />
-                  </div>
-                </div>
-                <div className="flex items-center gap-(--space-2)">
-                  <Button size="sm" variant="secondary" onClick={() => setViewCircle(circle)}>
-                    <Eye size={14} /> عرض
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setEditCircle(circle)}>
-                    <Pencil size={14} /> تعديل
-                  </Button>
-                  <button
-                    onClick={() => setDeleteCircle(circle)}
-                    className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-danger hover:bg-danger-soft"
-                    title="حذف الحلقة"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </Card>
+      {tab === "circles" ? (
+        <>
+          <div className="cts mt-4">
+            {circles.map((c) => {
+              const cs = circleStyle(c.name);
+              return (
+                <button key={c.id} type="button" className="ct" style={{ background: cs.tint, color: cs.color }} onClick={() => setOpen({ kind: "circle", id: c.id, view: "card" })}>
+                  <span className="mi">
+                    <Arch w={104} h={112} color="#fff" />
+                    <Shamsa i={cs.i} w={66} />
+                  </span>
+                  <b>{cs.short}</b>
+                  <small>{nStudents(circleCounts[c.id] ?? 0)}</small>
+                  {(allRemote || c.remote_active) && c.meeting_url && <span className="pill" style={{ background: cs.color, color: "#fff" }}>عن بعد</span>}
+                </button>
+              );
+            })}
+            <button type="button" className="ct new" onClick={() => setOpen({ kind: "newCircle" })}>
+              <Icon name="زائد" size={34} />
+              <b>حلقة جديدة</b>
+            </button>
+          </div>
+          {(linked > 0 || allRemote) && (
+            <div className="list mt-5">
+              <Row
+                start={<Sq icon="اتصال" />}
+                title="الدراسة عن بعد للكل"
+                sub={allRemote ? "روابط الحلقات ظاهرة لأولياء الأمور" : linked === circles.length ? "لكل حلقة رابط" : `${linked} من ${circles.length} حلقات لها رابط`}
+                end={<Switch on={allRemote} label="الدراسة عن بعد لكل الحلقات" disabled={pending} onChange={() => setOpen({ kind: "remoteAll" })} />}
+              />
             </div>
-          );
-        })}
-      </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="mt-4">تقسيم آخر للطلاب غير الحلقات، مثل المتقنين. الطالب يكون في حلقته وفي مجموعته معًا.</p>
+          <div className="list mt-3">
+            {groups.map((g) => (
+              <Row
+                key={g.id}
+                onClick={() => setOpen({ kind: "group", id: g.id, view: "card" })}
+                start={<Sq icon="طالب" fg={`var(--color-${g.color_token}-fg)`} bg={`var(--color-${g.color_token}-bg)`} />}
+                title={g.name}
+                sub={[nStudents(groupCounts[g.id] ?? 0), g.leader_name].filter(Boolean).join("، ")}
+                end={<Go />}
+              />
+            ))}
+            <Row onClick={() => setOpen({ kind: "newGroup" })} start={<Sq icon="زائد" />} title="مجموعة جديدة" />
+          </div>
+        </>
+      )}
 
-      {/* المجموعات */}
-      <div className="flex items-center justify-between mb-(--space-4)">
-        <h2 className="text-[16px] font-bold text-ink flex items-center gap-2">
-          <Users size={18} className="text-brand" /> المجموعات
-        </h2>
-        <Button size="sm" onClick={() => setNewGroupOpen(true)}>
-          <Plus size={14} /> مجموعة جديدة
-        </Button>
-      </div>
-      <div className="grid sm:grid-cols-2 gap-(--space-2)">
-        {groups.length === 0 && (
-          <Card className="sm:col-span-2">
-            <CardDescription>لا توجد مجموعات بعد.</CardDescription>
-          </Card>
-        )}
-        {groups.map((group) => {
-          const tone = TONE_STYLE[group.color_token] ?? TONE_STYLE["group-1"];
-          return (
-            <div
-              key={group.id}
-              className="flex items-center justify-between rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) py-(--space-3)"
-            >
-              <div className="flex items-center gap-(--space-2)">
-                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: tone.fg }} />
-                <div>
-                  <p className="text-sm font-semibold text-ink">{group.name}</p>
-                  {group.leader_name && <p className="text-[12px] text-ink-muted">{group.leader_name}</p>}
+      {item && view && (
+        <Sheet key={view} label={item.name} onClose={close} maxWidth={view === "paper" ? "760px" : undefined}>
+          <div style={circle && circleVars(s)}>
+            {view === "card" && (
+              <>
+                {circle ? (
+                  <div className="hd relative overflow-hidden rounded-[24px] text-center" style={{ paddingBlock: 20 }}>
+                    <Pattern i={s.i} />
+                    <Shamsa i={s.i} w={92} tone="w" style={{ marginInline: "auto" }} />
+                    <h2 className="mt-2">{fullCircle(circle.name)}</h2>
+                    <p>{nStudents(n)}</p>
+                  </div>
+                ) : (
+                  <>
+                    <h2>{item.name}</h2>
+                    <p>{[nStudents(n), item.leader_name && `القائد: ${item.leader_name}`].filter(Boolean).join("، ")}</p>
+                  </>
+                )}
+                <div className="list mt-4">
+                  {circle && (
+                    <>
+                      <Row
+                        start={<Sq icon="معلّم" />}
+                        title={circle.teacher_name || "لم يُكتب اسم المعلم"}
+                        sub={circle.leader_name ? `القائد: ${circle.leader_name}` : circle.teacher_name ? "معلم الحلقة" : undefined}
+                        end={
+                          circle.teacher_phone ? (
+                            <a href={buildWaMeLink(circle.teacher_phone, "السلام عليكم")} target="_blank" rel="noopener noreferrer" className="btn s t">
+                              راسله
+                            </a>
+                          ) : (
+                            !circle.teacher_name && (
+                              <button type="button" className="btn s t" onClick={() => to("edit")}>
+                                اكتبه
+                              </button>
+                            )
+                          )
+                        }
+                      />
+                      <Row href={`/admin/students?circle=${circle.id}`} start={<Sq icon="طالب" />} title="طلابها" end={<Go />} />
+                      <Row href={`/admin/plan?circle=${circle.id}`} start={<Sq icon="خطة" />} title="المنهج والتعويض" end={<Go />} />
+                    </>
+                  )}
+                  <Row onClick={() => to("paper")} start={<Sq icon="طباعة" />} title="ورقة الأسماء" sub="للطباعة أو صورة" end={<Go />} />
+                  {circle &&
+                    (circle.meeting_url ? (
+                      <Row
+                        start={<Sq icon="اتصال" />}
+                        title="الدراسة عن بعد"
+                        sub={allRemote ? "مفتوحة لكل الحلقات" : circle.remote_active ? "رابطها ظاهر لأولياء الأمور" : "متوقفة"}
+                        end={<Switch on={allRemote || circle.remote_active} label="الدراسة عن بعد" disabled={pending || allRemote} onChange={(v) => (v ? to("remote") : run(() => setCircleRemoteAction(circle.id, false), "توقفت الدراسة عن بعد"))} />}
+                      />
+                    ) : (
+                      <Row onClick={() => to("edit")} start={<Sq icon="اتصال" />} title="الدراسة عن بعد" sub="أضف رابط الاجتماع أولًا" end={<Go />} />
+                    ))}
                 </div>
-              </div>
-              <div className="flex items-center gap-(--space-1)">
-                <Badge tone="neutral">{groupCounts[group.id] ?? 0}</Badge>
-                <button
-                  onClick={() => setViewGroup(group)}
-                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-xs) text-ink-muted hover:bg-surface-sunken hover:text-ink"
-                >
-                  <Eye size={13} />
+                <button type="button" className="btn s w mt-4" onClick={() => to("edit")}>
+                  <Icon name="تعديل" size={20} />
+                  {circle ? "عدّل الحلقة" : "عدّل المجموعة"}
                 </button>
-                <button
-                  onClick={() => setEditGroup(group)}
-                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-xs) text-ink-muted hover:bg-surface-sunken hover:text-ink"
-                >
-                  <Pencil size={13} />
-                </button>
-                <button
-                  onClick={() => setDeleteGroup(group)}
-                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-xs) text-danger hover:bg-danger-soft"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {newCircleOpen && <CircleFormModal seasonId={currentSeasonId} onClose={() => setNewCircleOpen(false)} />}
-      {editCircle && <CircleFormModal circle={editCircle} onClose={() => setEditCircle(null)} />}
-      {newGroupOpen && <GroupFormModal existingCount={groups.length} onClose={() => setNewGroupOpen(false)} />}
-      {editGroup && <GroupFormModal group={editGroup} onClose={() => setEditGroup(null)} />}
-
-      {viewCircle && (
-        <RosterPosterModal
-          kind="circle"
-          id={viewCircle.id}
-          name={viewCircle.name}
-          leaderName={viewCircle.teacher_name}
-          onClose={() => setViewCircle(null)}
-        />
+              </>
+            )}
+            {view === "paper" && (
+              <>
+                <h2>ورقة الأسماء</h2>
+                <NamesPaper kind={circle ? "circle" : "group"} id={item.id} name={item.name} leader={circle ? circle.teacher_name : item.leader_name} />
+              </>
+            )}
+            {view === "edit" &&
+              (circle ? (
+                <CircleForm circle={circle} seasonId={currentSeasonId} onDone={close} onDelete={() => to("delete")} />
+              ) : (
+                <GroupForm group={group} existing={groups.length} onDone={close} onDelete={() => to("delete")} />
+              ))}
+            {view === "remote" && circle && (
+              <Ask
+                title={`فتح الدراسة عن بعد لحلقة ${s.short}؟`}
+                text="يظهر رابط الاجتماع لأولياء أمور طلابها، ويصلهم إشعار الآن."
+                yes="افتحها"
+                pending={pending}
+                onNo={() => to("card")}
+                onYes={() => run(() => setCircleRemoteAction(circle.id, true), "فُتحت الدراسة عن بعد")}
+              />
+            )}
+            {view === "delete" && (
+              <Ask
+                title={circle ? `حذف حلقة ${s.short}؟` : `حذف مجموعة ${item.name}؟`}
+                text={`${n ? `فيها ${nStudents(n)}. لا يُحذفون، لكن يبقون بلا ${circle ? "حلقة" : "مجموعة"}. ` : ""}لا يمكن التراجع عن الحذف.`}
+                yes="احذفها"
+                red
+                pending={pending}
+                onNo={() => to("edit")}
+                onYes={() => run(() => (circle ? deleteCircleAction : deleteGroupAction)(item.id), "حُذفت")}
+              />
+            )}
+          </div>
+        </Sheet>
       )}
-      {viewGroup && (
-        <RosterPosterModal
-          kind="group"
-          id={viewGroup.id}
-          name={viewGroup.name}
-          leaderName={viewGroup.leader_name}
-          onClose={() => setViewGroup(null)}
-        />
+      {open?.kind === "newCircle" && (
+        <Sheet label="حلقة جديدة" onClose={close}>
+          <CircleForm seasonId={currentSeasonId} onDone={close} />
+        </Sheet>
       )}
-
-      {deleteCircle && (
-        <ConfirmDeleteModal
-          title="حذف الحلقة"
-          message={`سيتم حذف حلقة "${deleteCircle.name}" نهائياً. الطلاب المسجّلون فيها لن يُحذفوا، لكن ستُزال حلقتهم.`}
-          onCancel={() => setDeleteCircle(null)}
-          onConfirm={async () => {
-            await deleteCircleAction(deleteCircle.id);
-            setDeleteCircle(null);
-          }}
-        />
+      {open?.kind === "newGroup" && (
+        <Sheet label="مجموعة جديدة" onClose={close}>
+          <GroupForm existing={groups.length} onDone={close} />
+        </Sheet>
       )}
-      {deleteGroup && (
-        <ConfirmDeleteModal
-          title="حذف المجموعة"
-          message={`سيتم حذف مجموعة "${deleteGroup.name}" نهائياً. الطلاب المسجّلون فيها لن يُحذفوا، لكن ستُزال مجموعتهم.`}
-          onCancel={() => setDeleteGroup(null)}
-          onConfirm={async () => {
-            await deleteGroupAction(deleteGroup.id);
-            setDeleteGroup(null);
-          }}
-        />
+      {open?.kind === "remoteAll" && (
+        <Sheet label="الدراسة عن بعد" onClose={close} maxWidth="440px">
+          <Ask
+            title={allRemote ? "إيقاف الدراسة عن بعد؟" : "فتح الدراسة عن بعد لكل الحلقات؟"}
+            text={allRemote ? "تختفي الروابط من صفحة ولي الأمر، إلا حلقة فتحتها وحدها." : "يظهر رابط كل حلقة لأولياء أمور طلابها، ويصلهم إشعار الآن."}
+            yes={allRemote ? "أوقفها" : "افتحها"}
+            pending={pending}
+            onNo={close}
+            onYes={() => run(() => setGlobalRemoteAction(!allRemote), allRemote ? "توقفت الدراسة عن بعد" : "فُتحت الدراسة عن بعد")}
+          />
+        </Sheet>
       )}
     </main>
   );
 }
 
-function ConfirmDeleteModal({
-  title,
-  message,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  message: string;
-  onCancel: () => void;
-  onConfirm: () => Promise<void>;
-}) {
-  const [pending, setPending] = useState(false);
+function Ask({ title, text, yes, red, pending, onYes, onNo }: { title: string; text: string; yes: string; red?: boolean; pending: boolean; onYes: () => void; onNo: () => void }) {
   return (
-    <Modal title={title} onClose={onCancel}>
-      <div className="space-y-(--space-4)">
-        <div className="rounded-(--radius-sm) bg-danger-soft border border-danger px-(--space-3) py-(--space-3) text-[13px] font-semibold text-danger">
-          {message}
-        </div>
-        <div className="flex justify-end gap-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            إلغاء
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            disabled={pending}
-            onClick={async () => {
-              setPending(true);
-              await onConfirm();
-            }}
-          >
-            {pending ? "جارِ الحذف..." : "تأكيد الحذف"}
-          </Button>
-        </div>
+    <>
+      <h2>{title}</h2>
+      <p className="mt-1">{text}</p>
+      <div className="mt-5 flex gap-2.5">
+        <button type="button" className={`btn flex-1${red ? " r" : ""}`} disabled={pending} onClick={onYes}>
+          {pending ? "لحظة" : yes}
+        </button>
+        <button type="button" className="btn s flex-1" onClick={onNo}>
+          رجوع
+        </button>
       </div>
-    </Modal>
-  );
-}
-
-function RemoteStudyBanner({ enabled, circles }: { enabled: boolean; circles: Circle[] }) {
-  const [pending, startTransition] = useTransition();
-  const withLink = circles.filter((c) => c.meeting_url).length;
-
-  const toggle = () => {
-    const message = enabled
-      ? "إيقاف وضع الدراسة عن بعد؟ ستختفي الروابط من بوابة ولي الأمر (عدا الحلقات المفعّلة لحالها)."
-      : `تفعيل وضع الدراسة عن بعد لكل الحلقات؟ سيظهر رابط كل حلقة (${withLink} حلقة لها رابط) لأولياء أمور طلابها ويصلهم إشعار.`;
-    if (!window.confirm(message)) return;
-    startTransition(async () => {
-      const result = await setGlobalRemoteAction(!enabled);
-      if (result?.error) window.alert(result.error);
-    });
-  };
-
-  return (
-    <Card
-      className={`mb-(--space-8) flex items-center justify-between gap-(--space-3) flex-wrap ${
-        enabled ? "border-warning bg-warning-soft" : ""
-      }`}
-    >
-      <div className="flex items-center gap-(--space-3)">
-        <div
-          className={`flex h-10 w-10 items-center justify-center rounded-(--radius-sm) shrink-0 ${
-            enabled ? "bg-warning text-on-brand" : "bg-surface-sunken text-ink-muted"
-          }`}
-        >
-          {enabled ? <Video size={18} /> : <VideoOff size={18} />}
-        </div>
-        <div>
-          <CardTitle>وضع الدراسة عن بعد {enabled && <Badge tone="warning">مفعّل</Badge>}</CardTitle>
-          <CardDescription>
-            {enabled
-              ? "روابط الحلقات الافتراضية ظاهرة الآن لأولياء الأمور في البوابة."
-              : "للطوارئ: يُظهر رابط Google Meet لكل حلقة لأولياء أمور طلابها. يمكنك أيضاً تفعيل حلقة واحدة من بطاقتها."}
-          </CardDescription>
-        </div>
-      </div>
-      <Button size="sm" variant={enabled ? "danger" : "primary"} disabled={pending} onClick={toggle}>
-        {pending ? "جارِ الحفظ..." : enabled ? "إيقاف للجميع" : "تفعيل لكل الحلقات"}
-      </Button>
-    </Card>
-  );
-}
-
-function CircleRemoteRow({ circle, globalEnabled }: { circle: Circle; globalEnabled: boolean }) {
-  const [pending, startTransition] = useTransition();
-  const [copied, setCopied] = useState(false);
-
-  if (!circle.meeting_url) {
-    return (
-      <CardDescription className="flex items-center gap-1 mt-1 text-ink-faint">
-        <VideoOff size={12} /> لا يوجد رابط حلقة افتراضية — أضفه من «تعديل»
-      </CardDescription>
-    );
-  }
-
-  const live = globalEnabled || circle.remote_active;
-
-  const toggle = () => {
-    startTransition(async () => {
-      const result = await setCircleRemoteAction(circle.id, !circle.remote_active);
-      if (result?.error) window.alert(result.error);
-    });
-  };
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(circle.meeting_url!);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      window.prompt("انسخ الرابط:", circle.meeting_url!);
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-(--space-2) flex-wrap mt-(--space-2)">
-      <Badge tone={live ? "success" : "neutral"}>
-        {live ? <Video size={11} /> : <VideoOff size={11} />}
-        {live ? (globalEnabled && !circle.remote_active ? "ظاهر (التفعيل العام)" : "عن بعد: ظاهر") : "عن بعد: متوقف"}
-      </Badge>
-      <button
-        onClick={toggle}
-        disabled={pending}
-        className="text-[12px] font-semibold text-brand hover:underline disabled:opacity-50"
-      >
-        {pending ? "..." : circle.remote_active ? "إيقاف لهذه الحلقة" : "تفعيل لهذه الحلقة"}
-      </button>
-      <button
-        onClick={copy}
-        title="نسخ الرابط"
-        className="flex items-center gap-1 text-[12px] font-semibold text-ink-muted hover:text-ink"
-      >
-        {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "تم النسخ" : "نسخ الرابط"}
-      </button>
-    </div>
+    </>
   );
 }

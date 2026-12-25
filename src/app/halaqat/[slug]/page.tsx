@@ -29,7 +29,7 @@ export default async function CirclePage({ params }: PageProps<"/halaqat/[slug]"
   const top = all.filter((r) => r.circle === circle.name && r.points > 0).slice(0, 3);
   const rank = circles.findIndex((c) => c.name === circle.name);
   const avg = circles[rank]?.avg ?? 0;
-  const open = registration?.circles.some((c) => c.id === circle.id) ? registration : null;
+  const open = registration?.choose && registration.circles.some((c) => c.id === circle.id) ? registration : null;
 
   return (
     <main className="id-page min-h-dvh" style={circleVars(s)}>
@@ -55,7 +55,7 @@ export default async function CirclePage({ params }: PageProps<"/halaqat/[slug]"
         )}
         <div className="grid gap-2.5">
           {open && (
-            <Link href={`/join/${open.token}`} className="btn g w">
+            <Link href={`/join/${open.token}?circle=${circle.id}`} className="btn g w">
               سجّل ابنك في الحلقة
             </Link>
           )}

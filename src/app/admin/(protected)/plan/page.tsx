@@ -10,7 +10,7 @@ import { getPlans, makeupMessage } from "@/lib/plan-data";
 import { PlanClient, type PlanRow } from "./plan-client";
 
 export default async function PlanPage({ searchParams }: PageProps<"/admin/plan">) {
-  const { tab } = await searchParams;
+  const { tab, circle } = await searchParams;
   const db = await createClient();
   const season = await getSeason(db);
   if (!season)
@@ -26,5 +26,5 @@ export default async function PlanPage({ searchParams }: PageProps<"/admin/plan"
     return { id: s.id, name: s.name, circleId: s.circleId, circle: s.circle, plan: plans.plan(s.id), owe, wa: text && s.phone ? buildWaMeLink(s.phone, makeupMessage(firstName(s.name), text, info.program_name)) : null };
   });
   const circles = sortCircles([...new Map(rows.flatMap((r) => (r.circleId && r.circle ? [[r.circleId, { id: r.circleId, name: r.circle }] as const] : []))).values()]);
-  return <PlanClient rows={rows} circles={circles} owing={tab === "owe"} />;
+  return <PlanClient rows={rows} circles={circles} owing={tab === "owe"} first={circles.find((c) => c.id === circle)?.id} />;
 }
