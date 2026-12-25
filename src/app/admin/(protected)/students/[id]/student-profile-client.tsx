@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -47,6 +47,10 @@ interface ParentNote {
   sender: string;
   message: string;
   created_at: string;
+  /** وصلت من واتساب أو أُرسلت إليه */
+  wa?: "in" | "sent" | "failed";
+  /** نوع المرفق */
+  mime?: string;
 }
 interface PointTransaction {
   id: string;
@@ -92,6 +96,8 @@ export function StudentProfileClient(props: {
   allFlags: (Named & { severity: string })[];
   studentFlags: StudentFlag[];
   parentNotes: ParentNote[];
+  /** حتى متى يصل ردنا إلى واتساب، 0 إن لم يراسلنا، null إن لم يُربط */
+  waUntil: number | null;
   pointTransactions: PointTransaction[];
 }) {
   const { student, currentSeason } = props;
@@ -237,7 +243,7 @@ export function StudentProfileClient(props: {
         )}
 
         {tab === "points" && <PointsTab {...props} onAward={() => setOpen("award")} />}
-        {tab === "notes" && <Notes studentId={student.id} notes={props.parentNotes} />}
+        {tab === "notes" && <Notes studentId={student.id} notes={props.parentNotes} waUntil={props.waUntil} />}
         {tab === "data" && (
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
             {currentSeason && <Enroll studentId={student.id} seasonId={currentSeason.id} now={now} circles={sortCircles(props.circles)} groups={props.groups} />}
@@ -442,8 +448,54 @@ function PointsTab({ enrollments, pointTransactions, currentSeason, student, onA
   );
 }
 
-function Notes({ studentId, notes }: { studentId: string; notes: ParentNote[] }) {
+/** تُحدَّث المحادثة المفتوحة وحدها حين تصل رسالة من واتساب */
+function useWaPulse(on: boolean) {
   const router = useRouter();
+  useEffect(() => {
+    if (!on) return;
+    let last: string | null = null;
+    const look = async () => {
+      if (document.hidden) return;
+      const r = await fetch("/api/whatsapp/pulse").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (!r) return;
+      if (last !== null && r.mark !== last) router.refresh();
+      last = r.mark;
+    };
+    look();
+    const t = setInterval(look, 6000);
+    return () => clearInterval(t);
+  }, [on, router]);
+}
+
+function Attachment({ id, mime }: { id: string; mime: string }) {
+  const src = `/api/whatsapp/media/${id}`;
+  if (mime.startsWith("audio/")) return <audio controls preload="none" src={src} className="my-1 w-[240px] max-w-full" />;
+  // صورة من الخادم بصلاحية المستخدم، فلا تمر على محسّن الصور
+  // eslint-disable-next-line @next/next/no-img-element
+  const look = mime.startsWith("image/") ? <img src={src} alt="صورة من ولي الأمر" className="my-1 max-h-[320px] max-w-full rounded-xl" /> : <span className="font-bold underline">افتح المرفق</span>;
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="flex min-h-11 items-center">
+      {look}
+    </a>
+  );
+}
+
+function Notes({ studentId, notes, waUntil }: { studentId: string; notes: ParentNote[]; waUntil: number | null }) {
+  const router = useRouter();
+  useWaPulse(waUntil !== null);
+  const last = notes.at(-1)?.id;
+  // تُفتح المحادثة على آخر رسالة، وتنزل إليها حين تصل
+  useEffect(() => {
+    if (last) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [last]);
+  // المهلة تتغيّر مع الوقت والصفحة مفتوحة
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 30_000);
+    return () => clearInterval(t);
+  }, [last]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const send = async () => {
@@ -462,12 +514,15 @@ function Notes({ studentId, notes }: { studentId: string; notes: ParentNote[] })
           const us = n.sender === "admin";
           return (
             <div key={n.id} className={`max-w-[86%] rounded-[20px] px-4 py-2.5 ${us ? "" : "justify-self-end"}`} style={us ? { background: "var(--c)", color: "#fff" } : { background: "#fff" }}>
+              {n.mime && <Attachment id={n.id} mime={n.mime} />}
               <p className="whitespace-pre-line [overflow-wrap:anywhere]">{n.message}</p>
               <div className="flex items-center gap-3">
                 <small className="flex-1">
-                  {us ? "الإدارة" : "ولي الأمر"}، {hijriDateTime(n.created_at)}
+                  {us ? "الإدارة" : "ولي الأمر"}
+                  {n.wa && " في واتساب"}، {hijriDateTime(n.created_at)}
+                  {n.wa === "failed" && <b className="block">لم تصل، أرسلها مرة أخرى</b>}
                 </small>
-                {us && (
+                {us && !n.wa && (
                   <Act className="min-h-9 text-[13px] font-bold underline" run={() => deleteParentNoteAdminAction(n.id, studentId)} done="حُذفت الرسالة">
                     احذفها
                   </Act>
@@ -477,6 +532,13 @@ function Notes({ studentId, notes }: { studentId: string; notes: ParentNote[] })
           );
         })}
       </div>
+      {waUntil !== null && now !== null && (
+        <p className="note mt-3.5">
+          {waUntil > now
+            ? `يصل ردك إلى واتساب حتى ${hijriDateTime(new Date(waUntil))}.`
+            : `${waUntil ? "مضت 24 ساعة على آخر رسالة منه في واتساب" : "لم يراسلنا في واتساب بعد"}، فيظهر ردك في بوابته فقط.`}
+        </p>
+      )}
       <div className="footb">
         <input className="inp m-0! flex-1" style={{ width: 0 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب لولي الأمر" aria-label="رسالة لولي الأمر" />
         <button type="button" className="btn flex-none!" disabled={!text.trim() || busy} onClick={send}>

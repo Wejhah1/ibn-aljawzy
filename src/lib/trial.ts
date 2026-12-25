@@ -18,6 +18,8 @@ export const TRIAL_PREFIX = "trial:";
 type Row = Record<string, unknown>;
 const ATT = `${TRIAL_PREFIX}overlay:attendance`;
 const PTS = `${TRIAL_PREFIX}overlay:points`;
+/** محادثة الطالب الوهمي في واتساب، انظر whatsapp-inbox.ts */
+export const TRIAL_NOTES = `${TRIAL_PREFIX}overlay:notes`;
 const READ_RPC = /\/rpc\/(public_|is_staff|is_admin)/;
 
 const json = (value: unknown, status = 200, headers?: HeadersInit) =>
@@ -70,6 +72,10 @@ function sample(id: string) {
   return 80 + Math.floor((h % 1000) ** 2 / 620);
 }
 
+/** رسائل مجد التي يطلبها الاستعلام */
+const majdNotes = async (url: URL) =>
+  (await readStore(TRIAL_NOTES)).filter((r) => ["id", "student_id", "sender", "is_read_by_admin", "is_read_by_parent"].every((c) => allows(url, c, String(r[c]))));
+
 /** يقبل eq و in فقط، وهي كل ما يستعمله الموقع لهذه الأعمدة */
 function allows(url: URL, column: string, value: unknown) {
   const f = url.searchParams.get(column);
@@ -102,6 +108,20 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
     const ids = url.searchParams.get("student_id")?.slice(4, -1).split(",") ?? [];
     if (day && ids.length)
       await writeStore(ATT, ids.map((s) => ({ key: `${day}:${s}`, value: { student_id: s, program_day_id: day, status: null } })));
+  }
+
+  if (table === "parent_notes") {
+    // محادثة مجد تُحفظ جانبًا، ورسائل غيره لا تتغيّر
+    if (method === "POST") {
+      const sent = JSON.parse(body || "[]");
+      const mine = (Array.isArray(sent) ? sent : [sent]).filter((r: Row) => r.student_id === MAJD);
+      if (mine.length)
+        await writeStore(TRIAL_NOTES, mine.map((r: Row) => ({ id: randomUUID(), sender_profile_id: null, is_read_by_admin: false, is_read_by_parent: false, created_at: new Date().toISOString(), ...r })).map((value: Row & { id: string }) => ({ key: value.id, value })));
+    } else {
+      const hit = await majdNotes(url);
+      if (hit.length && method === "PATCH") await writeStore(TRIAL_NOTES, hit.map((r) => ({ key: String(r.id), value: { ...r, ...JSON.parse(body) } })));
+      if (hit.length && method === "DELETE") await store(`?category=eq.${encodeURIComponent(TRIAL_NOTES)}&key=in.(${hit.map((r) => r.id).join(",")})`, { method: "DELETE" });
+    }
   }
 
   const single = headers.get("Accept")?.includes("vnd.pgrst.object");
@@ -140,6 +160,15 @@ async function overlay(url: URL, res: Response, accept = ""): Promise<Response> 
   else if (extra) {
     const list = await res.json();
     res = json(Array.isArray(list) ? insertMajd(list, extra, url) : list, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
+  }
+  if (table === "parent_notes") {
+    const rows = await res.json();
+    const mine = Array.isArray(rows) ? await majdNotes(url) : [];
+    const desc = url.searchParams.get("order")?.includes(".desc");
+    const out = [...(Array.isArray(rows) ? rows : []), ...mine.map((r) => ({ ...r, students: { full_name: "مجد" } }))] as Row[];
+    if (mine.length) out.sort((a, b) => (String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || Number(a.seq ?? 0) - Number(b.seq ?? 0)) * (desc ? -1 : 1));
+    const limit = Number(url.searchParams.get("limit") ?? 0);
+    return json(Array.isArray(rows) ? (limit ? out.slice(0, limit) : out) : rows, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
   }
   if (!["student_season_enrollments", "attendance_records", "point_transactions", "rpc/public_leaderboard"].includes(table)) return res;
   const data = await res.json();

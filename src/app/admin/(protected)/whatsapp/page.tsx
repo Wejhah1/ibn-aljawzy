@@ -74,6 +74,7 @@ export default async function WhatsappTrialPage() {
           <Section title="جرّبها من مكانها">
             <div className="list">
               <Row href="/teacher" start={<Sq icon="معلّم" />} title="سجّله غائبًا ثم أنهِ اليوم" sub="من شاشة المعلم، حلقة ابن باز" end={<Go />} />
+              <Row href={`/admin/students/${MAJD}?tab=notes`} start={<Sq icon="رسالة" />} title="رُدّ على ولي أمر مجد" sub="راسل الرقم التجريبي من جوالك، فتظهر هنا" end={<Go />} />
               <Row href={`/admin/students/${MAJD}`} start={<Sq icon="طالب" />} title="ملف مجد" sub="طالب وهمي في التجربة فقط" end={<Go />} />
               <Row href={`/admin/reports/view?scope=student&id=${MAJD}&kind=week`} start={<Sq icon="تقرير" />} title="تقرير مجد" sub="وتحته زر الإرسال" end={<Go />} />
             </div>

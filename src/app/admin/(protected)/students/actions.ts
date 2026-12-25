@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { MAJD } from "@/lib/trial-id";
+import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getDoc, putDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
 import { cleanText, composeFullName, toEnglishDigits } from "@/lib/text";
@@ -233,6 +235,16 @@ export async function sendParentNoteAdminAction(studentId: string, message: stri
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (studentId === MAJD) {
+    const { data: staff } = await supabase.rpc("is_staff");
+    if (!staff) return { error: "غير مصرّح" };
+    const r = await replyToMajd(message, user?.id ?? null);
+    if (r.error) return { error: r.error };
+    if (r.sent) {
+      revalidatePath(`/admin/students/${studentId}`);
+      return { error: undefined };
+    }
+  }
   const { error } = await supabase
     .from("parent_notes")
     .insert({ student_id: studentId, sender: "admin", sender_profile_id: user?.id, message, is_read_by_admin: true });

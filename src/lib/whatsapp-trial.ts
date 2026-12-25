@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getDoc, putDoc } from "@/lib/docs";
 import { isTrial } from "@/lib/trial";
 import { toInternationalPhone } from "@/lib/whatsapp";
+import { listWaNotes, markFailed, recordSent, saveIncoming, windowEnds, type Incoming } from "@/lib/whatsapp-inbox";
 
 /**
  * واتساب الرسمي في نسخة التجربة، من رقم Meta التجريبي. لا تأخذ دوال الإرسال رقمًا:
@@ -113,6 +114,50 @@ export async function saveWa(phone: string, token: string): Promise<void> {
   await putDoc(createAdminClient(), "whatsapp", "main", next);
 }
 
+const wamid = (sent: Json) => (sent.messages as { id?: string }[] | undefined)?.[0]?.id;
+/** الإرسال تمّ، فتعذّر حفظ نسخته لا يصح أن يظهر فشلًا فيُرسل مرتين */
+async function keep(sent: Json, message: string, by: string | null = null) {
+  const id = wamid(sent);
+  if (id) await recordSent(id, message, by).catch((e) => console.error("حفظ رسالة واتساب:", e));
+}
+
+/** ردّ الإدارة على ولي أمر مجد. خارج مهلة 24 ساعة لا يُرسل، ويُعاد sent=false ليُحفظ في البوابة فقط. */
+export async function replyToMajd(message: string, by: string | null): Promise<{ sent: boolean; error?: string }> {
+  if (!isTrial()) return { sent: false };
+  try {
+    const [s, notes] = await Promise.all([load(), listWaNotes()]);
+    if (!s?.token || !s.phoneId || windowEnds(notes) <= Date.now()) return { sent: false };
+    if (message.length > 4000) return { sent: false, error: "الرسالة طويلة، قسّمها" };
+    const done = await call(open(s.token), `${s.phoneId}/messages`, { messaging_product: "whatsapp", to: toInternationalPhone(s.phone), type: "text", text: { body: message } });
+    await keep(done, message, by);
+    return { sent: true };
+  } catch (e) {
+    console.error("ردّ واتساب:", e instanceof Error ? e.message : "خطأ");
+    return { sent: false, error: e instanceof WaError ? e.message : "تعذّر الإرسال، جرّب مرة أخرى" };
+  }
+}
+
+/** يقبل رسائل جوال التجربة وحده إلى الرقم المربوط، ويتجاهل ما سواها */
+export async function receiveFromMeta(body: unknown) {
+  const s = await load();
+  if (!s?.phoneId) return;
+  const me = toInternationalPhone(s.phone);
+  const entries = ((body as { entry?: { changes?: { value?: Json }[] }[] }).entry ?? []).flatMap((e) => e.changes ?? []);
+  for (const { value } of entries) {
+    if ((value?.metadata as { phone_number_id?: string } | undefined)?.phone_number_id !== s.phoneId) continue;
+    for (const m of (value?.messages ?? []) as Incoming[]) if (m.from === me) await saveIncoming(m);
+    for (const st of (value?.statuses ?? []) as { id: string; status: string }[]) if (st.status === "failed") await markFailed(st.id);
+  }
+}
+
+export async function fetchMedia(id: string, range: string | null) {
+  const s = await load();
+  if (!s?.token) return null;
+  const token = open(s.token);
+  const { url } = await call(token, encodeURIComponent(id));
+  return fetch(String(url), { cache: "no-store", headers: { Authorization: `Bearer ${token}`, ...(range ? { Range: range } : {}) } });
+}
+
 /** يرسل رسالة من رسائل المجمع إلى جوال التجربة وحده */
 export async function sendToMajd(name: TemplateName, vars: Record<string, string>, image?: Blob): Promise<SendResult> {
   if (!isTrial()) return { error: "متاح في نسخة التجربة فقط" };
@@ -134,15 +179,17 @@ export async function sendToMajd(name: TemplateName, vars: Record<string, string
     const t = list.find((x) => x.name === name);
     if (!t) return { error: "هذا النص غير موجود عند Meta" };
     const head = { messaging_product: "whatsapp", to: toInternationalPhone(s.phone) };
+    const text = (t.components.find((c) => c.type === "BODY")?.text ?? "").replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m);
     if (t.status === "APPROVED") {
       const components: Json[] = [{ type: "body", parameters: Object.entries(vars).map(([parameter_name, text]) => ({ type: "text", parameter_name, text })) }];
       if (media) components.unshift({ type: "header", parameters: [{ type: "image", image: { id: media.id } }] });
-      await call(token, `${s.phoneId}/messages`, { ...head, type: "template", template: { name, language: { code: "ar" }, components } });
+      const done = await call(token, `${s.phoneId}/messages`, { ...head, type: "template", template: { name, language: { code: "ar" }, components } });
+      await keep(done, text);
       return {};
     }
     // لم يُعتمد النص بعد: رسالة عادية، يسلّمها واتساب إن راسل الأب الرقم خلال 24 ساعة
-    const text = (t.components.find((c) => c.type === "BODY")?.text ?? "").replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m);
-    await call(token, `${s.phoneId}/messages`, media ? { ...head, type: "image", image: { id: media.id, caption: text } } : { ...head, type: "text", text: { body: text } });
+    const done = await call(token, `${s.phoneId}/messages`, media ? { ...head, type: "image", image: { id: media.id, caption: text } } : { ...head, type: "text", text: { body: text } });
+    await keep(done, text);
     return { note: "Meta لم تعتمد هذا النص بعد، فتصلك الرسالة فقط إن راسلت الرقم التجريبي خلال آخر 24 ساعة." };
   } catch (e) {
     console.error("واتساب التجربة:", e instanceof Error ? e.message : "خطأ");

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { todayRiyadh } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
+import { MAJD } from "@/lib/trial-id";
+import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
 import { notifyAttendanceUpdate, notifyBadgeAwarded } from "@/app/admin/notifications-actions";
@@ -196,6 +198,16 @@ export async function quickSendNoteAction(studentId: string, message: string) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (studentId === MAJD) {
+    const { data: staff } = await supabase.rpc("is_staff");
+    if (!staff) return { error: "غير مصرّح" };
+    const r = await replyToMajd(trimmed, user?.id ?? null);
+    if (r.error) return { error: r.error };
+    if (r.sent) {
+      revalidatePath(`/admin/students/${studentId}`);
+      return { error: undefined };
+    }
+  }
   const { error } = await supabase
     .from("parent_notes")
     .insert({ student_id: studentId, sender: "admin", sender_profile_id: user?.id, message: trimmed, is_read_by_admin: true });

@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { isTrial } from "@/lib/trial";
+import { MAJD } from "@/lib/trial-id";
+import { listWaNotes, windowEnds } from "@/lib/whatsapp-inbox";
 import { createClient } from "@/lib/supabase/server";
 import { getDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
@@ -6,8 +9,9 @@ import { getProgramInfo } from "@/lib/settings";
 import { buildWaMeLink, DEFAULT_WHATSAPP_TEMPLATES, fillTemplate } from "@/lib/whatsapp";
 import { StudentProfileClient } from "./student-profile-client";
 
-export default async function StudentProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function StudentProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
+  const toNotes = (await searchParams).tab === "notes";
   const supabase = await createClient();
 
   const [
@@ -70,6 +74,9 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
     attendanceBySeasonStatus[a.season_id][a.status] = (attendanceBySeasonStatus[a.season_id][a.status] ?? 0) + 1;
   }
 
+  const wa = isTrial() && id === MAJD ? await listWaNotes() : null;
+  const waOf = new Map(wa?.map((n) => [n.id, n]));
+
   const unread = !!parentNotes?.some((n) => n.sender === "parent" && !n.is_read_by_admin);
   if (unread) {
     await supabase.from("parent_notes").update({ is_read_by_admin: true }).eq("student_id", id).eq("sender", "parent");
@@ -78,7 +85,7 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
   return (
     <StudentProfileClient
       juz={extra?.juz ?? null}
-      unread={unread}
+      unread={unread || toNotes}
       whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, program: program.program_name, mosque: program.mosque_name }))}
       student={student}
       enrollments={enrollments ?? []}
@@ -93,7 +100,8 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
       allBadges={allBadges ?? []}
       allFlags={allFlags ?? []}
       studentFlags={studentFlags ?? []}
-      parentNotes={parentNotes ?? []}
+      parentNotes={(parentNotes ?? []).map((n) => ({ ...n, wa: waOf.get(n.id)?.wa, mime: waOf.get(n.id)?.media?.mime }))}
+      waUntil={wa && windowEnds(wa)}
       pointTransactions={pointTransactions ?? []}
     />
   );
