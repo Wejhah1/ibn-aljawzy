@@ -87,8 +87,8 @@ export default async function WhatsappTrialPage() {
           {!receiving && (
             <Section title="استقبال الردود">
               <div className="list">
-                <CopyRow title="رابط الاستقبال" sub="الصقه في خانة Callback URL عند Meta" value={hook} />
-                <CopyRow title="كلمة التحقق" sub="الصقها في خانة Verify token" value={hookKey()} />
+                <CopyRow title="رابط الاستقبال" sub="الصقه في الخانة الأولى عند Meta، «عنوان URL»" value={hook} />
+                <CopyRow title="كلمة التحقق" sub="الصقها في الخانة الثانية، «تحقق من الرمز»" value={hookKey()} />
               </div>
             </Section>
           )}
