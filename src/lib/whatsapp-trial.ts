@@ -29,13 +29,13 @@ type Json = Record<string, unknown>;
 const API = process.env.WHATSAPP_API_BASE || "https://graph.facebook.com/v26.0";
 
 const secret = () => createHash("sha256").update(`wa:${process.env.SUPABASE_SERVICE_ROLE_KEY}`).digest();
-function seal(text: string) {
+export function seal(text: string) {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", secret(), iv);
   const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
 }
-function open(sealed: string) {
+export function open(sealed: string) {
   const b = Buffer.from(sealed, "base64");
   const d = createDecipheriv("aes-256-gcm", secret(), b.subarray(0, 12));
   d.setAuthTag(b.subarray(12, 28));
@@ -65,6 +65,7 @@ async function call(token: string, path: string, body?: Json | FormData): Promis
 }
 
 const load = () => getDoc<Saved>(createAdminClient(), "whatsapp", "main");
+export const trialPhone = async () => (await load())?.phone ?? null;
 
 export interface WaState {
   phone: string | null;

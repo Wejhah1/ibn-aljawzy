@@ -4,12 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { buildReport } from "@/lib/reports";
 import { isTrial } from "@/lib/trial";
 import { MAJD } from "@/lib/trial-id";
+import { getSmsState } from "@/lib/sms";
 import { getWaState } from "@/lib/whatsapp-trial";
 import { Go, Row, Section, Sq } from "@/components/id/ui";
 import type { IconName } from "@/lib/id/icons";
 import { hookKey, listWaNotes } from "@/lib/whatsapp-inbox";
 import { CopyRow } from "./copy-row";
 import { ConnectForm } from "./connect-form";
+import { SmsForm } from "./sms-form";
 import { SendRow, type ReportToSend } from "./send-buttons";
 
 const STATE: Record<string, string> = { APPROVED: "معتمدة", PENDING: "تنتظر اعتماد Meta", REJECTED: "رفضتها Meta", PAUSED: "أوقفتها Meta مؤقتًا" };
@@ -40,7 +42,8 @@ export default async function WhatsappTrialPage() {
       </main>
     );
 
-  const [week, month, exam, all] = await Promise.all([
+  const [sms, week, month, exam, all] = await Promise.all([
+    getSmsState(),
     buildReport(db, { scope: "student", kind: "week", id: MAJD }),
     buildReport(db, { scope: "student", kind: "month", id: MAJD }),
     buildReport(db, { scope: "student", kind: "exam", id: MAJD }),
@@ -92,6 +95,12 @@ export default async function WhatsappTrialPage() {
               </div>
             </Section>
           )}
+          <Section title="رمز التحقق برسالة نصية">
+            <p className="mb-3 text-[15px]" style={{ color: "var(--soft)" }}>
+              {sms.problem ?? (sms.connected ? `مربوط، والرصيد ${sms.balance ?? "غير معروف"}` : "الرمز يصل في واتساب حتى تربط Authentica")}
+            </p>
+            <SmsForm connected={sms.connected} />
+          </Section>
           <Section title="الربط">
             <p className="mb-3 text-[15px]" style={{ color: "var(--soft)" }}>
               مربوط بالرقم <bdi dir="ltr">{wa.number}</bdi>

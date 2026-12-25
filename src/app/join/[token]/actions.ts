@@ -11,7 +11,7 @@ import { AGES, MEMORIZED } from "@/lib/registration-options";
 const MOBILE = /^05\d{8}$/;
 
 /** يرسل رمز التأكد إلى جوال ولي الأمر. ready: لا حاجة إلى رمز، فأرسل الطلب. */
-export async function askCodeAction(token: string, phone: string): Promise<{ ready?: boolean; sent?: boolean; note?: string }> {
+export async function askCodeAction(token: string, phone: string): Promise<{ ready?: boolean; sent?: boolean; sms?: boolean; note?: string }> {
   if (!otpOn()) return { ready: true };
   if (!MOBILE.test(String(phone))) return { note: "رقم الجوال عشرة أرقام ويبدأ بـ 05" };
   if (isJoinProof((await cookies()).get(JOIN_COOKIE)?.value, phone)) return { ready: true };

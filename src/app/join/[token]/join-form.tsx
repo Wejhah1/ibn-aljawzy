@@ -22,6 +22,7 @@ export function JoinForm({ token }: { token: string }) {
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sms, setSms] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (step >= 0) box.current?.querySelector<HTMLElement>("input,h1")?.focus({ preventScroll: true });
@@ -49,6 +50,7 @@ export function JoinForm({ token }: { token: string }) {
       return setError(r.note ?? "تعذّر إرسال الرمز");
     }
     setCode("");
+    setSms(!!r.sms);
     setAsked((n) => n + 1);
     if (step === 3) next();
   };
@@ -127,7 +129,7 @@ export function JoinForm({ token }: { token: string }) {
             <p>
               {step === 4 ? (
                 <>
-                  أرسلناه في واتساب إلى <span dir="ltr">{phone}</span>
+                  أرسلناه في {sms ? "رسالة نصية" : "واتساب"} إلى <span dir="ltr">{phone}</span>
                 </>
               ) : step ? (
                 "عليه يصلك الرد وتقارير ابنك"

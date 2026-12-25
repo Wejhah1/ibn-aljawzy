@@ -12,6 +12,7 @@ export default function ParentLoginPage() {
   const [code, setCode] = useState("");
   /** رقم آخر طلب للرمز، 0 قبل طلبه */
   const [asked, setAsked] = useState(0);
+  const [sms, setSms] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
@@ -24,6 +25,7 @@ export default function ParentLoginPage() {
       if (!r) return;
       if (r.error) return setError(r.error);
       setCode("");
+      setSms(!!r.sms);
       setNote(r.sent ? "" : (r.note ?? NET));
       setAsked((n) => n + 1);
     });
@@ -58,7 +60,7 @@ export default function ParentLoginPage() {
             </p>
           ) : (
             <p>
-              أرسلناه في واتساب إلى <span dir="ltr">{phone}</span>
+              أرسلناه في {sms ? "رسالة نصية" : "واتساب"} إلى <span dir="ltr">{phone}</span>
             </p>
           )}
           <CodeField value={code} onChange={setCode} />

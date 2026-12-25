@@ -13,6 +13,7 @@ import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { isTrial } from "@/lib/trial";
 import { MAJD } from "@/lib/trial-id";
 import type { Tasmee } from "@/lib/tasmee";
+import { saveSmsKey } from "@/lib/sms";
 import { saveWa, sendToMajd, type SendResult } from "@/lib/whatsapp-trial";
 
 async function guard(who: "is_staff" | "is_admin") {
@@ -51,6 +52,19 @@ export async function saveWaAction(phone: string, token: string): Promise<{ erro
     await saveWa(p, t);
     await fillMajd(db);
     revalidatePath("/", "layout");
+    return {};
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveSmsAction(key: string): Promise<{ error?: string }> {
+  try {
+    await guard("is_admin");
+    const k = String(key ?? "").trim();
+    if (!/^[\x21-\x7e]{20,300}$/.test(k)) return { error: "المفتاح ناقص أو فيه مسافات، انسخه كاملًا" };
+    await saveSmsKey(k);
+    revalidatePath("/admin/whatsapp");
     return {};
   } catch (e) {
     return fail(e);

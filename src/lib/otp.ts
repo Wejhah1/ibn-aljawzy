@@ -8,6 +8,7 @@ import { lastDigits } from "@/lib/phone";
 import { toEnglishDigits } from "@/lib/text";
 import { isTrial } from "@/lib/trial";
 import { prepareCode } from "@/lib/whatsapp-trial";
+import { prepareSms } from "@/lib/sms";
 
 /**
  * رمز التحقق من جوال ولي الأمر. يعمل في نسخة التجربة فقط إلى أن يُربط رقم المجمع،
@@ -15,13 +16,14 @@ import { prepareCode } from "@/lib/whatsapp-trial";
  */
 export const otpOn = () => isTrial();
 
-/** login و join يصلان بواتساب، و desk تعطيه الإدارة لمن لا يصله */
+/** login و join يصلان برسالة نصية، أو بواتساب إلى أن تُربط، و desk تعطيه الإدارة لمن لا يصله */
 type Purpose = "login" | "join" | "desk";
 interface Code {
   id: string;
   hash: string;
   exp: number;
   at: number;
+  sms: boolean;
 }
 const MINUTE = 60_000;
 const TRIES = 5;
@@ -39,32 +41,34 @@ async function take(prefix: string, max: number) {
   return false;
 }
 
-async function create(purpose: Purpose, phone: string, minutes: number) {
+async function create(purpose: Purpose, phone: string, minutes: number, sms = false) {
   const db = createAdminClient();
   const key = keyOf(purpose, phone);
   const today = `${key}:${todayRiyadh()}:`;
   for (const d of await listDocs(db, "otp", { prefix: `${key}:` })) if (!d.key.startsWith(today)) await deleteDoc(db, "otp", d.key);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const id = randomBytes(6).toString("hex");
-  await putDoc(db, "otp", key, { id, hash: mac(`otp:${key}:${id}:${code}`), exp: Date.now() + minutes * MINUTE, at: Date.now() } satisfies Code);
+  await putDoc(db, "otp", key, { id, hash: mac(`otp:${key}:${id}:${code}`), exp: Date.now() + minutes * MINUTE, at: Date.now(), sms } satisfies Code);
   return code;
 }
 
-/** يرسل رمزًا إلى واتساب. sent=false مع سبب مفهوم إن لم يمكن الإرسال. */
-export async function sendCode(purpose: "login" | "join", phone: string): Promise<{ sent: boolean; note?: string }> {
+/** يرسل رمزًا إلى الجوال. sent=false مع سبب مفهوم إن لم يمكن الإرسال. */
+export async function sendCode(purpose: "login" | "join", phone: string): Promise<{ sent: boolean; sms?: boolean; note?: string }> {
   try {
     const db = createAdminClient();
     const key = keyOf(purpose, phone);
     const last = await getDoc<Code>(db, "otp", key);
-    if (last && Date.now() - last.at < MINUTE) return { sent: true };
-    const ready = await prepareCode(phone);
+    if (last && Date.now() - last.at < MINUTE) return { sent: true, sms: last.sms };
+    const text = await prepareSms(purpose, phone);
+    const sms = !!text;
+    const ready = text ?? (await prepareCode(phone));
     if (!ready.send) return { sent: false, note: ready.error };
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "";
     if (!(await take(`ip:${mac(`ip:${ip}`).slice(0, 16)}:${todayRiyadh()}:`, PER_NETWORK)) || !(await take(`${key}:${todayRiyadh()}:`, SENDS_PER_DAY)))
       return { sent: false, note: "أرسلنا رموزًا كثيرة اليوم. جرّب غدًا، أو تواصل مع الإدارة" };
-    const code = await create(purpose, phone, 10);
+    const code = await create(purpose, phone, 10, sms);
     const error = await ready.send(code);
-    if (!error) return { sent: true };
+    if (!error) return { sent: true, sms };
     await deleteDoc(db, "otp", key);
     return { sent: false, note: error };
   } catch (e) {

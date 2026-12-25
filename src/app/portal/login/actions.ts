@@ -25,7 +25,7 @@ async function enter(phone: string, verified: boolean): Promise<never> {
 }
 
 /** يرسل الرمز، أو يدخل مباشرة ما دام الرمز غير مفعّل */
-export async function startLoginAction(raw: string): Promise<{ error?: string; sent?: boolean; note?: string }> {
+export async function startLoginAction(raw: string): Promise<{ error?: string; sent?: boolean; sms?: boolean; note?: string }> {
   const { phone, error } = await findGuardian(raw);
   if (!phone) return { error };
   if (!otpOn()) return enter(phone, false);
