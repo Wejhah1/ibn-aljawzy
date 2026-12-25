@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { motion } from "framer-motion";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,8 +41,6 @@ const TONE_STYLE: Record<string, { fg: string; bg: string }> = {
   "group-6": { fg: "var(--color-group-6-fg)", bg: "var(--color-group-6-bg)" },
 };
 
-const listVariants = { hidden: {}, show: { transition: { staggerChildren: 0.04 } } };
-const itemVariants = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.2, 0, 0, 1] as const } } };
 
 export function CirclesPageClient({
   circles,
@@ -91,7 +88,7 @@ export function CirclesPageClient({
           <Plus size={14} /> حلقة جديدة
         </Button>
       </div>
-      <motion.div variants={listVariants} initial="hidden" animate="show" className="space-y-(--space-3) mb-(--space-8)">
+      <div className="space-y-(--space-3) mb-(--space-8)">
         {circles.length === 0 && (
           <Card>
             <CardDescription>لا توجد حلقات بعد.</CardDescription>
@@ -100,7 +97,7 @@ export function CirclesPageClient({
         {circles.map((circle) => {
           const tone = TONE_STYLE[circle.color_token] ?? TONE_STYLE["group-1"];
           return (
-            <motion.div key={circle.id} variants={itemVariants}>
+            <div key={circle.id}>
               <Card className="flex items-center justify-between gap-(--space-3) flex-wrap">
                 <div className="flex items-center gap-(--space-3)">
                   <div
@@ -151,10 +148,10 @@ export function CirclesPageClient({
                   </button>
                 </div>
               </Card>
-            </motion.div>
+            </div>
           );
         })}
-      </motion.div>
+      </div>
 
       {/* المجموعات */}
       <div className="flex items-center justify-between mb-(--space-4)">
@@ -165,7 +162,7 @@ export function CirclesPageClient({
           <Plus size={14} /> مجموعة جديدة
         </Button>
       </div>
-      <motion.div variants={listVariants} initial="hidden" animate="show" className="grid sm:grid-cols-2 gap-(--space-2)">
+      <div className="grid sm:grid-cols-2 gap-(--space-2)">
         {groups.length === 0 && (
           <Card className="sm:col-span-2">
             <CardDescription>لا توجد مجموعات بعد.</CardDescription>
@@ -174,9 +171,8 @@ export function CirclesPageClient({
         {groups.map((group) => {
           const tone = TONE_STYLE[group.color_token] ?? TONE_STYLE["group-1"];
           return (
-            <motion.div
+            <div
               key={group.id}
-              variants={itemVariants}
               className="flex items-center justify-between rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) py-(--space-3)"
             >
               <div className="flex items-center gap-(--space-2)">
@@ -207,10 +203,10 @@ export function CirclesPageClient({
                   <Trash2 size={13} />
                 </button>
               </div>
-            </motion.div>
+            </div>
           );
         })}
-      </motion.div>
+      </div>
 
       {newCircleOpen && <CircleFormModal seasonId={currentSeasonId} onClose={() => setNewCircleOpen(false)} />}
       {editCircle && <CircleFormModal circle={editCircle} onClose={() => setEditCircle(null)} />}

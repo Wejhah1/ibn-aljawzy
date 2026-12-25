@@ -1,125 +1,96 @@
 "use client";
 
 import { useActionState } from "react";
+import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { StudentIdFields, StudentNameFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
 import { createStudentAction, type FormState } from "../actions";
-import { Card } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { StudentIdentityFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
 
-interface Group {
-  id: string;
-  name: string;
-}
-interface Circle {
+interface Named {
   id: string;
   name: string;
 }
 
-export function NewStudentForm({
-  currentSeason,
-  circles,
-  groups,
-}: {
-  currentSeason: { id: string; name: string } | null;
-  circles: Circle[];
-  groups: Group[];
-}) {
+/** ما لا بد منه أولًا، والباقي مطوي */
+export function NewStudentForm({ currentSeason, circles, groups }: { currentSeason: Named | null; circles: Named[]; groups: Named[] }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createStudentAction, null);
-
   return (
-    <Card>
-      <form action={formAction} className="space-y-(--space-4)">
-        <StudentIdentityFields autoFocus />
+    <form action={formAction} className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
+      <div className="wcard space-y-(--space-4)">
+        <StudentNameFields autoFocus />
         <div>
-          <Label htmlFor="personal_number">الرقم الشخصي للطالب <span className="text-ink-faint font-normal">(اختياري)</span></Label>
-          <Input id="personal_number" name="personal_number" dir="ltr" onInput={convertDigitsOnInput} />
+          <Label htmlFor="guardian_phone">جوال ولي الأمر</Label>
+          <Input id="guardian_phone" name="guardian_phone" required dir="ltr" inputMode="tel" placeholder="05xxxxxxxx" onInput={convertDigitsOnInput} />
+          <p className="mt-1 text-[13px]" style={{ color: "var(--soft)" }}>
+            به يدخل والده إلى البوابة.
+          </p>
         </div>
-
-        <div className="pt-(--space-2) border-t border-line">
-          <p className="text-[13px] font-bold text-ink mt-(--space-4) mb-(--space-3)">بيانات ولي الأمر</p>
-          <div className="grid sm:grid-cols-2 gap-(--space-3)">
+        {currentSeason && (
+          <div>
+            <input type="hidden" name="season_id" value={currentSeason.id} />
+            <Label htmlFor="circle_id">الحلقة</Label>
+            <Select id="circle_id" name="circle_id">
+              <option value="">بلا حلقة الآن</option>
+              {sortCircles(circles).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {circleStyle(c.name).short}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </div>
+      <details className="wcard">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between font-bold">
+          بيانات أخرى <span className="pill">اختياري</span>
+        </summary>
+        <div className="mt-3 space-y-(--space-4)">
+          <div className="grid gap-(--space-3) sm:grid-cols-2">
             <div>
               <Label htmlFor="guardian_name">اسم ولي الأمر</Label>
               <Input id="guardian_name" name="guardian_name" />
             </div>
             <div>
               <Label htmlFor="guardian_relation">صلة القرابة</Label>
-              <Input id="guardian_relation" name="guardian_relation" placeholder="الأب، الأم، ..." />
+              <Input id="guardian_relation" name="guardian_relation" placeholder="الأب، الأم" />
             </div>
           </div>
-          <div className="mt-(--space-3)">
-            <Label htmlFor="guardian_phone">جوال ولي الأمر (لدخول بوابة ولي الأمر)</Label>
-            <Input
-              id="guardian_phone"
-              name="guardian_phone"
-              required
-              dir="ltr"
-              inputMode="tel"
-              placeholder="05xxxxxxxx"
-              onInput={convertDigitsOnInput}
-            />
-          </div>
-        </div>
-
-        {currentSeason && (
-          <div className="pt-(--space-2) border-t border-line">
-            <p className="text-[13px] font-bold text-ink mt-(--space-4) mb-(--space-3)">التسجيل في {currentSeason.name}</p>
-            <input type="hidden" name="season_id" value={currentSeason.id} />
-            <div className="grid sm:grid-cols-2 gap-(--space-3)">
-              <div>
-                <Label htmlFor="circle_id">الحلقة</Label>
-                <select
-                  id="circle_id"
-                  name="circle_id"
-                  className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-                >
-                  <option value="">بدون حلقة</option>
-                  {circles.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="group_id">المجموعة</Label>
-                <select
-                  id="group_id"
-                  name="group_id"
-                  className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-                >
-                  <option value="">بدون مجموعة</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {currentSeason && groups.length > 0 && (
+            <div>
+              <Label htmlFor="group_id">المجموعة</Label>
+              <Select id="group_id" name="group_id">
+                <option value="">بلا مجموعة</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
             </div>
+          )}
+          <StudentIdFields />
+          <div>
+            <Label htmlFor="personal_number">الرقم الشخصي للطالب</Label>
+            <Input id="personal_number" name="personal_number" dir="ltr" onInput={convertDigitsOnInput} />
           </div>
-        )}
-
-        <div className="pt-(--space-2) border-t border-line">
-          <div className="mt-(--space-4)">
+          <div>
             <Label htmlFor="address">العنوان</Label>
             <Input id="address" name="address" />
           </div>
-          <div className="mt-(--space-3)">
+          <div>
             <Label htmlFor="notes">ملاحظات</Label>
             <Textarea id="notes" name="notes" rows={3} />
           </div>
         </div>
-
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-
-        <div className="flex justify-end pt-(--space-2)">
-          <Button type="submit" disabled={pending}>
-            {pending ? "جارِ الحفظ..." : "حفظ الطالب"}
-          </Button>
-        </div>
-      </form>
-    </Card>
+      </details>
+      {state?.error && (
+        <p className="font-bold" role="alert" style={{ color: "var(--red)" }}>
+          {state.error}
+        </p>
+      )}
+      <button type="submit" className="btn w" style={{ minHeight: 56 }} disabled={pending}>
+        {pending ? "لحظة" : "أضف الطالب"}
+      </button>
+    </form>
   );
 }

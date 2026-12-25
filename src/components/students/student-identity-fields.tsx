@@ -29,37 +29,42 @@ export interface StudentIdentityDefaults {
   nationality?: string | null;
 }
 
-/**
- * حقول هوية الطالب بنفس ترتيب نموذج التسجيل:
- * الاسم الأول / الثاني / العائلة، الجنسية، رقم الهوية (اختياري، نوعه يُستنتج تلقائياً)، تاريخ الميلاد.
- */
-export function StudentIdentityFields({ defaults, autoFocus }: { defaults?: StudentIdentityDefaults; autoFocus?: boolean }) {
+interface Props {
+  defaults?: StudentIdentityDefaults;
+  autoFocus?: boolean;
+}
+
+/** الاسم الأول والثاني والعائلة */
+export function StudentNameFields({ defaults, autoFocus }: Props) {
   // الطلاب القدامى بلا أجزاء اسم: نقسّم الاسم الكامل كقيمة مبدئية
   const parts =
     defaults?.first_name || defaults?.family_name
       ? { first: defaults.first_name ?? "", father: defaults.father_name ?? "", family: defaults.family_name ?? "" }
       : splitFullName(defaults?.full_name ?? "");
+  return (
+    <div className="grid sm:grid-cols-3 gap-(--space-3)">
+      <div>
+        <Label htmlFor="first_name">الاسم الأول</Label>
+        <Input id="first_name" name="first_name" required autoFocus={autoFocus} defaultValue={parts.first} />
+      </div>
+      <div>
+        <Label htmlFor="father_name">الاسم الثاني</Label>
+        <Input id="father_name" name="father_name" defaultValue={parts.father} />
+      </div>
+      <div>
+        <Label htmlFor="family_name">اسم العائلة</Label>
+        <Input id="family_name" name="family_name" defaultValue={parts.family} />
+      </div>
+    </div>
+  );
+}
 
+/** الجنسية وتاريخ الميلاد ورقم الهوية (اختياري، ونوعه يُستنتج من الرقم) */
+export function StudentIdFields({ defaults }: Props) {
   const [idType, setIdType] = useState<IdType>((defaults?.id_type as IdType) || "iqama");
   const [typeTouched, setTypeTouched] = useState(Boolean(defaults?.national_id));
-
   return (
     <>
-      <div className="grid sm:grid-cols-3 gap-(--space-3)">
-        <div>
-          <Label htmlFor="first_name">الاسم الأول</Label>
-          <Input id="first_name" name="first_name" required autoFocus={autoFocus} defaultValue={parts.first} />
-        </div>
-        <div>
-          <Label htmlFor="father_name">الاسم الثاني</Label>
-          <Input id="father_name" name="father_name" defaultValue={parts.father} />
-        </div>
-        <div>
-          <Label htmlFor="family_name">اسم العائلة</Label>
-          <Input id="family_name" name="family_name" defaultValue={parts.family} />
-        </div>
-      </div>
-
       <div className="grid sm:grid-cols-2 gap-(--space-3)">
         <div>
           <Label htmlFor="nationality">الجنسية</Label>
@@ -116,6 +121,15 @@ export function StudentIdentityFields({ defaults, autoFocus }: { defaults?: Stud
           النوع يُحدَّد تلقائياً من الرقم: 1 هوية وطنية، 2 إقامة، 3/4 رقم حدود، وجود أحرف = جواز.
         </p>
       </div>
+    </>
+  );
+}
+
+export function StudentIdentityFields(props: Props) {
+  return (
+    <>
+      <StudentNameFields {...props} />
+      <StudentIdFields {...props} />
     </>
   );
 }

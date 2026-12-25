@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import * as XLSX from "xlsx";
+const loadXlsx = () => import("xlsx");
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -137,6 +137,7 @@ export function ImportClient({
   const handleFile = async (f: File) => {
     reset();
     try {
+      const XLSX = await loadXlsx();
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
       const sheets = wb.SheetNames.map((name) => {
         const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: "" });
@@ -258,6 +259,7 @@ export function ImportClient({
 
   // ---------------- القوالب والتقارير ----------------
   const downloadTemplate = async () => {
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     wb.Workbook = { Views: [{ RTL: true }] };
 
@@ -319,7 +321,7 @@ export function ImportClient({
     XLSX.writeFile(wb, mode === "new" ? "قالب_استيراد_طلاب_جدد.xlsx" : "قالب_تحديث_بيانات_الطلاب.xlsx");
   };
 
-  const downloadReport = () => {
+  const downloadReport = async () => {
     if (!report) return;
     const errorByRow = new Map(report.errors.map((e) => [e.row, e.message]));
     const skippedByRow = new Map(report.skipped.map((e) => [e.row, e.message]));
@@ -345,6 +347,7 @@ export function ImportClient({
       ];
     });
     const header = ["الصف في الملف", "النتيجة", "الكود", "الاسم", "الجوال", "رقم الهوية", "نوع الهوية", "الميلاد", "الجنسية", "الحلقة", "ملاحظات الفحص"];
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     wb.Workbook = { Views: [{ RTL: true }] };
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);

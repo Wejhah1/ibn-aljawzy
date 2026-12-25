@@ -171,16 +171,18 @@ export async function updateEnrollmentAction(_prev: FormState, formData: FormDat
 
 export async function dropoutStudentAction(studentId: string, reason: string) {
   const supabase = await createClient();
-  await supabase.rpc("mark_student_dropped_out", { p_student_id: studentId, p_reason: reason });
+  const { error } = await supabase.rpc("mark_student_dropped_out", { p_student_id: studentId, p_reason: reason });
   revalidatePath(`/admin/students/${studentId}`);
   revalidatePath("/admin/students");
+  return { error: error?.message };
 }
 
 export async function returnStudentAction(studentId: string) {
   const supabase = await createClient();
-  await supabase.rpc("mark_student_returned", { p_student_id: studentId });
+  const { error } = await supabase.rpc("mark_student_returned", { p_student_id: studentId });
   revalidatePath(`/admin/students/${studentId}`);
   revalidatePath("/admin/students");
+  return { error: error?.message };
 }
 
 export async function awardAchievementAction(studentId: string, seasonId: string, achievementId: string) {
@@ -254,10 +256,10 @@ export async function deleteStudentAction(studentId: string) {
 
 export async function bulkDropoutAction(studentIds: string[], reason: string) {
   const supabase = await createClient();
-  for (const id of studentIds) {
-    await supabase.rpc("mark_student_dropped_out", { p_student_id: id, p_reason: reason });
-  }
+  const res = await Promise.all(studentIds.map((id) => supabase.rpc("mark_student_dropped_out", { p_student_id: id, p_reason: reason })));
   revalidatePath("/admin/students");
+  const bad = res.filter((r) => r.error).length;
+  return { error: bad ? `لم يُسجَّل انقطاع ${bad} من ${studentIds.length}، جرّب مرة أخرى` : undefined };
 }
 
 export async function bulkDeleteStudentsAction(studentIds: string[]) {
@@ -268,7 +270,7 @@ export async function bulkDeleteStudentsAction(studentIds: string[]) {
     if (error) errors.push(error.message);
   }
   revalidatePath("/admin/students");
-  return { errors };
+  return { error: errors.length ? `لم يُحذف ${errors.length} من ${studentIds.length}، جرّب مرة أخرى` : undefined };
 }
 
 export async function setJuzAction(studentId: string, juz: number): Promise<{ error?: string }> {

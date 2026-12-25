@@ -1,19 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { studentSearchFilter, toEnglishDigits } from "@/lib/text";
-import { Card, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import Link from "next/link";
-import { Search } from "lucide-react";
+import { Go, Icon, Row, Sq, STATUS, type Status } from "@/components/id/ui";
 import { hijriFull } from "@/lib/date";
-
-const STATUS_LABEL: Record<string, { label: string; tone: "success" | "danger" | "warning" | "info" }> = {
-  present: { label: "حاضر", tone: "success" },
-  absent: { label: "غائب", tone: "danger" },
-  late: { label: "متأخر", tone: "warning" },
-  excused: { label: "بعذر", tone: "info" },
-};
+import { nDays } from "@/lib/id/words";
 
 export default async function AbsenceSearchPage({
   searchParams,
@@ -63,73 +52,44 @@ export default async function AbsenceSearchPage({
     }
   }
 
+  const missed = records.filter((r) => r.status === "absent").length;
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[700px] mx-auto">
-      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">بحث الغياب</h1>
-
-      <form method="get" className="mb-(--space-6)">
-        <Card className="flex gap-(--space-3)">
-          <div className="relative flex-1">
-            <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint" />
-            <Input name="q" defaultValue={q} placeholder="اسم الطالب أو الكود" className="pr-9" autoFocus />
-          </div>
-          <Button type="submit">بحث</Button>
-        </Card>
+    <main className="pad" style={{ maxWidth: 760 }}>
+      <form method="get" className="flex gap-2">
+        <label className="srch flex-1">
+          <Icon name="بحث" size={20} />
+          <input type="search" name="q" defaultValue={q} placeholder="ابحث باسم الطالب أو رقمه" enterKeyHint="search" />
+        </label>
+        <button type="submit" className="btn px-5!" style={{ borderRadius: 18 }}>
+          بحث
+        </button>
       </form>
 
       {candidates.length > 1 && (
-        <div className="space-y-(--space-2) mb-(--space-4)">
-          <CardDescription>وُجد {candidates.length} طالب مطابق، اختر الطالب:</CardDescription>
+        <div className="list mt-4">
           {candidates.map((c) => (
-            <Link key={c.id} href={`/admin/absence-search?q=${encodeURIComponent(q)}&id=${c.id}`}>
-              <Card className="flex items-center justify-between py-(--space-3) hover:bg-surface-sunken transition-colors">
-                <p className="font-bold text-ink">{c.full_name}</p>
-                <Badge tone="neutral">#{c.code}</Badge>
-              </Card>
-            </Link>
+            <Row key={c.id} href={`/admin/absence-search?id=${c.id}`} start={<Sq icon="طالب" />} title={c.full_name} sub={`رقم ${c.code}`} end={<Go />} />
           ))}
         </div>
       )}
-
-      {(q.trim() || id) && !student && candidates.length === 0 && (
-        <Card>
-          <CardDescription>لم يُعثر على طالب مطابق.</CardDescription>
-        </Card>
-      )}
+      {!q.trim() && !id && <p className="wcard mt-4 text-center">ابحث عن طالب لترى أيام حضوره وغيابه.</p>}
+      {(q.trim() || id) && !student && candidates.length === 0 && <p className="wcard mt-4 text-center">لا يوجد طالب مطابق.</p>}
 
       {student && (
         <>
-          <Card className="mb-(--space-4) flex items-center justify-between">
-            <div>
-              <p className="font-bold text-ink">{student.full_name}</p>
-              <Badge tone="neutral">#{student.code}</Badge>
-            </div>
-            <Link href={`/admin/students/${student.id}`} className="text-[13px] font-semibold text-brand">
-              عرض الملف الكامل
-            </Link>
-          </Card>
-
-          <div className="space-y-(--space-2)">
-            {records.length === 0 && (
-              <Card>
-                <CardDescription>لا يوجد سجل حضور لهذا الطالب بعد.</CardDescription>
-              </Card>
-            )}
-            {records.map((r, i) => {
-              const meta = STATUS_LABEL[r.status] ?? { label: r.status, tone: "info" as const };
-              return (
-                <Card key={i} className="flex items-center justify-between py-(--space-3)">
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {hijriFull(r.day_date)}
-                    </p>
-                    <p className="text-[12px] text-ink-muted">{r.season_name}</p>
-                  </div>
-                  <Badge tone={meta.tone}>{meta.label}</Badge>
-                </Card>
-              );
-            })}
+          <div className="list my-4">
+            <Row href={`/admin/students/${student.id}`} start={<Sq icon="طالب" />} title={student.full_name} sub={missed ? `الغياب: ${nDays(missed)}` : "لم يغب"} end={<Go />} />
           </div>
+          {records.length === 0 ? (
+            <p className="wcard text-center">لا يوجد سجل حضور لهذا الطالب بعد.</p>
+          ) : (
+            <div className="list">
+              {records.map((r, i) => {
+                const m = STATUS[r.status as Status] ?? STATUS.present;
+                return <Row key={i} start={<Sq icon={m.icon} fg={m.fg} bg={m.bg} />} title={hijriFull(r.day_date)} sub={r.season_name} end={<b style={{ color: m.fg }}>{m.label}</b>} />;
+              })}
+            </div>
+          )}
         </>
       )}
     </main>

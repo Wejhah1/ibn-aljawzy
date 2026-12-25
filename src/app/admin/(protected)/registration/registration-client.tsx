@@ -114,11 +114,11 @@ export function RegistrationClient({ circles, open, apps, trial }: Props) {
                       })}
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <b>كم مقعدًا في كل حلقة؟</b>
                     <Chips items={SEATS.map((n) => [n, String(n)] as const)} value={seats} onChange={setSeats} />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <b>متى يُغلق وحده؟</b>
                     <Chips items={CLOSE.map(([t, d]) => [d, `بعد ${t}`] as const)} value={days} onChange={setDays} />
                   </div>

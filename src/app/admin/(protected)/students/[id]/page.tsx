@@ -2,16 +2,19 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
+import { getProgramInfo } from "@/lib/settings";
+import { buildWaMeLink, DEFAULT_WHATSAPP_TEMPLATES, fillTemplate } from "@/lib/whatsapp";
 import { StudentProfileClient } from "./student-profile-client";
 
 export default async function StudentProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
 
-  const { data: student } = await supabase.from("students").select("*").eq("id", id).single();
-  if (!student) notFound();
-
   const [
+    { data: student },
+    extra,
+    program,
+    { data: template },
     { data: enrollments },
     { data: attendanceCounts },
     { data: achievements },
@@ -27,6 +30,10 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
     { data: studentFlags },
     { data: pointTransactions },
   ] = await Promise.all([
+    supabase.from("students").select("*").eq("id", id).maybeSingle(),
+    getDoc<StudentExtra>(supabase, "student_extra", id),
+    getProgramInfo(supabase),
+    supabase.from("whatsapp_templates").select("body").eq("context", "students_list_contact").maybeSingle(),
     supabase
       .from("student_season_enrollments")
       .select("id, season_id, circle_id, group_id, status, total_points, seasons(name, status, start_date), circles(name), groups(name)")
@@ -55,6 +62,7 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  if (!student) notFound();
 
   const attendanceBySeasonStatus: Record<string, Record<string, number>> = {};
   for (const a of attendanceCounts ?? []) {
@@ -62,15 +70,16 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
     attendanceBySeasonStatus[a.season_id][a.status] = (attendanceBySeasonStatus[a.season_id][a.status] ?? 0) + 1;
   }
 
-  if (parentNotes?.some((n) => n.sender === "parent" && !n.is_read_by_admin)) {
+  const unread = !!parentNotes?.some((n) => n.sender === "parent" && !n.is_read_by_admin);
+  if (unread) {
     await supabase.from("parent_notes").update({ is_read_by_admin: true }).eq("student_id", id).eq("sender", "parent");
   }
-
-  const extra = await getDoc<StudentExtra>(supabase, "student_extra", id);
 
   return (
     <StudentProfileClient
       juz={extra?.juz ?? null}
+      unread={unread}
+      whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, program: program.program_name, mosque: program.mosque_name }))}
       student={student}
       enrollments={enrollments ?? []}
       attendanceBySeasonStatus={attendanceBySeasonStatus}

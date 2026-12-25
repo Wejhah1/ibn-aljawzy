@@ -1,73 +1,35 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { StudentLinks } from "./student-links";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { removePointTransactionsAction } from "../../points/actions";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input, Label, Textarea } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { StudentIdentityFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
 import { ID_TYPE_LABELS } from "@/lib/student-import";
+import { hijriDate, hijriDateTime } from "@/lib/date";
+import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { levelOf, MEDALS } from "@/lib/id/levels";
+import { balance, fmt, nJuz, nPoints } from "@/lib/id/words";
+import { Art, circleVars, Go, Head, Icon, Medal, Row, Section, Sq, STATUS, STATUS_KEYS } from "@/components/id/ui";
+import { Seg, Sheet } from "@/components/id/controls";
+import { HeadTools } from "@/components/layout/head-tools";
+import { AwardSheet } from "@/components/points/award-sheet";
+import { awardPointsAction, removePointTransactionsAction } from "../../points/actions";
+import { grantMedalAction } from "../../achievements/actions";
 import {
-  updateStudentAction,
-  updateEnrollmentAction,
-  dropoutStudentAction,
-  returnStudentAction,
-  awardAchievementAction,
-  awardBadgeAction,
-  setStudentFlagAction,
-  resolveStudentFlagAction,
-  sendParentNoteAdminAction,
   deleteParentNoteAdminAction,
   deleteStudentAction,
-  type FormState,
+  dropoutStudentAction,
+  resolveStudentFlagAction,
+  returnStudentAction,
+  sendParentNoteAdminAction,
+  setJuzAction,
+  setStudentFlagAction,
+  updateEnrollmentAction,
 } from "../actions";
-import {
-  ArrowRight,
-  Pencil,
-  UserX,
-  UserCheck,
-  Trophy,
-  Award,
-  CalendarCheck,
-  ShieldAlert,
-  Flag as FlagIcon,
-  CheckCircle2,
-  MessageSquare,
-  Send,
-  Trash2,
-  Coins,
-  Plus,
-  Minus,
-} from "lucide-react";
-import { hijriDate, hijriDateTime } from "@/lib/date";
+import { EditStudentModal, type Student } from "./edit-student-modal";
 
-const ID_TYPE_LABEL: Record<string, string> = ID_TYPE_LABELS;
-
-interface Student {
-  id: string;
-  code: string;
-  full_name: string;
-  first_name: string | null;
-  father_name: string | null;
-  family_name: string | null;
-  birth_date: string | null;
-  national_id: string | null;
-  id_type: string;
-  nationality: string | null;
-  personal_number: string | null;
-  guardian_name: string | null;
-  guardian_phone: string;
-  guardian_relation: string | null;
-  address: string | null;
-  notes: string | null;
-  status: "active" | "dropped_out";
-}
+type One<T> = T | T[] | null;
+const one = <T,>(v: One<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
 
 interface Enrollment {
   id: string;
@@ -76,19 +38,16 @@ interface Enrollment {
   group_id: string | null;
   status: string;
   total_points: number;
-  seasons: { name: string; status: string; start_date: string } | { name: string; status: string; start_date: string }[] | null;
-  circles: { name: string } | { name: string }[] | null;
-  groups: { name: string } | { name: string }[] | null;
+  seasons: One<{ name: string; status: string; start_date: string }>;
+  circles: One<{ name: string }>;
+  groups: One<{ name: string }>;
 }
-
 interface ParentNote {
   id: string;
   sender: string;
   message: string;
   created_at: string;
-  is_read_by_admin: boolean;
 }
-
 interface PointTransaction {
   id: string;
   points: number;
@@ -96,766 +55,550 @@ interface PointTransaction {
   reason: string | null;
   created_at: string;
   season_id: string;
-  profiles: { full_name: string } | { full_name: string }[] | null;
+  profiles: One<{ full_name: string }>;
 }
-
-const SOURCE_LABEL: Record<string, string> = {
-  manual: "يدوي",
-  auto_attendance: "تلقائي (حضور)",
-  achievement: "إنجاز",
-};
-
-function one<T>(v: T | T[] | null): T | null {
-  if (!v) return null;
-  return Array.isArray(v) ? v[0] ?? null : v;
+interface StudentFlag {
+  id: string;
+  is_resolved: boolean;
+  note: string | null;
+  set_at: string;
+  flags: One<{ name: string; severity: string }>;
 }
+interface Named {
+  id: string;
+  name: string;
+}
+type Tab = "sum" | "points" | "notes" | "data";
+type Open = "award" | "medal" | "flag" | "edit" | "out" | "delete" | null;
 
-export function StudentProfileClient({
-  juz,
-  student,
-  enrollments,
-  attendanceBySeasonStatus,
-  achievements,
-  badges,
-  dropoutPeriods,
-  circles,
-  groups,
-  currentSeason,
-  allAchievements,
-  allBadges,
-  allFlags,
-  studentFlags,
-  parentNotes,
-  pointTransactions,
-}: {
+const NET = "تعذّر الاتصال، جرّب مرة أخرى";
+
+/** ملف الطالب: ملخصه أولًا، وكل شيء آخر في قسمه */
+export function StudentProfileClient(props: {
   juz: number | null;
+  unread: boolean;
+  whatsapp: string;
   student: Student;
   enrollments: Enrollment[];
   attendanceBySeasonStatus: Record<string, Record<string, number>>;
-  achievements: { season_id: string; achievements: { name: string; icon: string | null } | { name: string; icon: string | null }[] | null }[];
-  badges: { season_id: string; badges: { name: string; icon: string | null } | { name: string; icon: string | null }[] | null }[];
+  achievements: { season_id: string; achievements: One<{ name: string }> }[];
+  badges: { season_id: string; badges: One<{ name: string }> }[];
   dropoutPeriods: { dropped_at: string; returned_at: string | null; reason: string | null }[];
-  circles: { id: string; name: string }[];
-  groups: { id: string; name: string }[];
-  currentSeason: { id: string; name: string } | null;
-  allAchievements: { id: string; name: string; points_awarded: number }[];
-  allBadges: { id: string; name: string }[];
-  allFlags: { id: string; name: string; severity: string }[];
-  studentFlags: {
-    id: string;
-    flag_id: string;
-    is_resolved: boolean;
-    note: string | null;
-    set_at: string;
-    flags: { name: string; severity: string } | { name: string; severity: string }[] | null;
-  }[];
+  circles: Named[];
+  groups: Named[];
+  currentSeason: Named | null;
+  allAchievements: (Named & { points_awarded: number })[];
+  allBadges: Named[];
+  allFlags: (Named & { severity: string })[];
+  studentFlags: StudentFlag[];
   parentNotes: ParentNote[];
   pointTransactions: PointTransaction[];
 }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const [dropoutOpen, setDropoutOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
-  const currentEnrollment = enrollments.find((e) => e.season_id === currentSeason?.id);
-  const hasUnreadParentNote = parentNotes.some((n) => n.sender === "parent");
+  const { student, currentSeason } = props;
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>(props.unread ? "notes" : "sum");
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const now = props.enrollments.find((e) => e.season_id === currentSeason?.id);
+  const circle = one(now?.circles ?? null)?.name;
+  const style = circleStyle(circle);
+  const out = student.status === "dropped_out";
+  const medals = [...props.achievements.map((a) => ({ s: a.season_id, name: one(a.achievements)?.name })), ...props.badges.map((b) => ({ s: b.season_id, name: one(b.badges)?.name }))].filter((m): m is { s: string; name: string } => !!m.name);
+  const flags = props.studentFlags.filter((f) => !f.is_resolved);
+  const points = now?.total_points ?? 0;
+  const lv = levelOf(points);
+  const att = props.attendanceBySeasonStatus[currentSeason?.id ?? ""] ?? {};
 
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
-      <Link href="/admin/students" className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink mb-(--space-4)">
-        <ArrowRight size={14} /> العودة لقائمة الطلاب
-      </Link>
-
-      <Card className="mb-(--space-6) shadow-brutal-sm">
-        <div className="flex items-start justify-between flex-wrap gap-(--space-4)">
-          <div className="flex items-center gap-(--space-4)">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-brand-hover font-bold text-2xl shrink-0">
-              {student.full_name.charAt(0)}
-            </div>
-            <div>
-              <div className="flex items-center gap-(--space-2) flex-wrap">
-                <h1 className="text-[22px] leading-[30px] font-bold text-ink">{student.full_name}</h1>
-                <Badge tone="neutral">#{student.code}</Badge>
-                {student.status === "dropped_out" ? (
-                  <Badge tone="danger">منقطع</Badge>
-                ) : (
-                  <Badge tone="success">نشط</Badge>
-                )}
-                {hasUnreadParentNote && (
-                  <Badge tone="warning">
-                    <MessageSquare size={11} /> ملاحظة من ولي الأمر
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm text-ink-muted mt-1">
-                ولي الأمر: {student.guardian_name ?? "—"} ({student.guardian_relation ?? "—"}) · {student.guardian_phone}
-              </p>
-              <p className="text-[12px] text-ink-faint mt-1">
-                {student.national_id ? `${ID_TYPE_LABEL[student.id_type] ?? "هوية"}: ${student.national_id}` : "بدون رقم هوية"}
-                {student.nationality ? ` · ${student.nationality}` : ""}
-                {student.personal_number ? ` · رقم شخصي: ${student.personal_number}` : ""}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-(--space-2)">
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
-              <Pencil size={14} /> تعديل
-            </Button>
-            {student.status === "active" ? (
-              <Button size="sm" variant="danger" onClick={() => setDropoutOpen(true)}>
-                <UserX size={14} /> منقطع
-              </Button>
-            ) : (
-              <ReturnButton studentId={student.id} />
-            )}
-            <button
-              onClick={() => setDeleteOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-danger hover:bg-danger-soft"
-              title="حذف الطالب نهائياً"
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
-        </div>
-
-        {student.notes && (
-          <div className="mt-(--space-4) pt-(--space-4) border-t border-line">
-            <p className="text-[12px] font-semibold text-ink-muted mb-1">ملاحظات</p>
-            <p className="text-sm text-ink">{student.notes}</p>
+    <div className="flex flex-1 flex-col" style={circle ? circleVars(style) : undefined}>
+      <Head title={student.full_name} sub={[circle ? style.short : "بلا حلقة", `رقم ${student.code}`].join("، ")} i={style.i} back="/admin/students" actions={<HeadTools search={false} />} />
+      <main className="pad" style={{ maxWidth: 820 }}>
+        {out && (
+          <div className="note mb-3.5 flex items-center gap-3">
+            <span className="flex-1">
+              <b>هذا الطالب منقطع</b>، فلا يظهر في الحضور ولا النقاط.
+            </span>
+            <Act className="btn t" run={() => returnStudentAction(student.id)} done="عاد إلى المنتظمين">
+              أعِده
+            </Act>
           </div>
         )}
-      </Card>
+        <Seg
+          label="أقسام الملف"
+          value={tab}
+          onChange={setTab}
+          items={[["sum", "الملخص"], ["points", "النقاط"], ["notes", "الرسائل"], ["data", "بياناته"]] as const}
+        />
 
-      <StudentLinks id={student.id} juz={juz} points={currentEnrollment?.total_points ?? 0} />
-
-      {currentSeason && (
-        <Card className="mb-(--space-6)">
-          <CardTitle className="mb-(--space-3)">التسجيل في الموسم الحالي — {currentSeason.name}</CardTitle>
-          <EnrollmentEditor
-            studentId={student.id}
-            seasonId={currentSeason.id}
-            enrollment={currentEnrollment ?? null}
-            circles={circles}
-            groups={groups}
-          />
-        </Card>
-      )}
-
-      {currentSeason && (
-        <Card className="mb-(--space-6)">
-          <CardTitle className="mb-(--space-3)">منح إنجاز / وسام / علامة</CardTitle>
-          <AwardPanel
-            studentId={student.id}
-            seasonId={currentSeason.id}
-            allAchievements={allAchievements}
-            allBadges={allBadges}
-            allFlags={allFlags}
-          />
-          {studentFlags.length > 0 && (
-            <div className="mt-(--space-4) pt-(--space-4) border-t border-line space-y-(--space-2)">
-              {studentFlags.map((sf) => {
-                const flag = one(sf.flags);
-                return (
-                  <div key={sf.id} className="flex items-center justify-between">
-                    <div className="flex items-center gap-(--space-2)">
-                      <FlagIcon size={14} className={sf.is_resolved ? "text-ink-faint" : "text-warning"} />
-                      <span className={`text-sm font-semibold ${sf.is_resolved ? "text-ink-faint line-through" : "text-ink"}`}>
-                        {flag?.name}
-                      </span>
-                      {sf.note && <span className="text-[12px] text-ink-muted">— {sf.note}</span>}
+        {tab === "sum" && (
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
+            <div className="qk grid-cols-4!">
+              {currentSeason && (
+                <>
+                  <button type="button" className="g" onClick={() => setOpen("award")}>
+                    <Art k="COIN" w={36} />
+                    نقاط
+                  </button>
+                  <button type="button" onClick={() => setOpen("medal")}>
+                    <Icon name="ختمة" size={32} />
+                    وسام
+                  </button>
+                </>
+              )}
+              <a href={props.whatsapp} target="_blank" rel="noopener noreferrer">
+                <Icon name="رسالة" size={32} />
+                واتساب
+              </a>
+              <a href={`tel:${student.guardian_phone}`}>
+                <Icon name="اتصال" size={32} />
+                اتصال
+              </a>
+            </div>
+            <div className="list">
+              <button type="button" className="li" onClick={() => setTab("points")}>
+                <Art k="COIN" w={44} />
+                <span className="x">
+                  <b className="text-[19px]">{balance(points)}</b>
+                  <small>{lv.left ? `المستوى ${lv.level}، وباقي ${nPoints(lv.left)} للتالي` : `المستوى ${lv.level}، وهو الأعلى`}</small>
+                  <span className="pbar mt-1.5" style={{ height: 8 }}>
+                    <i style={{ width: `${lv.pct}%`, background: "var(--gold)" }} />
+                  </span>
+                </span>
+                <Go />
+              </button>
+              <Juz key={props.juz} id={student.id} first={props.juz} />
+            </div>
+            <Section
+              title="حضوره هذا الفصل"
+              link={
+                <Link href={`/admin/absence-search?id=${student.id}`} prefetch={false} className="lnk">
+                  الأيام
+                </Link>
+              }
+            >
+              <div className="grid grid-cols-4 gap-2">
+                {STATUS_KEYS.map((k) => (
+                  <div key={k} className="rounded-[18px] py-2.5 text-center text-[14px] leading-snug" style={{ background: STATUS[k].bg, color: STATUS[k].fg }}>
+                    <b className="block text-[24px]">{att[k] ?? 0}</b>
+                    {STATUS[k].label}
+                  </div>
+                ))}
+              </div>
+            </Section>
+            {medals.length > 0 && (
+              <Section title="أوسمته">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2">
+                  {medals.map((m, k) => (
+                    <div key={k} className="rounded-[20px] bg-white px-1.5 py-3 text-center text-[13px] leading-snug font-bold">
+                      <Medal name={m.name} w={62} />
+                      {m.name}
                     </div>
-                    {!sf.is_resolved && (
-                      <Button size="sm" variant="ghost" onClick={() => resolveStudentFlagAction(sf.id, student.id)}>
-                        <CheckCircle2 size={13} /> إغلاق
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-      )}
-
-      <Card className="mb-(--space-6)">
-        <CardTitle className="mb-(--space-3) flex items-center gap-2">
-          <MessageSquare size={16} className="text-brand" /> التواصل مع ولي الأمر
-        </CardTitle>
-        <ParentNotesThread studentId={student.id} notes={parentNotes} />
-      </Card>
-
-      <div>
-        <h2 className="text-[16px] font-bold text-ink mb-(--space-3)">الخط الزمني للمواسم</h2>
-        <div className="space-y-(--space-3)">
-          {enrollments.length === 0 && (
-            <Card>
-              <CardDescription>لا يوجد سجل مواسم بعد.</CardDescription>
-            </Card>
-          )}
-          {enrollments.map((e) => {
-            const season = one(e.seasons);
-            const circle = one(e.circles);
-            const group = one(e.groups);
-            const att = attendanceBySeasonStatus[e.season_id] ?? {};
-            const seasonAchievements = achievements.filter((a) => a.season_id === e.season_id);
-            const seasonBadges = badges.filter((b) => b.season_id === e.season_id);
-            const seasonPointTransactions = pointTransactions.filter((t) => t.season_id === e.season_id);
-
-            return (
-              <Card key={e.id}>
-                <div className="flex items-center justify-between flex-wrap gap-(--space-2) mb-(--space-3)">
-                  <div className="flex items-center gap-(--space-2)">
-                    <CardTitle>{season?.name ?? "—"}</CardTitle>
-                    {season?.status === "current" && <Badge tone="success">الحالي</Badge>}
-                  </div>
-                  <Badge tone="brand">
-                    <Trophy size={12} /> {e.total_points} نقطة
-                  </Badge>
+                  ))}
                 </div>
-                <CardDescription className="mb-(--space-3)">
-                  {circle?.name ?? "بلا حلقة"} {group ? `· ${group.name}` : ""}
-                </CardDescription>
-
-                <div className="flex items-center gap-(--space-4) flex-wrap text-[12px] font-semibold">
-                  <span className="flex items-center gap-1 text-brand">
-                    <CalendarCheck size={13} /> حاضر: {att.present ?? 0}
-                  </span>
-                  <span className="text-warning">متأخر: {att.late ?? 0}</span>
-                  <span className="text-danger">غائب: {att.absent ?? 0}</span>
-                  <span className="text-info">بعذر: {att.excused ?? 0}</span>
-                </div>
-
-                {(seasonAchievements.length > 0 || seasonBadges.length > 0) && (
-                  <div className="mt-(--space-3) pt-(--space-3) border-t border-line flex items-center gap-(--space-2) flex-wrap">
-                    {seasonAchievements.map((a, i) => {
-                      const ach = one(a.achievements);
-                      return (
-                        <Badge key={`a-${i}`} tone="accent">
-                          <Award size={11} /> {ach?.name}
-                        </Badge>
-                      );
-                    })}
-                    {seasonBadges.map((b, i) => {
-                      const badge = one(b.badges);
-                      return (
-                        <Badge key={`b-${i}`} tone="accent">
-                          <ShieldAlert size={11} /> {badge?.name}
-                        </Badge>
-                      );
-                    })}
+              </Section>
+            )}
+            {(flags.length > 0 || props.allFlags.length > 0) && (
+              <Section
+                title="المتابعة"
+                link={
+                  props.allFlags.length > 0 && (
+                    <button type="button" className="lnk" onClick={() => setOpen("flag")}>
+                      ضع علامة
+                    </button>
+                  )
+                }
+              >
+                {flags.length ? (
+                  <div className="list">
+                    {flags.map((f) => (
+                      <Row
+                        key={f.id}
+                        start={<Sq icon="علامة" fg="var(--red)" bg="var(--redl)" />}
+                        title={one(f.flags)?.name}
+                        sub={[f.note, hijriDate(f.set_at)].filter(Boolean).join("، ")}
+                        end={
+                          <Act className="lnk" run={() => resolveStudentFlagAction(f.id, student.id)} done="أُغلقت العلامة">
+                            أغلقها
+                          </Act>
+                        }
+                      />
+                    ))}
                   </div>
+                ) : (
+                  <p className="wcard text-[15px]">لا علامات عليه الآن.</p>
                 )}
-
-                <SeasonPointsLog transactions={seasonPointTransactions} />
-              </Card>
-            );
-          })}
-        </div>
-      </div>
-
-      {dropoutPeriods.length > 0 && (
-        <div className="mt-(--space-6)">
-          <h2 className="text-[16px] font-bold text-ink mb-(--space-3)">سجل الانقطاع</h2>
-          <Card>
-            <div className="space-y-(--space-2)">
-              {dropoutPeriods.map((d, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <span className="text-ink">
-                    {hijriDate(d.dropped_at)}
-                    {d.returned_at ? ` → ${hijriDate(d.returned_at)}` : " (لم يعد بعد)"}
-                  </span>
-                  {d.reason && <span className="text-ink-muted">{d.reason}</span>}
-                </div>
-              ))}
+              </Section>
+            )}
+            <div className="list">
+              <Row start={<Sq icon="تقرير" />} title="تقريره" sub="الأسبوع والشهر" href={`/admin/reports/view?scope=student&id=${student.id}&kind=week`} end={<Go />} />
+              <Row start={<Sq icon="بطاقة" />} title="بطاقته وشهاداته" href={`/admin/printing?tab=cards&student=${student.id}`} end={<Go />} />
             </div>
-          </Card>
-        </div>
-      )}
+          </div>
+        )}
 
-      {editOpen && <EditStudentModal student={student} onClose={() => setEditOpen(false)} />}
-      {dropoutOpen && <DropoutModal studentId={student.id} onClose={() => setDropoutOpen(false)} />}
-      {deleteOpen && <DeleteStudentModal studentId={student.id} studentName={student.full_name} onClose={() => setDeleteOpen(false)} />}
-    </main>
-  );
-}
-
-function ParentNotesThread({ studentId, notes: initialNotes }: { studentId: string; notes: ParentNote[] }) {
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
-  const [notes, setNotes] = useState(initialNotes);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  useEffect(() => setNotes(initialNotes), [initialNotes]);
-
-  const deleteNote = async (noteId: string) => {
-    setDeletingId(noteId);
-    const result = await deleteParentNoteAdminAction(noteId, studentId);
-    if (!result?.error) setNotes((prev) => prev.filter((n) => n.id !== noteId));
-    setDeletingId(null);
-  };
-
-  return (
-    <div>
-      <div className="space-y-(--space-2) max-h-[320px] overflow-y-auto mb-(--space-4)">
-        {notes.length === 0 && <CardDescription>لا توجد رسائل بعد.</CardDescription>}
-        {notes.map((n) => (
-          <div
-            key={n.id}
-            className={`rounded-(--radius-sm) px-(--space-3) py-(--space-2) max-w-[85%] ${
-              n.sender === "admin" ? "bg-brand-soft mr-auto text-right" : "bg-surface-sunken ml-auto text-right"
-            }`}
-          >
-            <p className="text-sm text-ink">{n.message}</p>
-            <div className="flex items-center justify-between gap-(--space-2) mt-1">
-              <p className="text-[11px] text-ink-faint">
-                {n.sender === "admin" ? "الإدارة" : "ولي الأمر"} · {hijriDateTime(n.created_at)}
-              </p>
-              {n.sender === "admin" && (
-                <button
-                  onClick={() => deleteNote(n.id)}
-                  disabled={deletingId === n.id}
-                  title="حذف الرسالة"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-raised border border-danger text-danger shrink-0 active:scale-95 transition-transform disabled:opacity-50"
-                >
-                  <Trash2 size={12} />
+        {tab === "points" && <PointsTab {...props} onAward={() => setOpen("award")} />}
+        {tab === "notes" && <Notes studentId={student.id} notes={props.parentNotes} />}
+        {tab === "data" && (
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
+            {currentSeason && <Enroll studentId={student.id} seasonId={currentSeason.id} now={now} circles={sortCircles(props.circles)} groups={props.groups} />}
+            <Section
+              title="بياناته"
+              link={
+                <button type="button" className="lnk" onClick={() => setOpen("edit")}>
+                  <Icon name="تعديل" size={18} />
+                  عدّل
+                </button>
+              }
+            >
+              <div className="list">
+                <Fact t="ولي الأمر" v={[student.guardian_name, student.guardian_relation].filter(Boolean).join("، ")} />
+                <Fact t="جواله" v={<span dir="ltr">{student.guardian_phone}</span>} />
+                <Fact t={(student.national_id && (ID_TYPE_LABELS as Record<string, string>)[student.id_type]) || "رقم الهوية"} v={student.national_id} />
+                <Fact t="الجنسية" v={student.nationality} />
+                <Fact t="تاريخ الميلاد" v={student.birth_date && hijriDate(student.birth_date)} />
+                <Fact t="رقمه الشخصي" v={student.personal_number} />
+                <Fact t="العنوان" v={student.address} />
+                <Fact t="ملاحظات" v={student.notes} />
+              </div>
+            </Section>
+            {props.dropoutPeriods.length > 0 && (
+              <Section title="انقطاعاته">
+                <div className="list">
+                  {props.dropoutPeriods.map((d, k) => (
+                    <Row key={k} title={`من ${hijriDate(d.dropped_at)}${d.returned_at ? ` إلى ${hijriDate(d.returned_at)}` : "، ولم يعد"}`} sub={d.reason ?? undefined} />
+                  ))}
+                </div>
+              </Section>
+            )}
+            <div className="flex gap-2.5">
+              {!out && (
+                <button type="button" className="btn s flex-1" onClick={() => setOpen("out")}>
+                  سجّل انقطاعه
                 </button>
               )}
+              <button type="button" className="btn r flex-1" onClick={() => setOpen("delete")}>
+                احذف الطالب
+              </button>
             </div>
           </div>
-        ))}
-      </div>
-      <div className="flex gap-(--space-2)">
-        <Input
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="اكتب رداً لولي الأمر..."
-          className="flex-1"
-        />
-        <Button
-          disabled={!message.trim() || pending}
-          onClick={async () => {
-            setPending(true);
-            await sendParentNoteAdminAction(studentId, message.trim());
-            setMessage("");
-            setPending(false);
+        )}
+      </main>
+
+      {open === "award" && (
+        <AwardSheet
+          who={student.full_name}
+          onClose={close}
+          onGive={async ({ points: v, reason }) => {
+            close();
+            const res = await awardPointsAction([student.id], v, reason).catch(() => ({ error: NET, transactionIds: [] as string[] }));
+            if (res.error) return void toast.error("لم تُحفظ النقاط، جرّب مرة أخرى");
+            router.refresh();
+            toast.success(v < 0 ? `خُصم ${nPoints(v)}` : `أخذ ${nPoints(v)}`, {
+              action: {
+                label: "تراجع",
+                onClick: async () => {
+                  const r = await removePointTransactionsAction(res.transactionIds).catch(() => ({ error: NET }));
+                  if (r.error) toast.error("تعذّر التراجع، جرّب مرة أخرى");
+                  router.refresh();
+                },
+              },
+            });
           }}
-        >
-          <Send size={14} /> إرسال
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function SeasonPointsLog({ transactions }: { transactions: PointTransaction[] }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="mt-(--space-3) pt-(--space-3) border-t border-line">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 text-[12px] font-bold text-ink-muted hover:text-ink"
-      >
-        <Coins size={13} /> سجل النقاط لهذا الموسم ({transactions.length}) {open ? "▲" : "▼"}
-      </button>
-      {open && (
-        <div className="mt-(--space-3)">
-          <PointsLog transactions={transactions} />
-        </div>
+        />
       )}
-    </div>
-  );
-}
-
-function PointsLog({ transactions }: { transactions: PointTransaction[] }) {
-  if (transactions.length === 0) {
-    return <CardDescription>لا يوجد سجل نقاط لهذا الموسم بعد.</CardDescription>;
-  }
-
-  return (
-    <div className="space-y-(--space-2) max-h-[400px] overflow-y-auto">
-      {transactions.map((t) => {
-        const profile = one(t.profiles);
-        const positive = t.points > 0;
-        return (
-          <div key={t.id} className="flex items-start justify-between gap-(--space-3) py-(--space-2) border-b border-line last:border-b-0">
-            <div className="flex items-start gap-(--space-2)">
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full shrink-0 mt-0.5 ${
-                  positive ? "bg-brand-soft text-brand-hover" : "bg-danger-soft text-danger"
-                }`}
-              >
-                {positive ? <Plus size={13} /> : <Minus size={13} />}
-              </span>
-              <div>
-                <p className="text-sm text-ink">
-                  {t.reason || SOURCE_LABEL[t.source] || t.source}
-                </p>
-                <p className="text-[11px] text-ink-faint">
-                  {hijriDateTime(t.created_at)}
-                  {profile?.full_name ? ` · ${profile.full_name}` : ""}
-                  {t.source !== "manual" ? ` · ${SOURCE_LABEL[t.source] ?? t.source}` : ""}
-                </p>
-              </div>
-            </div>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className={`text-sm font-bold ${positive ? "text-brand-hover" : "text-danger"}`}>
-                {positive ? "+" : ""}
-                {t.points}
-              </span>
-              {t.source === "manual" && <DeletePointButton id={t.id} points={t.points} />}
-            </span>
+      {open === "medal" && <MedalSheet studentId={student.id} achievements={props.allAchievements} badges={props.allBadges} onClose={close} />}
+      {open === "flag" && currentSeason && (
+        <Sheet label="ضع علامة" onClose={close}>
+          <h2 className="mb-1">أي علامة؟</h2>
+          <p className="mb-3">تراها الإدارة والمعلم فقط.</p>
+          <div className="list">
+            {props.allFlags.map((f) => (
+              <Act key={f.id} className="li" run={() => setStudentFlagAction(student.id, currentSeason.id, f.id)} done="وُضعت العلامة" then={close}>
+                <Sq icon="علامة" fg="var(--red)" bg="var(--redl)" />
+                <b className="x">{f.name}</b>
+              </Act>
+            ))}
           </div>
-        );
-      })}
+        </Sheet>
+      )}
+      {open === "edit" && <EditStudentModal student={student} onClose={close} />}
+      {(open === "out" || open === "delete") && <Leave kind={open} student={student} onClose={close} />}
     </div>
   );
 }
 
-/** حذف نقاط يدوية رُصدت خطأً؛ يعيد حساب المجموع تلقائياً (مشغّل قاعدة البيانات). */
-function DeletePointButton({ id, points }: { id: string; points: number }) {
+/** زر ينفّذ عملية في الخادم ثم يحدّث الصفحة */
+function Act({ run, done, then, className, children }: { run: () => Promise<{ error?: string } | null | void>; done: string; then?: () => void; className: string; children: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
+      className={className}
       disabled={busy}
-      aria-label="حذف هذه النقاط"
       onClick={async () => {
-        if (!window.confirm(`حذف ${points > 0 ? "+" : ""}${points} من سجل الطالب؟`)) return;
         setBusy(true);
-        const res = await removePointTransactionsAction([id]).catch(() => ({ error: "network" }));
+        const r = await run().catch(() => ({ error: NET }));
         setBusy(false);
-        if (res.error) toast.error("تعذّر الحذف");
-        else {
-          toast.success("حُذفت النقاط");
-          router.refresh();
-        }
+        if (r?.error) return void toast.error(r.error);
+        toast.success(done);
+        then?.();
+        router.refresh();
       }}
-      className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) text-ink-faint hover:bg-danger-soft hover:text-danger disabled:opacity-50"
     >
-      <Trash2 size={13} />
+      {children}
     </button>
   );
 }
 
-function EditStudentModal({ student, onClose }: { student: Student; onClose: () => void }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(updateStudentAction, null);
+const Fact = ({ t, v }: { t: string; v: ReactNode }) =>
+  v ? (
+    <div className="li" style={{ minHeight: 52 }}>
+      <span className="w-[108px] flex-none text-[15px]" style={{ color: "var(--soft)" }}>
+        {t}
+      </span>
+      <b className="x">{v}</b>
+    </div>
+  ) : null;
 
-  // نغلق النافذة بعد نجاح الحفظ (ليس أثناء العرض — React يمنع تحديث مكوّن أب أثناء رسم ابن)
-  useEffect(() => {
-    if (state?.success) onClose();
-  }, [state, onClose]);
-
+function Juz({ id, first }: { id: string; first: number | null }) {
+  const [juz, setJuz] = useState(first);
+  const [busy, setBusy] = useState(false);
+  const step = async (d: number) => {
+    const v = Math.max(0, Math.min(30, (juz ?? 0) + d));
+    if (v === juz) return;
+    const old = juz;
+    setJuz(v);
+    setBusy(true);
+    const r = await setJuzAction(id, v).catch(() => ({ error: NET }));
+    setBusy(false);
+    if (r.error) {
+      setJuz(old);
+      toast.error(r.error);
+    }
+  };
   return (
-    <Modal title="تعديل بيانات الطالب" onClose={onClose} maxWidth="560px">
-      <form action={formAction} className="space-y-(--space-4)">
-        <input type="hidden" name="id" value={student.id} />
-        <StudentIdentityFields defaults={student} />
-        <div>
-          <Label htmlFor="personal_number">الرقم الشخصي للطالب</Label>
-          <Input id="personal_number" name="personal_number" dir="ltr" defaultValue={student.personal_number ?? ""} onInput={convertDigitsOnInput} />
+    <div className="li">
+      <Sq icon="حفظ" />
+      <span className="x">
+        <b>محفوظه</b>
+        <small>{juz === null ? "لم يُسجَّل بعد" : juz >= 30 ? "ختم القرآن" : juz ? nJuz(juz) : "في جزئه الأول"}</small>
+      </span>
+      <button type="button" className="sb2" aria-label="أنقص جزءًا" disabled={busy || !juz} onClick={() => step(-1)}>
+        −
+      </button>
+      <b className="w-7 text-center text-[21px]">{juz ?? 0}</b>
+      <button type="button" className="sb2" aria-label="زد جزءًا" disabled={busy || juz === 30} onClick={() => step(1)}>
+        +
+      </button>
+    </div>
+  );
+}
+
+function PointsTab({ enrollments, pointTransactions, currentSeason, student, onAward }: { enrollments: Enrollment[]; pointTransactions: PointTransaction[]; currentSeason: Named | null; student: Student; onAward: () => void }) {
+  const log = pointTransactions.filter((t) => t.season_id === currentSeason?.id);
+  const past = enrollments.filter((e) => e.season_id !== currentSeason?.id);
+  return (
+    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
+      {currentSeason && student.status === "active" && (
+        <button type="button" className="btn g w" onClick={onAward}>
+          <Art k="COIN" w={26} />
+          امنحه نقاطًا
+        </button>
+      )}
+      {log.length ? (
+        <div className="list">
+          {log.map((t) => (
+            <div key={t.id} className="li">
+              <b className="w-[54px] text-center text-[20px]" dir="ltr" style={{ color: t.points < 0 ? "var(--red)" : "var(--leaf)" }}>
+                {t.points > 0 ? "+" : ""}
+                {t.points}
+              </b>
+              <span className="x">
+                <b>{t.reason || (t.source === "auto_attendance" ? "حضور" : "بلا سبب")}</b>
+                <small>{[t.source === "auto_attendance" ? "تلقائي" : one(t.profiles)?.full_name, hijriDateTime(t.created_at)].filter(Boolean).join("، ")}</small>
+              </span>
+              {t.source === "manual" && (
+                <Act className="lnk" run={() => removePointTransactionsAction([t.id])} done="تراجعنا عن النقاط">
+                  تراجع
+                </Act>
+              )}
+            </div>
+          ))}
         </div>
-        <div className="grid sm:grid-cols-2 gap-(--space-3)">
-          <div>
-            <Label htmlFor="guardian_name">اسم ولي الأمر</Label>
-            <Input id="guardian_name" name="guardian_name" defaultValue={student.guardian_name ?? ""} />
+      ) : (
+        <p className="wcard text-center">لم يأخذ نقاطًا بعد هذا الفصل.</p>
+      )}
+      {past.length > 0 && (
+        <Section title="الفصول الماضية">
+          <div className="list">
+            {past.map((e) => (
+              <Row key={e.id} start={<Sq icon="جدول" />} title={one(e.seasons)?.name ?? ""} sub={one(e.circles) ? circleStyle(one(e.circles)!.name).short : "بلا حلقة"} end={<b>{fmt(e.total_points)}</b>} />
+            ))}
           </div>
-          <div>
-            <Label htmlFor="guardian_relation">صلة القرابة</Label>
-            <Input id="guardian_relation" name="guardian_relation" defaultValue={student.guardian_relation ?? ""} />
-          </div>
-        </div>
-        <div>
-          <Label htmlFor="guardian_phone">جوال ولي الأمر</Label>
-          <Input
-            id="guardian_phone"
-            name="guardian_phone"
-            required
-            dir="ltr"
-            inputMode="tel"
-            defaultValue={student.guardian_phone}
-            onInput={convertDigitsOnInput}
-          />
-        </div>
-        <div>
-          <Label htmlFor="address">العنوان</Label>
-          <Input id="address" name="address" defaultValue={student.address ?? ""} />
-        </div>
-        <div>
-          <Label htmlFor="notes">ملاحظات</Label>
-          <Textarea id="notes" name="notes" rows={3} defaultValue={student.notes ?? ""} />
-        </div>
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-        <div className="flex justify-end gap-(--space-2) pt-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إلغاء
-          </Button>
-          <Button type="submit" disabled={pending}>
-            {pending ? "جارِ الحفظ..." : "حفظ"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+        </Section>
+      )}
+    </div>
   );
 }
 
-function DropoutModal({ studentId, onClose }: { studentId: string; onClose: () => void }) {
-  const [reason, setReason] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
-  const [pending, setPending] = useState(false);
-
+function Notes({ studentId, notes }: { studentId: string; notes: ParentNote[] }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    const r = await sendParentNoteAdminAction(studentId, text.trim()).catch(() => ({ error: NET }));
+    setBusy(false);
+    if (r && "error" in r && r.error) return void toast.error(r.error);
+    setText("");
+    router.refresh();
+  };
   return (
-    <Modal title="تسجيل انقطاع الطالب" onClose={onClose}>
-      <div className="space-y-(--space-4)">
-        <div className="rounded-(--radius-sm) bg-danger-soft border border-danger px-(--space-3) py-(--space-3) text-[13px] font-semibold text-danger">
-          هذا الإجراء سيخرج الطالب من القوائم النشطة والحضور. يمكن إرجاعه لاحقاً من هذه الصفحة.
-        </div>
-        <div>
-          <Label htmlFor="reason">سبب الانقطاع (اختياري)</Label>
-          <Textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
-        </div>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="h-5 w-5" />
-          أؤكد رغبتي بتسجيل هذا الطالب كمنقطع
-        </label>
-        <div className="flex justify-end gap-(--space-2) pt-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إلغاء
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            disabled={!confirmed || pending}
-            onClick={async () => {
-              setPending(true);
-              await dropoutStudentAction(studentId, reason);
-              onClose();
-            }}
-          >
-            {pending ? "جارِ التنفيذ..." : "تأكيد الانقطاع"}
-          </Button>
-        </div>
+    <div className="mt-4">
+      {notes.length === 0 && <p className="wcard text-center">لا رسائل بعد. ما تكتبه هنا يراه والده في بوابته.</p>}
+      <div className="grid gap-2.5">
+        {notes.map((n) => {
+          const us = n.sender === "admin";
+          return (
+            <div key={n.id} className={`max-w-[86%] rounded-[20px] px-4 py-2.5 ${us ? "" : "justify-self-end"}`} style={us ? { background: "var(--c)", color: "#fff" } : { background: "#fff" }}>
+              <p className="whitespace-pre-line [overflow-wrap:anywhere]">{n.message}</p>
+              <div className="flex items-center gap-3">
+                <small className="flex-1">
+                  {us ? "الإدارة" : "ولي الأمر"}، {hijriDateTime(n.created_at)}
+                </small>
+                {us && (
+                  <Act className="min-h-9 text-[13px] font-bold underline" run={() => deleteParentNoteAdminAction(n.id, studentId)} done="حُذفت الرسالة">
+                    احذفها
+                  </Act>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
-    </Modal>
-  );
-}
-
-function DeleteStudentModal({ studentId, studentName, onClose }: { studentId: string; studentName: string; onClose: () => void }) {
-  const [confirmed, setConfirmed] = useState(false);
-  const [pending, setPending] = useState(false);
-
-  return (
-    <Modal title="حذف الطالب نهائياً" onClose={onClose}>
-      <div className="space-y-(--space-4)">
-        <div className="rounded-(--radius-sm) bg-danger-soft border border-danger px-(--space-3) py-(--space-3) text-[13px] font-semibold text-danger">
-          سيتم حذف بيانات &quot;{studentName}&quot; بالكامل — الحضور، النقاط، الإنجازات، والسجلات — نهائياً ولا يمكن التراجع عن هذا
-          الإجراء.
-        </div>
-        <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="h-5 w-5" />
-          أفهم أن هذا الإجراء نهائي ولا يمكن التراجع عنه
-        </label>
-        <div className="flex justify-end gap-(--space-2) pt-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إلغاء
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            disabled={!confirmed || pending}
-            onClick={async () => {
-              setPending(true);
-              await deleteStudentAction(studentId);
-              window.location.href = "/admin/students";
-            }}
-          >
-            {pending ? "جارِ الحذف..." : "حذف نهائياً"}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function ReturnButton({ studentId }: { studentId: string }) {
-  const [pending, setPending] = useState(false);
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={pending}
-      onClick={async () => {
-        setPending(true);
-        await returnStudentAction(studentId);
-        setPending(false);
-      }}
-    >
-      <UserCheck size={14} /> إرجاع الطالب
-    </Button>
-  );
-}
-
-function EnrollmentEditor({
-  studentId,
-  seasonId,
-  enrollment,
-  circles,
-  groups,
-}: {
-  studentId: string;
-  seasonId: string;
-  enrollment: Enrollment | null;
-  circles: { id: string; name: string }[];
-  groups: { id: string; name: string }[];
-}) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(updateEnrollmentAction, null);
-
-  return (
-    <form action={formAction} className="flex flex-col sm:flex-row gap-(--space-3) items-end">
-      <input type="hidden" name="student_id" value={studentId} />
-      <input type="hidden" name="season_id" value={seasonId} />
-      {enrollment && <input type="hidden" name="enrollment_id" value={enrollment.id} />}
-      <div className="flex-1 w-full">
-        <Label htmlFor="circle_id">الحلقة</Label>
-        <select
-          id="circle_id"
-          name="circle_id"
-          defaultValue={enrollment?.circle_id ?? ""}
-          className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-        >
-          <option value="">بدون حلقة</option>
-          {circles.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex-1 w-full">
-        <Label htmlFor="group_id">المجموعة</Label>
-        <select
-          id="group_id"
-          name="group_id"
-          defaultValue={enrollment?.group_id ?? ""}
-          className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-        >
-          <option value="">بدون مجموعة</option>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Button type="submit" variant="secondary" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "..." : "حفظ"}
-      </Button>
-      {state?.error && <p className="text-[12px] text-danger">{state.error}</p>}
-    </form>
-  );
-}
-
-function AwardPanel({
-  studentId,
-  seasonId,
-  allAchievements,
-  allBadges,
-  allFlags,
-}: {
-  studentId: string;
-  seasonId: string;
-  allAchievements: { id: string; name: string; points_awarded: number }[];
-  allBadges: { id: string; name: string }[];
-  allFlags: { id: string; name: string; severity: string }[];
-}) {
-  const [achievementId, setAchievementId] = useState("");
-  const [badgeId, setBadgeId] = useState("");
-  const [flagId, setFlagId] = useState("");
-  const [pending, setPending] = useState(false);
-
-  return (
-    <div className="grid sm:grid-cols-3 gap-(--space-3)">
-      <div className="flex gap-(--space-2)">
-        <select
-          value={achievementId}
-          onChange={(e) => setAchievementId(e.target.value)}
-          className="h-11 flex-1 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
-        >
-          <option value="">اختر إنجازاً</option>
-          {allAchievements.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!achievementId || pending}
-          onClick={async () => {
-            setPending(true);
-            await awardAchievementAction(studentId, seasonId, achievementId);
-            setAchievementId("");
-            setPending(false);
-          }}
-        >
-          <Award size={14} />
-        </Button>
-      </div>
-      <div className="flex gap-(--space-2)">
-        <select
-          value={badgeId}
-          onChange={(e) => setBadgeId(e.target.value)}
-          className="h-11 flex-1 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
-        >
-          <option value="">اختر وساماً</option>
-          {allBadges.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!badgeId || pending}
-          onClick={async () => {
-            setPending(true);
-            await awardBadgeAction(studentId, seasonId, badgeId);
-            setBadgeId("");
-            setPending(false);
-          }}
-        >
-          <ShieldAlert size={14} />
-        </Button>
-      </div>
-      <div className="flex gap-(--space-2)">
-        <select
-          value={flagId}
-          onChange={(e) => setFlagId(e.target.value)}
-          className="h-11 flex-1 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
-        >
-          <option value="">اختر علامة</option>
-          {allFlags.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!flagId || pending}
-          onClick={async () => {
-            setPending(true);
-            await setStudentFlagAction(studentId, seasonId, flagId);
-            setFlagId("");
-            setPending(false);
-          }}
-        >
-          <FlagIcon size={14} />
-        </Button>
+      <div className="footb">
+        <input className="inp m-0! flex-1" style={{ width: 0 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب لولي الأمر" aria-label="رسالة لولي الأمر" />
+        <button type="button" className="btn flex-none!" disabled={!text.trim() || busy} onClick={send}>
+          {busy ? "لحظة" : "أرسل"}
+        </button>
       </div>
     </div>
+  );
+}
+
+function Enroll({ studentId, seasonId, now, circles, groups }: { studentId: string; seasonId: string; now?: Enrollment; circles: Named[]; groups: Named[] }) {
+  const router = useRouter();
+  const [v, setV] = useState({ circle: now?.circle_id ?? "", group: now?.group_id ?? "" });
+  const save = async (next: typeof v) => {
+    const old = v;
+    setV(next);
+    const f = new FormData();
+    f.set("student_id", studentId);
+    f.set("season_id", seasonId);
+    if (now) f.set("enrollment_id", now.id);
+    f.set("circle_id", next.circle);
+    f.set("group_id", next.group);
+    const r = await updateEnrollmentAction(null, f).catch(() => ({ error: NET }));
+    if (r && "error" in r && r.error) {
+      setV(old);
+      return void toast.error(r.error);
+    }
+    toast.success("حُفظ");
+    router.refresh();
+  };
+  return (
+    <div className="wcard grid gap-3 sm:grid-cols-2">
+      <label className="fld">
+        حلقته
+        <select value={v.circle} onChange={(e) => save({ ...v, circle: e.target.value })}>
+          <option value="">بلا حلقة</option>
+          {circles.map((c) => (
+            <option key={c.id} value={c.id}>
+              {circleStyle(c.name).short}
+            </option>
+          ))}
+        </select>
+      </label>
+      {groups.length > 0 && (
+        <label className="fld">
+          مجموعته
+          <select value={v.group} onChange={(e) => save({ ...v, group: e.target.value })}>
+            <option value="">بلا مجموعة</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function MedalSheet({ studentId, achievements, badges, onClose }: { studentId: string; achievements: (Named & { points_awarded: number })[]; badges: Named[]; onClose: () => void }) {
+  const has = new Map(achievements.map((a) => [a.name, a]));
+  const list = [
+    ...MEDALS.map((m) => ({ kind: "achievements" as const, id: has.get(m.name)?.id ?? null, name: m.name as string, points: has.get(m.name)?.points_awarded ?? m.points })),
+    ...achievements.filter((a) => !MEDALS.some((m) => m.name === a.name)).map((a) => ({ kind: "achievements" as const, id: a.id as string | null, name: a.name, points: a.points_awarded })),
+    ...badges.map((b) => ({ kind: "badges" as const, id: b.id as string | null, name: b.name, points: 0 })),
+  ];
+  return (
+    <Sheet label="امنح وسامًا" onClose={onClose}>
+      <h2 className="mb-3">أي وسام يستحق؟</h2>
+      <div className="grid grid-cols-3 gap-2">
+        {list.map((m) => (
+          <Act key={m.kind + m.name} className="rounded-[20px] bg-white px-1.5 py-3 text-center text-[14px] leading-snug font-bold disabled:opacity-50" run={() => grantMedalAction(m, [studentId])} done={`مبارك! نال وسام «${m.name}»`} then={onClose}>
+            <Medal name={m.name} w={68} />
+            {m.name}
+            {m.points > 0 && <small className="block font-medium">{nPoints(m.points)}</small>}
+          </Act>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+function Leave({ kind, student, onClose }: { kind: "out" | "delete"; student: Student; onClose: () => void }) {
+  const router = useRouter();
+  const [reason, setReason] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const del = kind === "delete";
+  const run = async () => {
+    setBusy(true);
+    const r = await (del ? deleteStudentAction(student.id) : dropoutStudentAction(student.id, reason)).catch(() => ({ error: NET }));
+    setBusy(false);
+    if (r.error) return void toast.error(r.error);
+    toast.success(del ? "حُذف الطالب" : "سُجّل الانقطاع");
+    onClose();
+    if (del) router.replace("/admin/students");
+    else router.refresh();
+  };
+  return (
+    <Sheet label={del ? "حذف الطالب" : "انقطاع الطالب"} onClose={onClose}>
+      <h2 className="mb-2">{del ? `حذف ${student.full_name} نهائيًا؟` : `تسجيل انقطاع ${student.full_name}؟`}</h2>
+      <p className="mb-4">{del ? "يُحذف حضوره ونقاطه وأوسمته معه، ولا يمكن التراجع." : "يخرج من الحضور والقوائم، وتستطيع إرجاعه من ملفه متى عاد."}</p>
+      {del ? (
+        <label className="mb-4 flex min-h-11 items-center gap-3 font-bold">
+          <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="h-6 w-6 accent-[var(--red)]" />
+          أفهم أن الحذف نهائي
+        </label>
+      ) : (
+        <label className="fld mb-4">
+          السبب، إن وُجد
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+        </label>
+      )}
+      <div className="flex gap-2.5">
+        <button type="button" className="btn s flex-1" onClick={onClose}>
+          إلغاء
+        </button>
+        <button type="button" className="btn flex-1" style={{ background: "var(--red)" }} disabled={busy || (del && !sure)} onClick={run}>
+          {busy ? "لحظة" : del ? "احذف" : "سجّل الانقطاع"}
+        </button>
+      </div>
+    </Sheet>
   );
 }

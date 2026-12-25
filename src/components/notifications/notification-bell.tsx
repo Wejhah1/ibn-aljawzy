@@ -5,31 +5,39 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Sheet } from "@/components/id/controls";
 import { Go, Icon, Row, Sq } from "@/components/id/ui";
-import { createClient } from "@/lib/supabase/client";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { getUnreadParentNotesAction, markNotificationReadAction, type UnreadParentNote } from "./actions";
 import { hijriDateTime } from "@/lib/date";
 
+// يبقى بين الصفحات حتى لا نسأل الخادم عنه في كل انتقال
+let kept: { at: number; notes: UnreadParentNote[] } | null = null;
+
 export function NotificationBell() {
-  const [notes, setNotes] = useState<UnreadParentNote[]>([]);
+  const [notes, setNotes] = useState<UnreadParentNote[]>(() => kept?.notes ?? []);
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState(false);
   const router = useRouter();
 
   const load = async () => {
-    setNotes(await getUnreadParentNotesAction());
+    const fresh = await getUnreadParentNotesAction();
+    kept = { at: Date.now(), notes: fresh };
+    setNotes(fresh);
   };
 
   useEffect(() => {
-    load();
+    if (!kept || Date.now() - kept.at > 60_000) load();
   }, []);
 
   // إشعار فوري: أي رسالة جديدة من ولي أمر تظهر هنا مباشرة بدون تحديث الصفحة
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let supabase: SupabaseClient | null = null;
+    let channel: RealtimeChannel | null = null;
 
     (async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (cancelled) return;
+      supabase = (await import("@/lib/supabase/client")).createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -54,12 +62,13 @@ export function NotificationBell() {
 
     return () => {
       cancelled = true;
-      if (channel) supabase.removeChannel(channel);
+      if (supabase && channel) supabase.removeChannel(channel);
     };
   }, []);
 
   const openNote = async (note: UnreadParentNote) => {
     setNotes((prev) => prev.filter((n) => n.id !== note.id));
+    if (kept) kept = { ...kept, notes: kept.notes.filter((n) => n.id !== note.id) };
     setOpen(false);
     markNotificationReadAction(note.id);
     router.push(`/admin/students/${note.studentId}`);

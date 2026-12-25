@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { BarcodeScannerModal } from "@/components/scanner/barcode-scanner-modal";
+import dynamic from "next/dynamic";
 import {
   searchStudentsAction,
   getStudentQuickCardAction,
@@ -22,6 +22,9 @@ import {
 import { awardPointsAction, removePointTransactionsAction, type PointsResult } from "../points/actions";
 import { POINT_AMOUNTS, POINT_REASONS_MINUS, POINT_REASONS_PLUS } from "@/lib/points";
 import { ScanLine, Search, CheckCircle2, XCircle, Clock, FileWarning, Plus, Minus, Users, MessageCircle, Award, Send, ArrowRight } from "lucide-react";
+
+// مكتبة قراءة الباركود كبيرة، تُحمَّل عند فتح الكاميرا
+const BarcodeScannerModal = dynamic(() => import("@/components/scanner/barcode-scanner-modal").then((m) => m.BarcodeScannerModal), { ssr: false });
 
 const ATTENDANCE_OPTIONS: { value: "present" | "late" | "excused" | "absent"; label: string; icon: typeof CheckCircle2; tone: string }[] = [
   { value: "present", label: "حاضر", icon: CheckCircle2, tone: "success" },

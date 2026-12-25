@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import * as XLSX from "xlsx";
+const loadXlsx = () => import("xlsx");
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,7 @@ export function MonthlyResultsClient({
     setFileName(file.name);
     setSummary(null);
     const buf = await file.arrayBuffer();
+    const XLSX = await loadXlsx();
     const wb = XLSX.read(buf, { type: "array" });
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const raw: Record<string, unknown>[] = XLSX.utils.sheet_to_json(sheet, { defval: "" });
@@ -130,6 +131,7 @@ export function MonthlyResultsClient({
       ["كود", "الاسم", "النسبة"],
       ...(students.length > 0 ? students.map((s) => [s.code, s.full_name, ""]) : [["000", "أحمد محمد السيد", 92]]),
     ];
+    const XLSX = await loadXlsx();
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "النتائج");

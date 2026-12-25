@@ -2,25 +2,15 @@ import { createClient } from "@/lib/supabase/server";
 import { NewStudentForm } from "./new-student-form";
 
 export default async function NewStudentPage() {
-  const supabase = await createClient();
-
-  const { data: currentSeason } = await supabase
-    .from("seasons")
-    .select("id, name")
-    .eq("status", "current")
-    .maybeSingle();
-
-  const { data: circles } = await supabase
-    .from("circles")
-    .select("id, name")
-    .eq("is_active", true)
-    .order("name");
-
-  const { data: groups } = await supabase.from("groups").select("id, name").order("name");
-
+  const db = await createClient();
+  const [{ data: season }, { data: circles }, { data: groups }] = await Promise.all([
+    db.from("seasons").select("id, name").eq("status", "current").maybeSingle(),
+    db.from("circles").select("id, name").eq("is_active", true).order("name"),
+    db.from("groups").select("id, name").order("name"),
+  ]);
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[640px] mx-auto">
-      <NewStudentForm currentSeason={currentSeason} circles={circles ?? []} groups={groups ?? []} />
+    <main className="pad" style={{ maxWidth: 680 }}>
+      <NewStudentForm currentSeason={season} circles={circles ?? []} groups={groups ?? []} />
     </main>
   );
 }

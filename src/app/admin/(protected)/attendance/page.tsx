@@ -28,11 +28,18 @@ export default async function AttendancePage({
     );
   }
 
-  const { data: programDays } = await supabase
-    .from("program_days")
-    .select("id, day_date, is_holiday, note")
-    .eq("season_id", currentSeason.id)
-    .order("day_date");
+  const [{ data: programDays }, { data: circles }, { data: groups }, { data: enrollments }, programInfo, { data: templates }] = await Promise.all([
+    supabase.from("program_days").select("id, day_date, is_holiday, note").eq("season_id", currentSeason.id).order("day_date"),
+    supabase.from("circles").select("id, name").order("name"),
+    supabase.from("groups").select("id, name, color_token").order("name"),
+    supabase
+      .from("student_season_enrollments")
+      .select("student_id, circle_id, group_id, students(id, code, full_name, guardian_phone, status)")
+      .eq("season_id", currentSeason.id)
+      .eq("status", "active"),
+    getProgramInfo(supabase),
+    supabase.from("whatsapp_templates").select("context, body").in("context", ["attendance_absent", "attendance_late"]),
+  ]);
 
   const todayIso = todayRiyadh();
   const nonHolidayDays = (programDays ?? []).filter((d) => !d.is_holiday);
@@ -45,32 +52,14 @@ export default async function AttendancePage({
       programDays?.[0];
   }
 
-  const { data: circles } = await supabase.from("circles").select("id, name").order("name");
-  const { data: groups } = await supabase.from("groups").select("id, name, color_token").order("name");
-
-  const { data: enrollments } = await supabase
-    .from("student_season_enrollments")
-    .select("student_id, circle_id, group_id, students(id, code, full_name, guardian_phone, status)")
-    .eq("season_id", currentSeason.id)
-    .eq("status", "active");
-
-  let attendanceMap: Record<string, string> = {};
-  if (selectedDay) {
-    const { data: records } = await supabase
-      .from("attendance_records")
-      .select("student_id, status")
-      .eq("program_day_id", selectedDay.id);
-    attendanceMap = Object.fromEntries((records ?? []).map((r) => [r.student_id, r.status]));
-  }
-
-  const leaves = selectedDay
-    ? Object.fromEntries((await listDocs<Leave>(supabase, "leave", { prefix: `${selectedDay.day_date}:` })).map((l) => [l.key.slice(11), l.value.reason ?? ""]))
-    : {};
-  const programInfo = await getProgramInfo(supabase);
-  const { data: templates } = await supabase
-    .from("whatsapp_templates")
-    .select("context, body")
-    .in("context", ["attendance_absent", "attendance_late"]);
+  const [{ data: records }, leaveDocs] = selectedDay
+    ? await Promise.all([
+        supabase.from("attendance_records").select("student_id, status").eq("program_day_id", selectedDay.id),
+        listDocs<Leave>(supabase, "leave", { prefix: `${selectedDay.day_date}:` }),
+      ])
+    : [{ data: [] }, []];
+  const attendanceMap: Record<string, string> = Object.fromEntries((records ?? []).map((r) => [r.student_id, r.status]));
+  const leaves = Object.fromEntries(leaveDocs.map((l) => [l.key.slice(11), l.value.reason ?? ""]));
   const templateMap: Record<string, string> = Object.fromEntries((templates ?? []).map((t) => [t.context, t.body]));
 
   const rows = (enrollments ?? [])

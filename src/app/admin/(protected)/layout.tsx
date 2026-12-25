@@ -29,17 +29,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   if (!user) redirect("/admin/login");
 
-  const profile = await getProfile(supabase, user.id);
+  const [profile, teacherCircle] = await Promise.all([getProfile(supabase, user.id), getTeacherCircle(supabase, user.id)]);
 
   // المعلم يدخل على شاشته هو، لا على لوحة الإدارة
-  if (profile?.role !== "admin" && (await getTeacherCircle(supabase, user.id))) redirect("/teacher");
+  if (profile?.role !== "admin" && teacherCircle) redirect("/teacher");
 
   return (
     <div className="flex min-h-screen bg-surface">
       <div className="print:hidden contents">
         <Sidebar userName={profile?.full_name ?? user.email ?? "مستخدم"} userRole={profile?.role ?? "data_entry"} />
       </div>
-      <div className="id-page has-nav pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0 print:p-0">
+      <div className="id-page has-nav pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-0 print:p-0">
         <TrialStrip />
         <AutoHead />
         {children}

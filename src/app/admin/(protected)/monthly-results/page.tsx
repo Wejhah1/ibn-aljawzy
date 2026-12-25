@@ -14,10 +14,10 @@ export default async function MonthlyResultsPage() {
     );
   }
 
-  const { data: results } = await supabase
-    .from("monthly_results")
-    .select("period_label, is_published, percentage, exam_date")
-    .eq("season_id", currentSeason.id);
+  const [{ data: results }, programInfo] = await Promise.all([
+    supabase.from("monthly_results").select("period_label, is_published, percentage, exam_date").eq("season_id", currentSeason.id),
+    getProgramInfo(supabase),
+  ]);
 
   const periodMap = new Map<string, { total: number; count: number; avg: number; isPublished: boolean; examDate: string | null }>();
   for (const r of results ?? []) {
@@ -37,8 +37,6 @@ export default async function MonthlyResultsPage() {
     isPublished: v.isPublished,
     examDate: v.examDate,
   }));
-
-  const programInfo = await getProgramInfo(supabase);
 
   return (
     <MonthlyResultsClient

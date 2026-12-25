@@ -21,7 +21,7 @@ import {
   type AutoPointsSettings,
 } from "./actions";
 import { fillTemplate, buildWaMeLink, type WhatsappVariables } from "@/lib/whatsapp";
-import { createClient } from "@/lib/supabase/client";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProgramInfo } from "@/lib/settings";
 import { Input, Label } from "@/components/ui/input";
 import {
@@ -343,12 +343,15 @@ export function AttendanceClient({
   // بدون تحديث الصفحة، عبر Supabase Realtime على جدول attendance_records.
   useEffect(() => {
     if (!selectedDay) return;
-    const supabase = createClient();
     let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let supabase: SupabaseClient | null = null;
+    let channel: RealtimeChannel | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
     (async () => {
+      // تُحمَّل بعد ظهور الكشف، لا قبله
+      supabase = (await import("@/lib/supabase/client")).createClient();
+      if (cancelled) return;
       // يجب تمرير جلسة المستخدم إلى عميل Realtime صراحةً قبل الاشتراك، وإلا فسيتم تقييم
       // سياسات RLS كزائر مجهول (anon) وترفض بث تغييرات attendance_records.
       const {
@@ -391,7 +394,7 @@ export function AttendanceClient({
     return () => {
       cancelled = true;
       clearTimeout(refreshTimer);
-      if (channel) supabase.removeChannel(channel);
+      if (supabase && channel) supabase.removeChannel(channel);
     };
   }, [selectedDay, router]);
 

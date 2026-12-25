@@ -1,5 +1,5 @@
 /* عناصر الهوية. --c لون الصفحة أو الحلقة، --l درجته الفاتحة، --a لون التمييز داخل الأيقونة */
-.id-page { flex: 1; min-width: 0; background: var(--bg); color: var(--deep); font-size: 16px; line-height: 1.6; }
+.id-page { flex: 1; min-width: 0; overflow-x: clip; background: var(--bg); color: var(--deep); font-size: 16px; line-height: 1.6; }
 .id-page h1 { font-size: 27px; line-height: 1.35; font-weight: 700; }
 .id-page h2 { font-size: 20px; line-height: 1.4; font-weight: 700; }
 .id-page h3 { font-size: 17px; line-height: 1.45; font-weight: 700; }
@@ -47,8 +47,8 @@ button.li:hover, a.li:hover { background: #f7faf5; }
 .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; padding: 3px 11px; font-size: 13px; font-weight: 700; white-space: nowrap; background: var(--l); color: var(--c); }
 .fld { display: block; font-weight: 500; font-size: 15px; }
 .fld > input, .fld > select, .fld > textarea, .inp { display: block; width: 100%; min-height: 52px; margin-top: 5px; padding: 8px 16px; border: 2px solid #b9ccbc; border-radius: 16px; background: #fff; font-weight: 400; font-size: 16px; color: var(--deep); }
-.srch { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 18px; padding: 0 16px; min-height: 52px; }
-.srch input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; box-shadow: none; min-height: 50px; font-size: 16px; }
+.srch { min-width: 0; display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 18px; padding: 0 16px; min-height: 52px; }
+.srch input { flex: 1; width: 100%; min-width: 0; border: 0; background: none; outline: 0; box-shadow: none; min-height: 50px; font-size: 16px; }
 .srch:focus-within { outline: 3px solid #1173ae; }
 .pbar { height: 12px; border-radius: 99px; background: var(--l); overflow: hidden; display: flex; }
 .pbar i { display: block; height: 100%; transition: width 0.4s; }
@@ -82,6 +82,12 @@ button.li:hover, a.li:hover { background: #f7faf5; }
 .am button { flex: 1 0 48px; min-height: 52px; border-radius: 16px; background: var(--bg); font-weight: 700; font-size: 20px; text-align: center; direction: ltr; }
 .am [aria-pressed="true"] { background: var(--gold); color: var(--deep); }
 .am.neg [aria-pressed="true"] { background: var(--red); color: #fff; }
+.amg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.amg button { min-height: 58px; border-radius: 18px; background: #fff; font-weight: 700; font-size: 22px; text-align: center; }
+.amg [aria-pressed="true"] { background: var(--gold); color: var(--deep); }
+.amg.neg [aria-pressed="true"] { background: var(--red); color: #fff; }
+.ck { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #b9ccbc; display: grid; place-items: center; flex: none; }
+.ck[data-on] { background: var(--c); border-color: var(--c); color: #fff; --a: #fff; }
 .pm { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-radius: 16px; padding: 4px; flex: none; width: 136px; }
 .pm button { min-height: 44px; border-radius: 13px; font-weight: 700; text-align: center; }
 .pm [aria-pressed="true"] { background: var(--deep); color: #fff; }
@@ -109,7 +115,7 @@ button.li:hover, a.li:hover { background: #f7faf5; }
 /* شريط الحفظ الثابت أسفل الشاشة */
 .footb { position: sticky; bottom: 0; margin: 22px -18px -28px; padding: 12px 18px 18px; background: #fff; border-top: 1px solid var(--line); display: flex; gap: 10px; z-index: 20; }
 .footb .btn { flex: 1; padding-inline: 12px; }
-.has-nav .footb { bottom: calc(66px + env(safe-area-inset-bottom)); }
+.has-nav .footb { bottom: calc(78px + max(8px, env(safe-area-inset-bottom))); }
 /* نافذة من الأسفل */
 .shade { position: fixed; inset: 0; background: rgb(12 42 31 / 0.55); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--bg); width: 100%; max-width: 560px; max-height: 90dvh; overflow-y: auto; border-radius: 28px 28px 0 0; padding: 12px 18px calc(24px + env(safe-area-inset-bottom)); }

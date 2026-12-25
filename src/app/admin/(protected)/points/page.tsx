@@ -7,8 +7,7 @@ import { PointsClient } from "./points-client";
 import { Head } from "@/components/id/ui";
 import { HeadTools } from "@/components/layout/head-tools";
 
-export default async function PointsPage({ searchParams }: PageProps<"/admin/points">) {
-  const { circle, tab } = await searchParams;
+export default async function PointsPage() {
   const db = await createClient();
   const season = await getSeason(db);
   if (!season)
@@ -29,8 +28,6 @@ export default async function PointsPage({ searchParams }: PageProps<"/admin/poi
       today={log.today}
       rules={{ ...DEFAULT_RULES, ...rules }}
       attendance={attendance}
-      initialCircle={typeof circle === "string" ? circle : ""}
-      initialTab={tab === "log" ? 1 : tab === "rules" ? 2 : 0}
     />
   );
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -32,10 +33,10 @@ const store = (query: string, init?: RequestInit) => {
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...init?.headers },
   });
 };
-const readStore = async (category: string): Promise<Row[]> => {
+const readStore = cache(async (category: string): Promise<Row[]> => {
   const res = await store(`?category=eq.${encodeURIComponent(category)}&select=value&order=updated_at.desc&limit=1000`);
   return res.ok ? ((await res.json()) as { value: Row }[]).map((r) => r.value) : [];
-};
+});
 const writeStore = (category: string, rows: { key: string; value: Row }[]) =>
   store("?on_conflict=category,key", {
     method: "POST",

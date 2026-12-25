@@ -22,7 +22,7 @@ export function BottomNav() {
       {ITEMS.map((i) => {
         const on = isActive(i.href, pathname) || (!known && i.href === "/admin/more");
         return (
-          <Link key={i.href} href={i.href} prefetch={false} className={i.mid ? "mid" : undefined} aria-current={on ? "page" : undefined}>
+          <Link key={i.href} href={i.href} className={i.mid ? "mid" : undefined} aria-current={on ? "page" : undefined}>
             <span>
               <Icon name={i.icon} size={i.mid ? 30 : 26} />
             </span>
