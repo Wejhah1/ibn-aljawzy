@@ -5,16 +5,21 @@ import { AGES, MEMORIZED } from "@/lib/registration-options";
 import { Arch, circleVars, Icon, Pattern, Shamsa } from "@/components/id/ui";
 import { CIRCLES } from "@/lib/id/circles";
 import { firstName } from "@/lib/id/words";
-import { applyAction } from "./actions";
+import { CodeField, Resend } from "@/components/id/code-field";
+import { applyAction, askCodeAction } from "./actions";
 
 /** سؤال واحد في كل شاشة */
 export function JoinForm({ token }: { token: string }) {
-  // -1 الترحيب، 0..3 الأسئلة، 4 وصل الطلب
+  // -1 الترحيب، 0..3 الأسئلة، 4 رمز الجوال، 5 وصل الطلب
   const [step, setStep] = useState(-1);
   const [name, setName] = useState("");
   const [age, setAge] = useState<number | null>(null);
   const [memorized, setMemorized] = useState("");
   const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [asked, setAsked] = useState(0);
+  /** تعذّر إرسال الرمز، فنتيح الإرسال بدونه */
+  const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -22,22 +27,38 @@ export function JoinForm({ token }: { token: string }) {
     if (step >= 0) box.current?.querySelector<HTMLElement>("input,h1")?.focus({ preventScroll: true });
   }, [step]);
   useEffect(() => {
-    const pop = () => setStep((s) => (s > -1 && s < 4 ? s - 1 : s));
+    const pop = () => setStep((s) => (s > -1 && s < 5 ? s - 1 : s));
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
   const next = () => {
     window.history.pushState(null, "");
     setError("");
+    setSkip(false);
     setStep(step + 1);
   };
-  const ok = step === 0 ? name.trim().split(/\s+/).length >= 2 && name.trim().length > 4 : /^05\d{8}$/.test(phone);
-  const send = async () => {
+  const ok = step === 0 ? name.trim().split(/\s+/).length >= 2 && name.trim().length > 4 : step === 4 ? code.length === 6 : /^05\d{8}$/.test(phone);
+  const ask = async () => {
     setBusy(true);
-    const r = await applyAction(token, { name, age: age!, memorized, phone }).catch(() => ({ error: "لم يصل الطلب، تأكد من الاتصال ثم جرّب مرة أخرى" }));
+    setError("");
+    const r = await askCodeAction(token, phone).catch(() => ({ note: "تأكد من الاتصال ثم جرّب مرة أخرى" }) as Awaited<ReturnType<typeof askCodeAction>>);
+    if (r.ready) return send();
+    setBusy(false);
+    if (!r.sent) {
+      setSkip(true);
+      return setError(r.note ?? "تعذّر إرسال الرمز");
+    }
+    setCode("");
+    setAsked((n) => n + 1);
+    if (step === 3) next();
+  };
+  const send = async (withCode = false) => {
+    setBusy(true);
+    setError("");
+    const r = await applyAction(token, { name, age: age!, memorized, phone, code: withCode ? code : undefined }).catch(() => ({ error: "لم يصل الطلب، تأكد من الاتصال ثم جرّب مرة أخرى" }));
     setBusy(false);
     if (r.error) return setError(r.error);
-    setStep(4);
+    setStep(5);
   };
 
   if (step === -1)
@@ -53,7 +74,7 @@ export function JoinForm({ token }: { token: string }) {
         </div>
       </main>
     );
-  if (step === 4)
+  if (step === 5)
     return (
       <div className="full step-f" style={circleVars(CIRCLES[0])}>
         <Pattern i={0} />
@@ -70,6 +91,7 @@ export function JoinForm({ token }: { token: string }) {
             setName("");
             setAge(null);
             setMemorized("");
+            setCode("");
             setStep(0);
           }}
         >
@@ -77,33 +99,45 @@ export function JoinForm({ token }: { token: string }) {
         </button>
       </div>
     );
-  const i = step + 0.5;
+  const i = Math.min(step + 0.5, 3.8);
   return (
     <div ref={box} className="flex flex-1 flex-col" style={circleVars(CIRCLES[0])}>
       <div className="st">
         <button type="button" className="ib" style={{ background: "#fff", color: "var(--deep)" }} onClick={() => window.history.back()} aria-label="رجوع">
           <Icon name="رجوع" size={22} />
         </button>
-        <div className="prog" role="progressbar" aria-valuemin={0} aria-valuemax={4} aria-valuenow={step + 1} aria-label="التقدم">
+        <div className="prog" role="progressbar" aria-valuemin={0} aria-valuemax={4} aria-valuenow={Math.min(step + 1, 4)} aria-label="التقدم">
           <i style={{ width: `${(i / 4) * 100}%` }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/id/E0c.svg" alt="" style={{ right: `${(i / 4) * 100}%`, rotate: `${(-i / 4) * 360}deg` }} />
         </div>
       </div>
       <main className="qs step-f" key={step}>
-        {step === 0 || step === 3 ? (
+        {step === 0 || step >= 3 ? (
           <form
             className="flex flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
               if (!ok || busy) return;
               if (step === 0) next();
-              else void send();
+              else void (step === 3 ? ask() : send(true));
             }}
           >
-            <h1 className="text-[32px] leading-snug font-bold">{step ? "ما رقم جوالك؟" : "ما اسم ابنك؟"}</h1>
-            <p>{step ? "عليه يصلك الرد وتقارير ابنك" : "اسمه الأول واسم العائلة"}</p>
-            {step ? (
+            <h1 className="text-[32px] leading-snug font-bold">{step === 4 ? "اكتب الرمز" : step ? "ما رقم جوالك؟" : "ما اسم ابنك؟"}</h1>
+            <p>
+              {step === 4 ? (
+                <>
+                  أرسلناه في واتساب إلى <span dir="ltr">{phone}</span>
+                </>
+              ) : step ? (
+                "عليه يصلك الرد وتقارير ابنك"
+              ) : (
+                "اسمه الأول واسم العائلة"
+              )}
+            </p>
+            {step === 4 ? (
+              <CodeField value={code} onChange={setCode} />
+            ) : step ? (
               <input className="binp" type="tel" inputMode="numeric" dir="ltr" style={{ textAlign: "right" }} maxLength={10} placeholder="05xxxxxxxx" aria-label="رقم الجوال" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, ""))} />
             ) : (
               <input className="binp" maxLength={60} placeholder="مثل: محمد العتيبي" aria-label="اسم الابن" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
@@ -113,8 +147,18 @@ export function JoinForm({ token }: { token: string }) {
                 {error}
               </p>
             )}
-            <button type="submit" className="btn w mt-auto" style={{ minHeight: 60 }} disabled={!ok || busy}>
-              {busy ? "لحظة" : step ? "أرسل الطلب" : "التالي"}
+            {step === 4 && (
+              <div className="mt-3">
+                <Resend key={asked} busy={busy} onClick={ask} />
+              </div>
+            )}
+            {(step === 4 || (step === 3 && skip)) && (
+              <button type="button" className="lnk mt-auto min-h-11 self-center" disabled={busy} onClick={() => void send()}>
+                {step === 4 ? "لم يصلني الرمز، أرسل الطلب بدونه" : "أرسل الطلب بدون رمز"}
+              </button>
+            )}
+            <button type="submit" className={`btn w ${step === 4 || (step === 3 && skip) ? "mt-2" : "mt-auto"}`} style={{ minHeight: 60 }} disabled={!ok || busy}>
+              {busy ? "لحظة" : step === 4 ? "أرسل الطلب" : step === 3 && skip ? "جرّب الرمز مرة أخرى" : "التالي"}
             </button>
           </form>
         ) : step === 1 ? (

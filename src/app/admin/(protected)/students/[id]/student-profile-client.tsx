@@ -18,6 +18,7 @@ import { grantMedalAction } from "../../achievements/actions";
 import {
   deleteParentNoteAdminAction,
   deleteStudentAction,
+  parentCodeAction,
   dropoutStudentAction,
   resolveStudentFlagAction,
   returnStudentAction,
@@ -98,6 +99,8 @@ export function StudentProfileClient(props: {
   parentNotes: ParentNote[];
   /** حتى متى يصل ردنا إلى واتساب، 0 إن لم يراسلنا، null إن لم يُربط */
   waUntil: number | null;
+  /** دخول ولي الأمر برمز */
+  otp: boolean;
   pointTransactions: PointTransaction[];
 }) {
   const { student, currentSeason } = props;
@@ -267,6 +270,7 @@ export function StudentProfileClient(props: {
                 <Fact t="ملاحظات" v={student.notes} />
               </div>
             </Section>
+            {props.otp && <ParentCode studentId={student.id} />}
             {props.dropoutPeriods.length > 0 && (
               <Section title="انقطاعاته">
                 <div className="list">
@@ -333,7 +337,41 @@ export function StudentProfileClient(props: {
   );
 }
 
+/** لولي أمر لا يصله واتساب */
+function ParentCode({ studentId }: { studentId: string }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="btn s w"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          const r = await parentCodeAction(studentId).catch(() => ({ error: NET, code: undefined }));
+          setBusy(false);
+          if (r.code) setCode(r.code);
+          else toast.error(r.error ?? NET);
+        }}
+      >
+        أعطِ ولي الأمر رمز دخول
+      </button>
+      {code && (
+        <Sheet label="رمز دخول ولي الأمر" onClose={() => setCode("")}>
+          <h2 className="mb-1">رمز دخول ولي الأمر</h2>
+          <p>صالح ساعة، ولمرة واحدة. أعطه لولي الأمر وحده بعد أن تتأكد منه.</p>
+          <p dir="ltr" className="my-5 text-center text-[44px] font-bold tabular-nums" style={{ letterSpacing: 8 }}>
+            {code}
+          </p>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 /** زر ينفّذ عملية في الخادم ثم يحدّث الصفحة */
+
 function Act({ run, done, then, className, children }: { run: () => Promise<{ error?: string } | null | void>; done: string; then?: () => void; className: string; children: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

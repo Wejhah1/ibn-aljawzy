@@ -7,6 +7,8 @@ import { MAJD } from "@/lib/trial-id";
 import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getDoc, putDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
+import { deskCode, otpOn } from "@/lib/otp";
+import { getTeacherCircle } from "@/lib/teacher";
 import { cleanText, composeFullName, toEnglishDigits } from "@/lib/text";
 import { normalizePhone } from "@/lib/phone";
 import { parseNationalId, type IdType } from "@/lib/student-import";
@@ -257,6 +259,25 @@ export async function deleteParentNoteAdminAction(noteId: string, studentId: str
   const { error } = await supabase.from("parent_notes").delete().eq("id", noteId).eq("sender", "admin");
   revalidatePath(`/admin/students/${studentId}`);
   return { error: error?.message };
+}
+
+/** رمز دخول تعطيه الإدارة لولي أمر لا يصله واتساب. لا يصدره المعلم. */
+export async function parentCodeAction(studentId: string): Promise<{ error?: string; code?: string }> {
+  if (!otpOn()) return { error: "غير متاح" };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "غير مصرّح" };
+  const [{ data: staff }, { data: admin }, circle] = await Promise.all([supabase.rpc("is_staff"), supabase.rpc("is_admin"), getTeacherCircle(supabase, user.id)]);
+  if (!staff || (!admin && circle)) return { error: "غير مصرّح" };
+  const { data: s } = await supabase.from("students").select("guardian_phone").eq("id", studentId).maybeSingle();
+  if (!s?.guardian_phone) return { error: "لا يوجد جوال لولي الأمر" };
+  try {
+    return { code: await deskCode(s.guardian_phone) };
+  } catch {
+    return { error: "تعذّر إنشاء الرمز، جرّب مرة أخرى" };
+  }
 }
 
 export async function deleteStudentAction(studentId: string) {

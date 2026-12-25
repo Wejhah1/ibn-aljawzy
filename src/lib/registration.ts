@@ -24,6 +24,8 @@ export interface Application {
   status: "new" | "accepted" | "declined";
   circle?: string;
   studentId?: string;
+  /** كتب الرمز الذي وصل إلى جواله. غير موجود في الطلبات التي سبقت الرمز. */
+  verified?: boolean;
 }
 
 type Db = SupabaseClient<Database>;

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { isTrial } from "@/lib/trial";
+import { otpOn } from "@/lib/otp";
 import { MAJD } from "@/lib/trial-id";
 import { listWaNotes, windowEnds } from "@/lib/whatsapp-inbox";
 import { createClient } from "@/lib/supabase/server";
@@ -102,6 +103,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       studentFlags={studentFlags ?? []}
       parentNotes={(parentNotes ?? []).map((n) => ({ ...n, wa: waOf.get(n.id)?.wa, mime: waOf.get(n.id)?.media?.mime }))}
       waUntil={wa && windowEnds(wa)}
+      otp={otpOn()}
       pointTransactions={pointTransactions ?? []}
     />
   );

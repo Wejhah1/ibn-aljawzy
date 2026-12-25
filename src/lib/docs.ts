@@ -19,6 +19,7 @@ export type DocKind =
   | "teacher" // حساب المعلم ← حلقته
   | "rules" // points | reports
   | "leave" // التاريخ:الطالب
+  | "otp" // رموز التحقق، انظر otp.ts
   | "whatsapp"; // main، ربط واتساب التجربة
 
 type Db = SupabaseClient<Database>;
@@ -62,6 +63,13 @@ export async function putDocs(db: Db, kind: DocKind, docs: { key: string; value:
 }
 
 export const putDoc = (db: Db, kind: DocKind, key: string, value: unknown) => putDocs(db, kind, [{ key, value }]);
+
+/** يضيف سجلًا جديدًا فقط. false إن كان المفتاح موجودًا. */
+export async function addDoc(db: Db, kind: DocKind, key: string, value: unknown): Promise<boolean> {
+  const { error } = await db.from("app_settings").insert({ category: category(kind), key, value: value as Json });
+  if (error && error.code !== "23505") throw new Error(error.message);
+  return !error;
+}
 
 export async function deleteDoc(db: Db, kind: DocKind, key: string) {
   const { error } = await db.from("app_settings").delete().eq("category", category(kind)).eq("key", key);

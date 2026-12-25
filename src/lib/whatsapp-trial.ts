@@ -137,6 +137,38 @@ export async function replyToMajd(message: string, by: string | null): Promise<{
   }
 }
 
+const LOGIN_CODE = "login_code";
+/**
+ * يتأكد أن الرمز سيصل قبل أن نولّده، ويعيد دالة الإرسال. لا تُحفظ نسخة منه في المحادثة.
+ * نص الرمز عند Meta ثابت الصياغة، وإلى أن يُعتمد نرسله رسالة عادية خلال مهلة 24 ساعة.
+ */
+export async function prepareCode(phone: string): Promise<{ send?: (code: string) => Promise<string | undefined>; error?: string }> {
+  if (!isTrial()) return { error: "غير متاح" };
+  const s = await load();
+  if (!s?.token || !s.phoneId || !s.wabaId) return { error: "واتساب غير مربوط بعد" };
+  if (toInternationalPhone(phone) !== toInternationalPhone(s.phone)) return { error: "في نسخة التجربة لا يصل الرمز إلا إلى جوال التجربة" };
+  try {
+    const token = open(s.token);
+    const approved = (await templates(s, token)).some((t) => t.name === LOGIN_CODE && t.status === "APPROVED");
+    if (!approved && windowEnds(await listWaNotes()) <= Date.now()) return { error: `أرسل أي رسالة في واتساب إلى الرقم التجريبي \u2066${s.number ?? ""}\u2069، ثم اطلب الرمز` };
+    return {
+      send: async (code) => {
+        const one = [{ type: "text", text: code }];
+        const body = approved
+          ? { type: "template", template: { name: LOGIN_CODE, language: { code: "ar" }, components: [{ type: "body", parameters: one }, { type: "button", sub_type: "url", index: "0", parameters: one }] } }
+          : { type: "text", text: { body: `*${code}*\nهذا رمزك في مجمع الطرباق القرآني، وهو صالح عشر دقائق. لا تعطه أحدًا.` } };
+        try {
+          await call(token, `${s.phoneId}/messages`, { messaging_product: "whatsapp", to: toInternationalPhone(s.phone), ...body });
+        } catch (e) {
+          return e instanceof WaError ? e.message : "تعذّر إرسال الرمز، جرّب مرة أخرى";
+        }
+      },
+    };
+  } catch (e) {
+    return { error: e instanceof WaError ? e.message : "تعذّر إرسال الرمز، جرّب مرة أخرى" };
+  }
+}
+
 /** يقبل رسائل جوال التجربة وحده إلى الرقم المربوط، ويتجاهل ما سواها */
 export async function receiveFromMeta(body: unknown) {
   const s = await load();

@@ -140,7 +140,8 @@ export function RegistrationClient({ circles, open, apps, trial }: Props) {
                         عمره {a.age}، ويحفظ {a.memorized}
                       </p>
                       <small>
-                        <span dir="ltr">{a.phone}</span>، {hijriDateTime(a.at)}
+                        <span dir="ltr">{a.phone}</span>
+                        {a.verified !== undefined && (a.verified ? "، مؤكد برمز" : "، لم يُؤكد برمز")}، {hijriDateTime(a.at)}
                       </small>
                       <div className="mt-3 flex gap-2.5">
                         <button type="button" className="btn flex-1" onClick={() => setAccept(a)}>
