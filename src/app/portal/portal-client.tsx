@@ -1,363 +1,386 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { parentLogoutAction, sendParentNoteAction, deleteParentNoteAction } from "./actions";
+import { useState, useTransition } from "react";
+import { parentLogoutAction, sendParentNoteAction, deleteParentNoteAction, setLeaveAction } from "./actions";
 import { PushNotificationToggleCompact } from "@/components/push-notification-toggle";
-import { GroupTag, SessionTag } from "@/components/ui/tags";
-import { hijriDateTime, hijriDay, hijriWeekday } from "@/lib/date";
-import { Trophy, LogOut, Send, Trash2, Video, ExternalLink } from "lucide-react";
+import { hijriDateTime, hijriWeekday } from "@/lib/date";
+import { circleRef, circleStyle } from "@/lib/id/circles";
+import { cardBack, studentCard } from "@/lib/id/boards";
+import { levelOf } from "@/lib/id/levels";
+import { firstName, fmt, nJuz } from "@/lib/id/words";
+import { RATES, RATE_COLORS } from "@/lib/tasmee";
+import type { IconName } from "@/lib/id/icons";
+import { Art, circleVars, Go, Head, Icon, JuzRing, Medal, Row, Section, Shamsa, Sq, STATUS, STATUS_KEYS, type Status } from "@/components/id/ui";
+import { LeaderView, type CircleAvg, type LeaderRow } from "@/components/id/leader-view";
+import { BoardView } from "@/components/id/board";
 
-interface ParentNote {
+interface Note {
   id: string;
   sender: string;
   message: string;
   createdAt: string;
 }
-
-interface StudentData {
+interface Student {
   id: string;
   code: string;
   fullName: string;
-  status: string;
   circleName: string | null;
   groupName: string | null;
-  circleColor: string | null;
-  groupColor: string | null;
+  photoUrl: string | null;
   meetingUrl: string | null;
   totalPoints: number;
-  attendance: { present: number; late: number; absent: number; excused: number };
+  rank: number;
+  juz: number | null;
+  onLeave: boolean;
+  tasmee: { date: string; h: number | null; m: number | null; by: string }[];
+  attendance: Record<Status, number>;
   attendanceRate: number | null;
-  recentDays: { date: string; status: DayStatus }[];
+  recentDays: { date: string; status: Status | null }[];
   achievements: { name: string; icon: string | null }[];
   badges: { name: string; icon: string | null }[];
   monthlyResults: { periodLabel: string; percentage: number | null; statusText: string | null }[];
-  notes: ParentNote[];
+  notes: Note[];
+}
+interface Day {
+  id: string;
+  date: string;
 }
 
-type DayStatus = "present" | "late" | "excused" | "absent" | null;
-
-const STATUS_TONES: { key: Exclude<DayStatus, null>; label: string; tone: string }[] = [
-  { key: "present", label: "حاضر", tone: "success" },
-  { key: "late", label: "متأخر", tone: "warning" },
-  { key: "excused", label: "بعذر", tone: "info" },
-  { key: "absent", label: "غائب", tone: "danger" },
+const TABS: [string, IconName][] = [
+  ["ابني", "بيت"],
+  ["التقدم", "ختمة"],
+  ["الصدارة", "تكريم"],
+  ["الرسائل", "رسالة"],
+  ["البطاقة", "بطاقة"],
 ];
+const DID: Record<Status, string> = { present: "حضر", late: "حضر متأخرًا", absent: "غاب", excused: "استأذن" };
+const rating = (t?: { h: number | null; m: number | null }) =>
+  t && [t.h != null ? `الحفظ ${RATES[t.h]}` : "", t.m != null ? `المراجعة ${RATES[t.m]}` : ""].filter(Boolean).join("، و");
 
-function rateLabel(rate: number) {
-  if (rate >= 90) return { text: "ممتاز", tone: "success" as const };
-  if (rate >= 75) return { text: "جيد جداً", tone: "info" as const };
-  if (rate >= 60) return { text: "جيد", tone: "warning" as const };
-  return { text: "يحتاج متابعة", tone: "danger" as const };
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <CardTitle className="text-center mb-(--space-4)">{children}</CardTitle>;
-}
-
-export function PortalClient({ students, seasonName }: { students: StudentData[]; seasonName: string | null }) {
-  const [selectedId, setSelectedId] = useState(students[0]?.id);
-  const selected = students.find((s) => s.id === selectedId) ?? students[0];
-
-  return (
-    <main className="min-h-screen bg-surface">
-      <header className="border-b border-line bg-surface-raised">
-        <div className="max-w-[800px] mx-auto px-(--space-4) min-h-16 py-(--space-2) flex items-center justify-between">
-          <div className="flex items-center gap-(--space-2)">
-            <div className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) bg-surface-raised border-bold border-line-strong overflow-hidden p-0.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.svg" alt="شعار حلقات ابن الجوزي" className="h-full w-full object-contain" />
-            </div>
-            <p className="text-sm font-bold text-ink">بوابة ولي الأمر</p>
-          </div>
-          <div className="flex items-center gap-(--space-3)">
-            <PushNotificationToggleCompact />
-            <form action={parentLogoutAction}>
-              <button type="submit" className="flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-danger">
-                <LogOut size={14} /> خروج
-              </button>
-            </form>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-[800px] mx-auto p-(--space-4) md:p-(--space-8) flex flex-col gap-(--space-5)">
-        {students.length > 1 && (
-          <div className="flex items-center justify-center gap-(--space-2) overflow-x-auto pb-1">
-            {students.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSelectedId(s.id)}
-                className={`h-11 px-(--space-4) rounded-(--radius-sm) border-bold text-sm font-bold whitespace-nowrap transition-colors ${
-                  selectedId === s.id
-                    ? "bg-brand text-on-brand border-line-strong shadow-brutal-sm"
-                    : "bg-surface-raised text-ink-muted border-line-strong"
-                }`}
-              >
-                {s.fullName}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {!selected ? (
-          <Card>
-            <CardDescription>لا توجد بيانات لعرضها.</CardDescription>
-          </Card>
-        ) : (
-          <>
-            {selected.meetingUrl && (
-              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
-                <Card className="border-warning bg-warning-soft shadow-brutal-sm text-center">
-                  <div className="flex items-center justify-center gap-2 text-warning mb-1">
-                    <Video size={20} />
-                    <CardTitle className="text-warning">الدراسة اليوم عن بعد</CardTitle>
-                  </div>
-                  <CardDescription>
-                    {selected.circleName ? `رابط ${selected.circleName}` : "رابط الحلقة"}، اضغط للدخول عبر Google Meet
-                  </CardDescription>
-                  <a
-                    href={selected.meetingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-(--space-4) inline-flex items-center justify-center gap-2 h-12 px-(--space-6) rounded-(--radius-sm) bg-brand text-on-brand text-base font-bold border-bold border-line-strong shadow-brutal-sm hover:bg-brand-hover active:shadow-brutal-press active:translate-x-[1px] active:translate-y-[1px]"
-                  >
-                    <ExternalLink size={18} /> دخول الحلقة الافتراضية
-                  </a>
-                </Card>
-              </motion.div>
-            )}
-
-            {/* بطاقة الطالب: الاسم ثم الرقم ثم الحلقة والمجموعة ثم النقاط */}
-            <Card className="flex flex-col items-center text-center gap-(--space-2) px-(--space-4) py-(--space-6)">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand-soft text-brand-hover font-bold text-3xl mb-(--space-1)">
-                {selected.fullName.charAt(0)}
-              </div>
-              <h1 className="text-[22px] leading-[30px] font-bold text-ink text-balance">{selected.fullName}</h1>
-              <p className="font-mono text-[13px] font-medium text-ink-muted">#{selected.code}</p>
-              {(selected.circleName || selected.groupName) && (
-                <div className="flex items-center justify-center flex-wrap gap-(--space-2)">
-                  {selected.circleName && <SessionTag name={selected.circleName} />}
-                  {selected.groupName && <GroupTag name={selected.groupName} token={selected.groupColor} />}
-                </div>
-              )}
-              {seasonName && <p className="text-[12px] text-ink-faint">{seasonName}</p>}
-              <div className="mt-(--space-3) inline-flex items-center gap-2 rounded-(--radius-sm) bg-brand text-on-brand px-(--space-5) py-(--space-2) border-bold border-line-strong shadow-brutal-sm">
-                <Trophy size={20} />
-                <span className="text-[30px] leading-[38px] font-bold">{selected.totalPoints}</span>
-                <span className="text-sm font-semibold">نقطة</span>
-              </div>
-            </Card>
-
-            <AttendanceCard student={selected} />
-
-            <Card className="px-(--space-4) py-(--space-6)">
-              <SectionTitle>الإنجازات والأوسمة</SectionTitle>
-              {selected.achievements.length === 0 && selected.badges.length === 0 ? (
-                <CardDescription className="text-center">لا توجد إنجازات أو أوسمة حتى الآن.</CardDescription>
-              ) : (
-                <div className="flex flex-wrap justify-center gap-(--space-4)">
-                  {[...selected.achievements, ...selected.badges].map((a, i) => (
-                    <div key={i} className="w-[76px] flex flex-col items-center gap-1.5 text-center">
-                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft border-bold border-accent-solid text-[26px]">
-                        {a.icon || "🏅"}
-                      </span>
-                      <span className="text-[12px] leading-[16px] font-semibold text-ink-muted">{a.name}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            <Card className="px-(--space-4) py-(--space-6)">
-              <SectionTitle>النتائج الشهرية</SectionTitle>
-              {selected.monthlyResults.length === 0 ? (
-                <CardDescription className="text-center">لا توجد نتائج شهرية حتى الآن.</CardDescription>
-              ) : (
-                <div className="flex flex-col gap-(--space-3)">
-                  {selected.monthlyResults.map((m, i) => (
-                    <div key={i} className="rounded-(--radius-sm) bg-surface-sunken px-(--space-4) py-(--space-3) flex flex-col gap-(--space-2)">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-ink">{m.periodLabel}</span>
-                        <span className="text-sm font-bold text-brand">{m.percentage !== null ? `${m.percentage}%` : m.statusText}</span>
-                      </div>
-                      {m.percentage !== null && (
-                        <div className="h-1.5 rounded-full bg-line overflow-hidden">
-                          <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, Math.max(0, m.percentage))}%` }} />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            <Card className="px-(--space-4) py-(--space-6)">
-              <SectionTitle>ملاحظة للإدارة</SectionTitle>
-              <ParentNotesPanel key={selected.id} studentId={selected.id} notes={selected.notes} />
-            </Card>
-          </>
-        )}
-      </div>
-    </main>
-  );
-}
-
-function AttendanceCard({ student }: { student: StudentData }) {
-  const rate = student.attendanceRate;
-  const label = rate !== null ? rateLabel(rate) : null;
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
+export function PortalClient({ students, today, next, leaders, circles, contactPhone }: { students: Student[]; today: Day | null; next: Day | null; leaders: LeaderRow[]; circles: CircleAvg[]; contactPhone: string }) {
+  const [id, setId] = useState(students[0].id);
+  const [tab, setTab] = useState(0);
+  const s = students.find((x) => x.id === id) ?? students[0];
+  const st = circleStyle(s.circleName);
+  const go = (k: number) => {
+    setTab(k);
+    window.scrollTo(0, 0);
+  };
+  const name = firstName(s.fullName);
 
   return (
-    <Card className="flex flex-col items-center text-center gap-(--space-4) px-(--space-4) py-(--space-6)">
-      <CardTitle>الحضور</CardTitle>
-      <div className="relative h-[124px] w-[124px]">
-        <svg viewBox="0 0 124 124" className="h-full w-full -rotate-90" aria-hidden>
-          <circle cx="62" cy="62" r={radius} fill="none" stroke="var(--color-neutral-soft)" strokeWidth="11" />
-          {rate !== null && (
-            <circle
-              cx="62"
-              cy="62"
-              r={radius}
-              fill="none"
-              stroke="var(--color-brand)"
-              strokeWidth="11"
-              strokeLinecap="round"
-              strokeDasharray={`${(rate / 100) * circumference} ${circumference}`}
-            />
-          )}
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[28px] font-bold text-ink">
-          {rate !== null ? `${rate}%` : "—"}
-        </span>
-      </div>
-      {label ? <Badge tone={label.tone}>{label.text}</Badge> : <CardDescription>لم يُسجَّل حضور بعد.</CardDescription>}
-
-      {student.recentDays.length > 0 && (
-        <div className="flex flex-col items-center gap-(--space-3)">
-          <p className="text-[12px] font-semibold text-ink-muted">آخر {student.recentDays.length} يوماً دراسياً</p>
-          <div className="grid grid-cols-7 gap-(--space-2)" dir="rtl">
-            {student.recentDays.map((d, i) => {
-              const tone = STATUS_TONES.find((t) => t.key === d.status);
-              const isLast = i === student.recentDays.length - 1;
-              return (
-                <span
-                  key={d.date}
-                  title={`${hijriWeekday(d.date)}: ${tone?.label ?? "لم يُسجَّل"}`}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full text-[12px] font-bold ${
-                    tone ? "text-on-brand" : "bg-neutral-soft text-ink-faint"
-                  } ${isLast ? "outline-2 outline-offset-2 outline-line-strong" : ""}`}
-                  style={tone ? { backgroundColor: `var(--color-${tone.tone})` } : undefined}
-                >
-                  {hijriDay(d.date)}
-                </span>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap justify-center gap-x-(--space-3) gap-y-1 text-[12px] text-ink-muted">
-            {STATUS_TONES.map((t) => (
-              <span key={t.key} className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: `var(--color-${t.tone})` }} />
-                {t.label}
-              </span>
-            ))}
-          </div>
+    <div className="flex flex-1 flex-col pb-[calc(70px+env(safe-area-inset-bottom))]" style={circleVars(st)}>
+      {tab === 0 && <Home s={s} students={students} today={today} next={next} pick={setId} go={go} />}
+      {tab === 1 && <Progress s={s} />}
+      {tab === 2 && (
+        <div className="flex flex-1 flex-col">
+          <LeaderView rows={leaders} circles={circles} me={s.rank ? { row: { id: `me-${s.id}`, name, circle: s.circleName, points: s.totalPoints }, rank: s.rank } : undefined} />
         </div>
       )}
-
-      <div className="w-full border-t border-line pt-(--space-4)">
-        <div className="grid grid-cols-4">
-          {STATUS_TONES.map((t) => (
-            <div key={t.key}>
-              <p className="text-[20px] leading-[28px] font-bold" style={{ color: `var(--color-${t.tone})` }}>
-                {student.attendance[t.key]}
-              </p>
-              <p className="text-[12px] font-semibold text-ink-muted">{t.label}</p>
-            </div>
-          ))}
-        </div>
-        <p className="text-[11px] text-ink-faint mt-(--space-2)">مجموع الموسم</p>
-      </div>
-    </Card>
+      {tab === 3 && <Messages key={s.id} s={s} />}
+      {tab === 4 && (
+        <>
+          <Head title={`بطاقة ${name}`} sub="اعرضها عند باب الحلقة إذا نسي بطاقته" i={st.i} />
+          <div className="pad grid content-start gap-[18px]" style={{ maxWidth: 560 }}>
+            <BoardView className="off" board={studentCard({ name: s.fullName, no: s.code, circle: circleRef(s.circleName), photoUrl: s.photoUrl }, !!s.photoUrl)} />
+            <BoardView className="off" board={cardBack(circleRef(s.circleName), contactPhone)} />
+          </div>
+        </>
+      )}
+      <nav className="navb grid-cols-5" aria-label="التنقل">
+        {TABS.map(([t, ic], k) => (
+          <button key={t} type="button" aria-current={k === tab ? "page" : undefined} onClick={() => go(k)}>
+            <Icon name={ic} size={26} />
+            {t}
+          </button>
+        ))}
+      </nav>
+    </div>
   );
 }
 
-function ParentNotesPanel({ studentId, notes }: { studentId: string; notes: ParentNote[] }) {
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
-  const [localNotes, setLocalNotes] = useState(notes);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+function Home({ s, students, today, next, pick, go }: { s: Student; students: Student[]; today: Day | null; next: Day | null; pick: (id: string) => void; go: (k: number) => void }) {
+  const st = circleStyle(s.circleName);
+  const name = firstName(s.fullName);
+  const lv = levelOf(s.totalPoints);
+  const last = s.recentDays[s.recentDays.length - 1];
+  const day = today ? { date: today.date, status: s.recentDays.find((d) => d.date === today.date)?.status ?? null } : last;
+  const now = !!today;
+  const t = day && s.tasmee.find((x) => x.date === day.date);
+  const status = day?.status ?? null;
+  const note = [...s.notes].reverse().find((n) => n.sender === "admin");
+  const when = now ? "اليوم" : day ? `يوم ${hijriWeekday(day.date)}` : "";
+  return (
+    <>
+      <Head
+        title="أهلًا بك"
+        i={st.i}
+        round
+        actions={
+          <form action={parentLogoutAction}>
+            <button type="submit" className="ib" aria-label="تسجيل الخروج">
+              <Icon name="خروج" size={22} />
+            </button>
+          </form>
+        }
+      >
+        <div className="mt-3 flex gap-2.5 overflow-x-auto no-scrollbar">
+          {students.map((c) => {
+            const on = c.id === s.id;
+            const cs = circleStyle(c.circleName);
+            return (
+              <button key={c.id} type="button" aria-pressed={on} onClick={() => pick(c.id)} className="flex min-h-[58px] min-w-[150px] flex-1 items-center gap-2.5 rounded-[18px] px-3 py-2 text-start" style={on ? { background: "#fff", color: cs.color } : { background: "rgb(255 255 255 / .14)" }}>
+                <Shamsa i={cs.i} w={38} tone={on ? "c" : "w"} />
+                <span className="leading-snug">
+                  <b>{firstName(c.fullName)}</b>
+                  <small className="block">{cs.short}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Head>
+      <div className="pad">
+        <div className="two">
+          <div className="grid gap-[26px]">
+            {s.meetingUrl && (
+              <a href={s.meetingUrl} target="_blank" rel="noopener noreferrer" className="big g">
+                <Icon name="دخول" size={40} />
+                <span>
+                  <b>الحلقة اليوم عن بعد</b>
+                  اضغط لدخول الدرس
+                </span>
+              </a>
+            )}
+            <div className="flex items-center gap-3.5 rounded-[22px] px-[18px] py-3.5" style={status ? { background: STATUS[status].bg, color: STATUS[status].fg } : { background: "#E3EDE2" }}>
+              <Icon name={status ? STATUS[status].icon : "وقت العصر"} size={44} />
+              <div className="leading-snug">
+                <b className="text-[20px]">{status ? `${DID[status]} ${name} ${when}` : now ? "لم يُسجَّل حضوره بعد" : "لا حلقة اليوم"}</b>
+                <br />
+                <span style={{ color: "var(--deep)" }}>{rating(t || undefined) || (now ? "يظهر تقييمه هنا بعد التسميع" : next ? `الحلقة القادمة ${hijriWeekday(next.date)}` : "انتهى الفصل")}</span>
+              </div>
+            </div>
+            <Section title="نقاطه">
+              <div className="coin">
+                <div className="bgs">
+                  <Art k="SH2" w={300} />
+                </div>
+                <div className="flex items-center gap-3.5">
+                  <Art k="COIN" w={64} />
+                  <span className="flex-1 leading-tight">
+                    <b className="text-[36px]" style={{ color: "var(--gold)" }}>
+                      {fmt(s.totalPoints)}
+                    </b>
+                    <br />
+                    {lv.level < 5 ? `باقي ${fmt(lv.left)} للمستوى ${lv.level + 1}` : "أعلى مستوى"}
+                  </span>
+                  <Art k={`L${lv.level}`} w={74} alt={`المستوى ${lv.level}`} />
+                </div>
+                <div className="pbar my-3.5" style={{ background: "#2B5D49" }}>
+                  <i style={{ width: `${lv.pct}%`, background: "var(--gold)" }} />
+                </div>
+                <button type="button" className="btn g w" onClick={() => go(2)}>
+                  شاهد ترتيبه
+                </button>
+              </div>
+            </Section>
+            {s.recentDays.length > 0 && (
+              <Section title="آخر الأيام">
+                <div className="grid grid-cols-5 gap-[7px] text-center">
+                  {s.recentDays.map((d) => (
+                    <div key={d.date}>
+                      <small>{hijriWeekday(d.date).split(" ")[0]}</small>
+                      <div className="mt-1 grid h-[46px] place-items-center rounded-[14px]" style={d.status ? { background: STATUS[d.status].bg, color: STATUS[d.status].fg } : { background: "#E7EEE5" }} aria-label={d.status ? STATUS[d.status].label : "لم يُسجَّل"}>
+                        {d.status ? <Icon name={STATUS[d.status].icon} size={24} /> : "—"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+          </div>
+          <div className="grid content-start gap-3.5">
+            {s.juz != null && (
+              <div className="wcard text-center">
+                <JuzRing done={s.juz} style={st} />
+                <h2 className="mt-1.5">{s.juz >= 30 ? "ختم القرآن، ما شاء الله" : s.juz === 0 ? "يحفظ في جزئه الأول" : `أتمّ ${nJuz(s.juz)}`}</h2>
+              </div>
+            )}
+            <div className="list">
+              <Row start={<Sq icon="تقرير" />} title="تقرير الأسبوع" sub={`حضور ${name} وتسميعه في صفحة`} end={<Go />} href={`/portal/report?student=${s.id}&kind=week`} />
+              <Row start={<Sq icon="جدول" />} title="تقرير الشهر" sub="احفظه صورة أو اطبعه" end={<Go />} href={`/portal/report?student=${s.id}&kind=month`} />
+              <Row start={<Sq icon="رسالة" />} title="الرسائل" sub={note?.message ?? "راسل إدارة الحلقات"} end={<Go />} onClick={() => go(3)} />
+              <Row start={<Sq icon="بطاقة" />} title={`بطاقة ${name}`} sub="اعرضها إذا نسي بطاقته" end={<Go />} onClick={() => go(4)} />
+            </div>
+            {next && <LeaveButton key={s.id} s={s} next={next} />}
+            <div className="flex justify-center">
+              <PushNotificationToggleCompact />
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
 
-  const send = async () => {
-    const trimmed = message.trim();
-    if (!trimmed) return;
-    setPending(true);
-    setLocalNotes((prev) => [...prev, { id: `temp-${Date.now()}`, sender: "parent", message: trimmed, createdAt: new Date().toISOString() }]);
-    setMessage("");
-    await sendParentNoteAction(studentId, trimmed);
-    setPending(false);
-  };
-
-  const remove = async (noteId: string) => {
-    setDeletingId(noteId);
-    const result = await deleteParentNoteAction(studentId, noteId);
-    if (!result?.error) setLocalNotes((prev) => prev.filter((n) => n.id !== noteId));
-    setDeletingId(null);
-  };
-
+function LeaveButton({ s, next }: { s: Student; next: Day }) {
+  const [on, setOn] = useState(s.onLeave);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const flip = () =>
+    start(async () => {
+      const r = await setLeaveAction(s.id, !on).catch(() => ({ error: "تعذّر الإرسال، تأكد من الاتصال" }));
+      setError(r.error ?? "");
+      if (!r.error) setOn(!on);
+    });
   return (
     <div>
-      {localNotes.length > 0 && (
-        <div className="space-y-(--space-3) mb-(--space-4) max-h-[320px] overflow-y-auto">
-          {localNotes.map((n) => (
-            <motion.div
-              key={n.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.15 }}
-              className={`rounded-(--radius-sm) px-(--space-3) py-(--space-2) max-w-[85%] ${
-                n.sender === "admin" ? "bg-brand-soft mr-auto" : "bg-surface-sunken ml-auto"
-              }`}
-            >
-              <p className="text-sm text-ink text-right">{n.message}</p>
-              <div className="flex items-center justify-between gap-(--space-2) mt-1">
-                {n.sender === "parent" && !n.id.startsWith("temp-") ? (
-                  <button
-                    onClick={() => remove(n.id)}
-                    disabled={deletingId === n.id}
-                    title="حذف الرسالة"
-                    className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-raised border border-danger text-danger shrink-0 active:scale-95 transition-transform disabled:opacity-50"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                ) : (
-                  <span />
-                )}
-                <p className="text-[11px] text-ink-faint text-right">
-                  {n.sender === "admin" ? "الإدارة" : "أنت"}، {hijriDateTime(n.createdAt)}
-                </p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-      <div className="flex gap-(--space-2)">
-        <Input
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="اكتب ملاحظتك هنا..."
-          className="flex-1"
-          onKeyDown={(e) => e.key === "Enter" && send()}
-        />
-        <Button disabled={!message.trim() || pending} onClick={send}>
-          <Send size={14} /> إرسال
-        </Button>
-      </div>
+      <button type="button" className={`btn w ${on ? "s" : "o"}`} disabled={pending} onClick={flip} aria-pressed={on}>
+        <Icon name={on ? "صح" : "مستأذن"} size={22} />
+        {on ? `استأذنت له ${hijriWeekday(next.date)}، اضغط للإلغاء` : `ابني لن يحضر ${hijriWeekday(next.date)}`}
+      </button>
+      {error && <p className="mt-2 text-center text-danger">{error}</p>}
     </div>
+  );
+}
+
+function Progress({ s }: { s: Student }) {
+  const st = circleStyle(s.circleName);
+  const medals = [...s.badges, ...s.achievements];
+  return (
+    <>
+      <Head title={`تقدّم ${firstName(s.fullName)}`} sub={s.circleName ?? undefined} i={st.i} />
+      <div className="pad">
+        <div className="two">
+          <div className="grid content-start gap-[26px]">
+            <Section title={s.attendanceRate != null ? `حضوره ${s.attendanceRate}% هذا الفصل` : "الحضور"}>
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {STATUS_KEYS.map((k) => (
+                  <div key={k} className="rounded-[18px] px-1 py-3" style={{ background: STATUS[k].bg, color: STATUS[k].fg }}>
+                    <b className="text-[26px] leading-tight">{s.attendance[k]}</b>
+                    <small className="block">{STATUS[k].label}</small>
+                  </div>
+                ))}
+              </div>
+            </Section>
+            <Section title="الأوسمة">
+              {medals.length ? (
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  {medals.map((m, k) => (
+                    <div key={k} className="rounded-[20px] bg-white px-1.5 py-3.5">
+                      <Medal name={m.name} w={64} />
+                      <b className="mt-1.5 block text-[14px] leading-snug">{m.name}</b>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="wcard">أول وسام في الطريق بإذن الله.</p>
+              )}
+            </Section>
+            {s.monthlyResults.length > 0 && (
+              <Section title="الاختبارات الشهرية">
+                <div className="list">
+                  {s.monthlyResults.map((m, k) => (
+                    <Row key={k} start={<Sq icon="اختبار" />} title={m.periodLabel} sub={m.percentage != null ? (m.statusText ?? undefined) : undefined} end={<b className="text-[22px]" style={{ color: "var(--c)" }}>{m.percentage != null ? m.percentage : m.statusText}</b>} />
+                  ))}
+                </div>
+              </Section>
+            )}
+          </div>
+          <Section title="سجل التسميع">
+            {s.tasmee.length ? (
+              <div className="list">
+                {s.tasmee.slice(0, 20).map((t) => (
+                  <div key={t.date} className="li">
+                    <Sq icon="تسميع" />
+                    <span className="x">
+                      <b>{hijriWeekday(t.date)}</b>
+                      <small>
+                        {t.h != null && (
+                          <>
+                            الحفظ <b style={{ color: RATE_COLORS[t.h] }}>{RATES[t.h]}</b>
+                          </>
+                        )}
+                        {t.h != null && t.m != null && "، "}
+                        {t.m != null && (
+                          <>
+                            المراجعة <b style={{ color: RATE_COLORS[t.m] }}>{RATES[t.m]}</b>
+                          </>
+                        )}
+                      </small>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="wcard">يظهر هنا تقييم كل يوم بعد أن يسمّع للمعلم.</p>
+            )}
+          </Section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Messages({ s }: { s: Student }) {
+  const [notes, setNotes] = useState(s.notes);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const send = () => {
+    const message = text.trim();
+    if (!message || pending) return;
+    start(async () => {
+      const r = await sendParentNoteAction(s.id, message).catch(() => ({ error: "تعذّر الإرسال، تأكد من الاتصال" }));
+      setError(r.error ?? "");
+      if (r.error) return;
+      setNotes((n) => [...n, { id: `temp-${n.length}`, sender: "parent", message, createdAt: new Date().toISOString() }]);
+      setText("");
+    });
+  };
+  const remove = async (id: string) => {
+    const r = await deleteParentNoteAction(s.id, id).catch(() => ({ error: "تعذّر الحذف" }));
+    if (r.error) setError(r.error);
+    else setNotes((n) => n.filter((x) => x.id !== id));
+  };
+  return (
+    <>
+      <Head title="الرسائل" sub="بينك وبين إدارة الحلقات" i={circleStyle(s.circleName).i} />
+      <div className="pad flex flex-1 flex-col" style={{ maxWidth: 760 }}>
+        <div className="grid flex-1 content-start gap-3">
+          {!notes.length && <p className="wcard text-center">اكتب رسالتك في الأسفل، وتصل إلى الإدارة مباشرة.</p>}
+          {notes.map((n) => {
+            const mine = n.sender === "parent";
+            return (
+              <div key={n.id} className="max-w-[85%] rounded-[20px] px-4 py-3" style={mine ? { background: "var(--c)", color: "#fff", justifySelf: "start" } : { background: "#fff", justifySelf: "end" }}>
+                <p className="whitespace-pre-line">{n.message}</p>
+                <small className="flex items-center gap-3 opacity-80">
+                  {mine ? "" : "الإدارة، "}
+                  {hijriDateTime(n.createdAt)}
+                  {mine && !n.id.startsWith("temp-") && (
+                    <button type="button" className="min-h-8 underline" onClick={() => remove(n.id)}>
+                      احذفها
+                    </button>
+                  )}
+                </small>
+              </div>
+            );
+          })}
+        </div>
+        {error && <p className="mt-3 text-center text-danger">{error}</p>}
+        <form
+          className="mt-4 flex gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <input className="inp m-0! flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب رسالتك" aria-label="رسالتك" maxLength={1000} />
+          <button type="submit" className="btn w-[54px] shrink-0 p-0!" disabled={!text.trim() || pending} aria-label="إرسال">
+            <Icon name="إرسال" size={22} />
+          </button>
+        </form>
+      </div>
+    </>
   );
 }

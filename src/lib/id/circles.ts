@@ -51,3 +51,9 @@ export const shamsa = (i: number, tone: "c" | "w" = "c") => asset(i < 0 ? (tone 
 export const shamsaSmall = (i: number, tone: "c" | "w" = "c") =>
   asset(i < 0 ? "SHg" : tone === "w" ? `MW${i}` : `M${i}c`);
 export const tile = (i: number) => asset(i < 0 ? "pattern-sage" : `T${i}`);
+
+/** كل ما تحتاجه البطاقات واللوحات عن الحلقة، من اسمها */
+export const circleRef = (name?: string | null) => {
+  const s = circleStyle(name);
+  return { ...s, name: fullCircle(name) || "المجمع" };
+};

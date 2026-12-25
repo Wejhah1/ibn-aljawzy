@@ -1,6 +1,6 @@
 // تواريخ الموقع: هجري بالأرقام (أم القرى) بتوقيت الرياض.
 // التقويم والمنطقة الزمنية محددان صراحةً لأن خادم Node يعرض ar-SA ميلادياً بينما المتصفح يعرضه هجرياً.
-const LOCALE = "ar-SA-u-ca-islamic-umalqura";
+const LOCALE = "ar-SA-u-ca-islamic-umalqura-nu-latn";
 const TZ = "Asia/Riyadh";
 // التواريخ المخزّنة كـ "YYYY-MM-DD" تُقرأ عند منتصف النهار المحلي حتى لا يزحف اليوم بسبب فرق التوقيت.
 function toDate(value: string | Date) {

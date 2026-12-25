@@ -4,6 +4,12 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyParentToken, PARENT_COOKIE_NAME } from "@/lib/parent-session";
 import { getRemoteStudyEnabled } from "@/lib/settings";
+import { getDoc, listDocs } from "@/lib/docs";
+import type { Leave, StudentExtra, Tasmee } from "@/lib/tasmee";
+import { getLeaders } from "@/lib/leaders";
+import { getOpenDays } from "@/lib/days";
+import { getProgramInfo } from "@/lib/settings";
+import { TrialStrip } from "@/components/layout/trial-strip";
 import { PortalClient } from "./portal-client";
 
 export default async function ParentPortalPage() {
@@ -26,7 +32,7 @@ export default async function ParentPortalPage() {
 
   const todayIso = todayRiyadh();
 
-  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }] =
+  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }, tasmee, extras, leaders, days, info] =
     await Promise.all([
       currentSeason
         ? admin
@@ -75,9 +81,15 @@ export default async function ParentPortalPage() {
             .eq("is_holiday", false)
             .lte("day_date", todayIso)
             .order("day_date", { ascending: false })
-            .limit(14)
+            .limit(5)
         : Promise.resolve({ data: [] }),
+      Promise.all(studentIds.map((id) => listDocs<Tasmee>(admin, "tasmee", { suffix: `:${id}` }))),
+      Promise.all(studentIds.map((id) => getDoc<StudentExtra>(admin, "student_extra", id))),
+      getLeaders(admin),
+      currentSeason ? getOpenDays(admin, currentSeason.id) : Promise.resolve(null),
+      getProgramInfo(admin),
     ]);
+  const leaves = days?.next ? await listDocs<Leave>(admin, "leave", { prefix: `${days.next.date}:` }) : [];
 
   const lastDays = [...(recentDays ?? [])].reverse();
 
@@ -90,7 +102,7 @@ export default async function ParentPortalPage() {
       .eq("is_read_by_parent", false);
   }
 
-  const studentsData = students.map((s) => {
+  const studentsData = students.map((s, k) => {
     const enrollment = enrollments?.find((e) => e.student_id === s.id);
     const att = (attendance ?? []).filter((a) => a.student_id === s.id);
     const present = att.filter((a) => a.status === "present").length;
@@ -108,16 +120,18 @@ export default async function ParentPortalPage() {
       id: s.id,
       code: s.code,
       fullName: s.full_name,
-      status: s.status,
       circleName: circle?.name ?? null,
       groupName: group?.name ?? null,
-      circleColor: circle?.color_token ?? null,
-      groupColor: group?.color_token ?? null,
+      photoUrl: s.photo_url,
       // الرابط لا يُرسل للمتصفح إلا إذا كانت الدراسة عن بعد مفعّلة لهذه الحلقة أو للجميع
       meetingUrl: circle?.meeting_url && (remoteStudyEnabled || circle.remote_active) ? circle.meeting_url : null,
       totalPoints: enrollment?.total_points ?? 0,
       attendance: { present, late, absent, excused },
       attendanceRate,
+      rank: leaders.all.findIndex((l) => l.id === s.id) + 1,
+      juz: extras[k]?.juz ?? null,
+      tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by })).reverse(),
+      onLeave: leaves.some((l) => l.key.endsWith(s.id)),
       recentDays: lastDays.map((d) => ({ date: d.day_date, status: statusByDay.get(d.id) ?? null })),
       achievements: (achievements ?? [])
         .filter((a) => a.student_id === s.id)
@@ -140,5 +154,18 @@ export default async function ParentPortalPage() {
     };
   });
 
-  return <PortalClient students={studentsData} seasonName={currentSeason?.name ?? null} />;
+  return (
+    <div className="id-page flex min-h-dvh flex-col">
+      <TrialStrip />
+      <PortalClient
+        students={studentsData}
+        today={days?.today ?? null}
+        next={days?.next ?? null}
+        contactPhone={info.contact_phone}
+        // المعرّفات الحقيقية لبقية الطلاب لا تُرسل للمتصفح
+        leaders={leaders.all.slice(0, 10).map((r, i) => ({ ...r, id: students.some((s) => s.id === r.id) ? r.id : String(i) }))}
+        circles={leaders.circles}
+      />
+    </div>
+  );
 }

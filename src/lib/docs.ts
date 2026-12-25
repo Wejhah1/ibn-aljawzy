@@ -35,12 +35,13 @@ export async function getDoc<T>(db: Db, kind: DocKind, key: string): Promise<T |
 export async function listDocs<T>(
   db: Db,
   kind: DocKind,
-  range: { prefix?: string; from?: string; to?: string } = {}
+  range: { prefix?: string; suffix?: string; from?: string; to?: string } = {}
 ): Promise<{ key: string; value: T; updatedAt: string }[]> {
   const out: { key: string; value: T; updatedAt: string }[] = [];
   for (let at = 0; ; at += PAGE) {
     let q = db.from("app_settings").select("key, value, updated_at").eq("category", category(kind)).order("key");
     if (range.prefix) q = q.gte("key", range.prefix).lt("key", `${range.prefix}\uffff`);
+    if (range.suffix) q = q.like("key", `%${range.suffix}`);
     if (range.from) q = q.gte("key", range.from);
     if (range.to) q = q.lt("key", `${range.to}\uffff`);
     const { data, error } = await q.range(at, at + PAGE - 1);

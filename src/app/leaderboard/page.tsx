@@ -1,47 +1,25 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getProgramInfo } from "@/lib/settings";
-import { PublicLeaderboardClient } from "./public-leaderboard-client";
-
-interface PublicLeaderboardResult {
-  season_name: string | null;
-  students: {
-    id: string;
-    full_name: string;
-    code: string;
-    circle_name: string | null;
-    points: number;
-    attendance_rate: number;
-    achievements_count: number;
-    badges: { name: string; icon: string | null }[];
-  }[];
-  groups: { id: string; name: string; color_token: string; total_points: number }[];
-  circles: { id: string; name: string; color_token: string; total_points: number }[];
-}
+import { getLeaders } from "@/lib/leaders";
+import { LeaderView } from "@/components/id/leader-view";
+import { Icon } from "@/components/id/ui";
+import { TrialStrip } from "@/components/layout/trial-strip";
 
 export default async function PublicLeaderboardPage() {
-  const supabase = await createClient();
-  const [{ data }, programInfo] = await Promise.all([supabase.rpc("public_leaderboard"), getProgramInfo(supabase)]);
-  const result = (data ?? { season_name: null, students: [], groups: [], circles: [] }) as unknown as PublicLeaderboardResult;
-
-  const entries = result.students.map((s) => ({
-    studentId: s.id,
-    fullName: s.full_name,
-    circleName: s.circle_name,
-    points: s.points,
-    attendanceRate: s.attendance_rate,
-    achievementsCount: s.achievements_count,
-    badges: s.badges ?? [],
-  }));
-  const groupEntries = result.groups.map((g) => ({ id: g.id, name: g.name, colorToken: g.color_token, points: g.total_points }));
-  const circleEntries = result.circles.map((c) => ({ id: c.id, name: c.name, colorToken: c.color_token, points: c.total_points }));
-
+  const { all, circles } = await getLeaders(await createClient());
   return (
-    <PublicLeaderboardClient
-      seasonName={result.season_name}
-      entries={entries}
-      groupEntries={groupEntries}
-      circleEntries={circleEntries}
-      programInfo={programInfo}
-    />
+    <main className="id-page flex min-h-dvh flex-col">
+      <TrialStrip />
+      {/* المعرّف الحقيقي لا يُرسل للعامة */}
+      <LeaderView back="/" rows={all.slice(0, 10).map((r, k) => ({ ...r, id: String(k) }))} circles={circles}>
+        <Link href="/leaderboard/tv" className="btn w mx-auto mt-[18px] flex max-w-[760px]">
+          <Icon name="تكبير" size={20} />
+          اعرضها على شاشة المسجد
+        </Link>
+        <p className="mt-2.5 text-center text-[14px]" style={{ color: "var(--soft)" }}>
+          نعرض الاسم الأول فقط، وأعلى عشرة فقط.
+        </p>
+      </LeaderView>
+    </main>
   );
 }
