@@ -33,7 +33,7 @@ export function PrintingClient({
   return (
     <main className="p-(--space-4) md:p-(--space-8) max-w-[1200px] mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-(--space-3) mb-(--space-6)">
-        <h1 className="max-md:hidden text-[22px] leading-[30px] font-bold text-ink">الطباعة والشهادات</h1>
+        <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink">الطباعة والشهادات</h1>
         <Link href="/admin/printing/cards">
           <Button size="sm" variant="secondary">
             <LayoutGrid size={15} /> طباعة بطاقات الطلاب (8 في الورقة)

@@ -1,10 +1,12 @@
 import "server-only";
 import webpush from "web-push";
+import { isTrial } from "@/lib/trial";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 let vapidConfigured = false;
 
 function ensureVapidConfigured() {
+  if (isTrial()) return false; // لا إشعارات للأهل من نسخة التجربة
   if (vapidConfigured) return true;
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;

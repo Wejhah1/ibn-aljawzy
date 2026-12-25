@@ -22,7 +22,7 @@ export function FilterSelect({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="appearance-none w-full h-11 rounded-(--radius-sm) border border-line bg-surface-raised pr-(--space-3) pl-9 text-sm text-ink hover:border-ink-muted truncate"
+        className="appearance-none w-full h-12 rounded-(--radius-sm) border-2 border-line-strong bg-surface-raised pr-(--space-3) pl-9 text-base text-ink hover:border-ink-muted truncate"
       >
         <option value="">{allLabel}</option>
         {options.map((o) => (

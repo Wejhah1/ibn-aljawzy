@@ -2,96 +2,56 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
-import { PRIMARY_NAV, STUDENTS_NAV, REPORTS_NAV, ADMIN_NAV, type NavItem } from "@/lib/nav";
+import { isActive, MENU, PRIMARY_NAV, type NavItem } from "@/lib/nav";
 import { logoutAction } from "@/app/admin/login/actions";
-import { NotificationBell } from "@/components/notifications/notification-bell";
-import { LogOut } from "lucide-react";
+import { Art, Icon } from "@/components/id/ui";
 
-function NavGroup({ title, items, pathname }: { title: string; items: NavItem[]; pathname: string }) {
-  return (
-    <div className="mb-(--space-6)">
-      <p className="px-(--space-3) mb-(--space-2) text-[12px] leading-[16px] font-semibold tracking-[0.01em] text-ink-faint">
-        {title}
-      </p>
-      <div className="space-y-1">
-        {items.map((item) => {
-          const active = item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch={false}
-              className={cn(
-                "flex items-center gap-(--space-3) rounded-(--radius-sm) px-(--space-3) h-11 text-sm font-semibold transition-colors",
-                active
-                  ? "bg-brand text-on-brand shadow-brutal-sm border-bold border-line-strong"
-                  : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
-              )}
-            >
-              <Icon size={18} strokeWidth={2.25} />
-              {item.label}
-            </Link>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+const ROLES: Record<string, string> = { admin: "مدير", supervisor: "مشرف", data_entry: "إدخال بيانات" };
 
 export function Sidebar({ userName, userRole }: { userName: string; userRole: string }) {
   const pathname = usePathname();
-
+  const link = (i: NavItem) => {
+    const on = isActive(i.href, pathname);
+    return (
+      <Link
+        key={i.href}
+        href={i.href}
+        prefetch={false}
+        aria-current={on ? "page" : undefined}
+        className={`flex min-h-[46px] items-center gap-3 rounded-[14px] px-3.5 py-1 ${on ? "font-bold" : "font-medium hover:bg-[#f7faf5]"}`}
+        style={on ? { background: "var(--l)", color: "var(--c)" } : undefined}
+      >
+        <Icon name={i.icon} size={22} />
+        {i.label}
+      </Link>
+    );
+  };
   return (
-    <aside className="hidden md:flex w-[264px] shrink-0 flex-col border-l border-line bg-surface-raised h-screen sticky top-0 overflow-y-auto">
-      <div className="flex items-center justify-between gap-(--space-2) px-(--space-4) py-(--space-4) border-b border-line shrink-0">
-        <div className="flex flex-col items-center gap-(--space-2) flex-1 min-w-0">
-          <div className="flex h-12 w-12 items-center justify-center rounded-(--radius-sm) bg-surface-raised border-bold border-line-strong shrink-0 overflow-hidden p-1">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="شعار حلقات ابن الجوزي" className="h-full w-full object-contain" />
-          </div>
-          <div className="min-w-0 text-center">
-            <p className="text-[13px] font-bold text-ink truncate">حلقات ابن الجوزي</p>
-            <p className="text-[11px] text-ink-muted truncate">مسجد الطرباق</p>
-          </div>
+    <aside className="hidden md:flex w-[264px] shrink-0 flex-col gap-0.5 bg-white border-l border-line h-screen sticky top-0 overflow-y-auto px-3.5 py-4 text-base text-ink [scrollbar-width:thin]">
+      <Link href="/admin" className="block px-3 pb-4 pt-1">
+        <Art k="horizontal-green" w={200} alt="مجمع الطرباق القرآني" />
+      </Link>
+      {PRIMARY_NAV.map(link)}
+      {MENU.map((g) => (
+        <div key={g.title} className="contents">
+          <p className="px-3.5 pt-3.5 pb-1 text-[13px] font-bold text-ink-muted">{g.title}</p>
+          {g.items.map(link)}
         </div>
-        <NotificationBell />
-      </div>
-
-      <nav className="flex-1 px-(--space-3) py-(--space-4)">
-        <NavGroup title="العمل اليومي" items={PRIMARY_NAV} pathname={pathname} />
-        <NavGroup title="الطلاب والتنظيم" items={STUDENTS_NAV} pathname={pathname} />
-        <NavGroup title="الطباعة والتقارير" items={REPORTS_NAV} pathname={pathname} />
-        <NavGroup title="الإدارة" items={ADMIN_NAV} pathname={pathname} />
-      </nav>
-
-      <div className="border-t border-line p-(--space-3) shrink-0">
-        <div className="flex items-center gap-(--space-3) rounded-(--radius-sm) px-(--space-2) py-(--space-2)">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-brand-hover font-bold text-sm shrink-0">
-            {userName.charAt(0)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-ink truncate">{userName}</p>
-            <p className="text-[11px] text-ink-muted truncate">{roleLabel(userRole)}</p>
-          </div>
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-danger-soft hover:text-danger transition-colors"
-              title="تسجيل الخروج"
-            >
-              <LogOut size={16} />
-            </button>
-          </form>
-        </div>
+      ))}
+      <div className="mt-auto flex items-center gap-3 pt-4 px-1">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full font-bold" style={{ background: "var(--l)" }}>
+          {userName.charAt(0)}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <b className="block truncate text-[15px]">{userName}</b>
+          <span className="text-[13px] text-ink-muted">{ROLES[userRole] ?? "عضو"}</span>
+        </span>
+        <form action={logoutAction}>
+          <button type="submit" className="grid h-11 w-11 place-items-center rounded-[14px] hover:bg-danger-soft hover:text-danger" aria-label="تسجيل الخروج">
+            <Icon name="خروج" size={20} />
+          </button>
+        </form>
       </div>
     </aside>
   );
-}
-
-function roleLabel(role: string) {
-  if (role === "admin") return "مدير";
-  if (role === "supervisor") return "مشرف";
-  return "إدخال بيانات";
 }

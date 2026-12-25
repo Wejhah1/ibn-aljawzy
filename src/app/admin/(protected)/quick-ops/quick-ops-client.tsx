@@ -55,7 +55,7 @@ export function QuickOpsClient() {
 
   return (
     <main className="p-(--space-4) md:p-(--space-8) max-w-[700px] mx-auto pb-24">
-      <h1 className="max-md:hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">العمليات السريعة</h1>
+      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">العمليات السريعة</h1>
 
       <div className="flex gap-(--space-3) mb-(--space-4)">
         <div className="relative flex-1">
@@ -306,7 +306,7 @@ function StudentQuickCard({ studentId, onBack }: { studentId: string; onBack: ()
         <Card>
           <p className="text-[13px] font-bold text-ink mb-(--space-3)">إضافة نقاط</p>
           <div className="grid grid-cols-4 gap-(--space-2) mb-(--space-2)">
-            {POINT_AMOUNTS.map((amt) => (
+            {POINT_AMOUNTS.slice(0, 4).map((amt) => (
               <button
                 key={`add-${amt}`}
                 
@@ -318,7 +318,7 @@ function StudentQuickCard({ studentId, onBack }: { studentId: string; onBack: ()
             ))}
           </div>
           <div className="grid grid-cols-4 gap-(--space-2)">
-            {POINT_AMOUNTS.map((amt) => (
+            {POINT_AMOUNTS.slice(0, 4).map((amt) => (
               <button
                 key={`sub-${amt}`}
                 

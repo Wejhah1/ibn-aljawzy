@@ -1,63 +1,79 @@
 @import "tailwindcss";
+@import "./identity.css" layer(components);
 
+/* هوية مجمع الطرباق القرآني: ألوان مسطّحة بلا ظلال، وحواف كبيرة، ولون لكل حلقة */
 :root {
-  /* ألوان السطح والنص */
-  --color-surface: #f7f7f3;
-  --color-surface-raised: #ffffff;
-  --color-surface-sunken: #eef0e9;
-  --color-line: #e2e5dc;
-  --color-line-strong: #171b18;
-  --color-ink: #171b18;
-  --color-ink-muted: #5c6862;
-  --color-ink-faint: #7a8076;
-  --color-ink-sage: #6f7974;
+  color-scheme: light;
+  --deep: #12392b;
+  --mid: #1d4938;
+  --sage: #c3dac6;
+  --sand: #f6efe2;
+  --gold: #ddb465;
+  --leaf: #307036;
+  --bg: #f1f5ee;
+  --line: #d9e3d8;
+  --soft: #48604f;
+  --red: #a8321e;
+  --redl: #f8e3dd;
+  --amb: #8a5a0a;
+  --ambl: #f7e6c4;
+  --blu: #233a76;
+  --blul: #d3e1f0;
+  --grn: #307036;
+  --grnl: #e1efdd;
+  /* لون الصفحة الحالي: يتبدّل إلى لون الحلقة داخل صفحاتها */
+  --c: #12392b;
+  --l: #e3ede2;
 
-  /* لون العلامة */
-  --color-brand: #0e6b4f;
-  --color-brand-hover: #0b5640;
-  --color-brand-soft: #e4f3ec;
+  --color-surface: var(--bg);
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f1f5ee;
+  --color-line: #d9e3d8;
+  --color-line-strong: #b9ccbc;
+  --color-ink: #12392b;
+  --color-ink-muted: #48604f;
+  --color-ink-faint: #5f7265;
+  --color-ink-sage: #5f7265;
+
+  --color-brand: var(--c);
+  --color-brand-hover: color-mix(in srgb, var(--c) 88%, #000);
+  --color-brand-soft: var(--l);
   --color-on-brand: #ffffff;
 
-  /* حالات */
-  --color-success: var(--color-brand);
-  --color-success-soft: var(--color-brand-soft);
-  --color-on-success: var(--color-on-brand);
-
-  --color-danger: #c4362a;
-  --color-danger-soft: #fbeae7;
+  --color-success: #307036;
+  --color-success-soft: #e1efdd;
+  --color-on-success: #ffffff;
+  --color-danger: #a8321e;
+  --color-danger-soft: #f8e3dd;
   --color-on-danger: #ffffff;
-
-  --color-warning: #9a5b09;
-  --color-warning-soft: #fbf0dd;
+  --color-warning: #8a5a0a;
+  --color-warning-soft: #f7e6c4;
   --color-on-warning: #ffffff;
-
-  --color-info: #2a5caa;
-  --color-info-soft: #e7eef9;
+  --color-info: #233a76;
+  --color-info-soft: #d3e1f0;
   --color-on-info: #ffffff;
-
-  --color-neutral-soft: #eceee8;
+  --color-neutral-soft: #e7eee5;
   --color-link: var(--color-brand);
 
-  /* لون ثانوي ذهبي (استخدام محدود جداً) */
-  --color-accent: #8a6a34;
-  --color-accent-hover: #6e5326;
-  --color-accent-soft: #fbf3e6;
-  --color-accent-solid: #bc9b6a;
-  --color-on-accent: var(--color-ink);
+  --color-accent: #7a5712;
+  --color-accent-hover: #5f430c;
+  --color-accent-soft: #f7e6c4;
+  --color-accent-solid: #ddb465;
+  --color-on-accent: #12392b;
 
-  /* ألوان شارات المجموعات */
-  --color-group-1-fg: #6b3fb0;
-  --color-group-1-bg: #efe7fb;
-  --color-group-2-fg: #12766b;
-  --color-group-2-bg: #e2f6f3;
-  --color-group-3-fg: #b0316f;
-  --color-group-3-bg: #fbe7ef;
-  --color-group-4-fg: #4149b0;
-  --color-group-4-bg: #e8eafb;
-  --color-group-5-fg: #a24c1c;
-  --color-group-5-bg: #fbede3;
-  --color-group-6-fg: #47546b;
-  --color-group-6-bg: #e9ecef;
+  /* ألوان شارات المجموعات: من ألوان الحلقات */
+  --color-group-1-fg: #307036;
+  --color-group-1-bg: #e1efdd;
+  --color-group-2-fg: #0e6b6b;
+  --color-group-2-bg: #d7ebe9;
+  --color-group-3-fg: #0f5f92;
+  --color-group-3-bg: #d8eaf5;
+  --color-group-4-fg: #233a76;
+  --color-group-4-bg: #d3e1f0;
+  --color-group-5-fg: #6a4a86;
+  --color-group-5-bg: #e8e0ef;
+  --color-group-6-fg: #814d1f;
+  --color-group-6-bg: #efe2cf;
 
   /* مسافات (مقياس 4px) */
   --space-1: 4px;
@@ -71,10 +87,10 @@
   --space-12: 48px;
 
   /* زوايا */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-xs: 9px;
+  --radius-sm: 15px;
+  --radius-md: 22px;
+  --radius-lg: 28px;
   --radius-full: 9999px;
 
   /* حدود */
@@ -82,14 +98,14 @@
   --border-bold: 1.5px;
   --border-brutal: 2px;
 
-  /* ظلال */
-  --shadow-xs: 0 1px 2px #171b180f;
-  --shadow-sm: 0 1px 2px #171b180d, 0 2px 6px #171b1810;
-  --shadow-md: 0 4px 10px #171b1814, 0 14px 28px -6px #171b181f;
-  --shadow-brutal-sm: 3px 3px 0 0 #171b18;
-  --shadow-brutal: 4px 4px 0 0 #171b18;
-  --shadow-brutal-press: 1px 1px 0 0 #171b18;
-  --focus-ring: 0 0 0 2px #f7f7f3, 0 0 0 4px #0e6b4f;
+  /* الهوية مسطّحة: لا ظلال */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 0 0 1.5px #d9e3d8;
+  --shadow-brutal-sm: none;
+  --shadow-brutal: none;
+  --shadow-brutal-press: none;
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 5px #1173ae;
 
   --opacity-disabled: 0.5;
 
@@ -97,11 +113,9 @@
   --duration-base: 160ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", Tahoma, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-script: var(--font-year-of-handicrafts), "Aref Ruqaa", "Segoe Print",
-    "IBM Plex Sans Arabic", serif;
+  --font-sans: var(--font-ibm-plex-sans-arabic), "IBM Plex Sans Arabic", Tahoma, sans-serif;
+  --font-mono: var(--font-ibm-plex-sans-arabic), "IBM Plex Sans Arabic", Tahoma, sans-serif;
+  --font-script: var(--font-ibm-plex-sans-arabic), "IBM Plex Sans Arabic", Tahoma, sans-serif;
 }
 
 @theme inline {
@@ -174,6 +188,7 @@ html {
 }
 
 body {
+  -webkit-tap-highlight-color: transparent;
   background: var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -211,7 +226,16 @@ body {
 }
 .font-script {
   font-family: var(--font-script);
-  font-feature-settings: "salt" 1;
+}
+/* الأزرار الملوّنة بلا إطار */
+.bg-brand.border-line-strong,
+.bg-danger.border-line-strong {
+  border-color: transparent;
+}
+button,
+[role="button"],
+a {
+  touch-action: manipulation;
 }
 
 /* ============================================================

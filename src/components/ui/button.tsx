@@ -10,28 +10,24 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
-  primary:
-    "bg-brand text-on-brand border-bold border-line-strong shadow-brutal hover:bg-brand-hover active:shadow-brutal-press active:translate-x-[2px] active:translate-y-[2px]",
-  secondary:
-    "bg-surface-raised text-ink border-bold border-line-strong shadow-brutal-sm hover:bg-surface-sunken active:shadow-brutal-press active:translate-x-[1px] active:translate-y-[1px]",
-  danger:
-    "bg-danger text-on-danger border-bold border-line-strong shadow-brutal-sm hover:opacity-90 active:shadow-brutal-press active:translate-x-[1px] active:translate-y-[1px]",
-  outline:
-    "bg-transparent text-ink border-bold border-line-strong hover:bg-surface-sunken",
-  ghost: "bg-transparent text-ink hover:bg-surface-sunken",
+  primary: "bg-brand text-on-brand hover:bg-brand-hover",
+  secondary: "bg-brand-soft text-brand hover:brightness-95",
+  danger: "bg-danger text-on-danger hover:brightness-95",
+  outline: "bg-transparent text-brand shadow-[inset_0_0_0_2px_var(--c)] hover:bg-brand-soft",
+  ghost: "bg-transparent text-ink hover:bg-brand-soft",
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: "h-9 px-3 text-[13px] gap-1.5 rounded-(--radius-sm)",
-  md: "h-11 px-4 text-sm gap-2 rounded-(--radius-sm)",
-  lg: "h-12 px-6 text-base gap-2 rounded-(--radius-md)",
-  icon: "h-11 w-11 rounded-(--radius-sm)",
+  sm: "min-h-10 px-4 text-[14px] gap-1.5",
+  md: "min-h-12 px-5 text-[15px] gap-2",
+  lg: "min-h-[54px] px-7 text-[17px] gap-2",
+  icon: "h-12 w-12",
 };
 
 // نفس شكل الزر لعناصر ليست <button> (مثل روابط Link) حتى لا يُلف رابط حول زر
 export function buttonClasses(variant: Variant = "primary", size: Size = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center font-semibold transition-all duration-(--duration-fast) ease-(--ease-standard) select-none",
+    "inline-flex items-center justify-center rounded-full font-bold active:scale-[0.97] transition-all duration-(--duration-fast) ease-(--ease-standard) select-none",
     variantClasses[variant],
     sizeClasses[size],
     className
@@ -44,7 +40,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center font-semibold transition-all duration-(--duration-fast) ease-(--ease-standard) disabled:opacity-(--opacity-disabled) disabled:pointer-events-none select-none",
+          "inline-flex items-center justify-center rounded-full font-bold active:scale-[0.97] transition-all duration-(--duration-fast) ease-(--ease-standard) disabled:opacity-(--opacity-disabled) disabled:pointer-events-none select-none",
           variantClasses[variant],
           sizeClasses[size],
           className

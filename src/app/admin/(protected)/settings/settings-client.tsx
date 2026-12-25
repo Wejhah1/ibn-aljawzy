@@ -84,7 +84,7 @@ export function SettingsClient({
 
   return (
     <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
-      <h1 className="max-md:hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">الإدارة والإعدادات</h1>
+      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">الإدارة والإعدادات</h1>
 
       <div className="flex items-center gap-(--space-2) mb-(--space-6) flex-wrap">
         {TABS.map((t) => (

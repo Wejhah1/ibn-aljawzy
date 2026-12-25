@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, User, ArrowLeft } from "lucide-react";
 import { globalSearchStudentsAction, type GlobalSearchStudent } from "@/app/admin/(protected)/global-search-actions";
-import { PRIMARY_NAV, STUDENTS_NAV, REPORTS_NAV, ADMIN_NAV } from "@/lib/nav";
+import { ALL_NAV } from "@/lib/nav";
+import { Icon, Row, Sq } from "@/components/id/ui";
 
-const ALL_NAV = [...PRIMARY_NAV, ...STUDENTS_NAV, ...REPORTS_NAV, ...ADMIN_NAV];
 const OPEN_EVENT = "open-command-palette";
 
 // يفتح البحث السريع من أي زر (مثل زر البحث في شريط الجوال) بدل الاعتماد على Ctrl+K وحده.
@@ -61,67 +60,37 @@ export function CommandPalette() {
 
   if (!open) return null;
 
+  const go = (href: string) => {
+    router.push(href);
+    setOpen(false);
+  };
+
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-ink/40 pt-[10vh] px-(--space-4)" onClick={() => setOpen(false)}>
-      <div
-        className="w-full max-w-[560px] bg-surface-raised rounded-(--radius-lg) border-bold border-line-strong shadow-brutal overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-(--space-3) px-(--space-4) h-14 border-b border-line">
-          <Search size={18} className="text-ink-faint" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث عن طالب أو صفحة... (Ctrl+K)"
-            className="flex-1 bg-transparent outline-none text-sm text-ink placeholder:text-ink-faint"
-          />
-          <kbd className="text-[11px] text-ink-faint border border-line rounded px-1.5 py-0.5">Esc</kbd>
-        </div>
-
-        <div className="max-h-[400px] overflow-y-auto py-(--space-2)">
+    <div className="id-page fixed inset-0 z-[60] flex items-start justify-center px-3 pt-[calc(12px+env(safe-area-inset-top))] md:pt-[10vh]" style={{ background: "rgb(12 42 31 / 0.55)" }} onClick={() => setOpen(false)}>
+      <div role="dialog" aria-modal="true" aria-label="بحث" className="w-full max-w-[560px] rounded-[26px] bg-surface p-3" onClick={(e) => e.stopPropagation()}>
+        <label className="srch">
+          <Icon name="بحث" size={22} />
+          <input ref={inputRef} type="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="اسم الطالب أو رقمه، أو اسم صفحة" aria-label="بحث" />
+          <button type="button" className="lnk" onClick={() => setOpen(false)}>
+            إغلاق
+          </button>
+        </label>
+        <div className="mt-3 max-h-[60dvh] space-y-3 overflow-y-auto">
           {students.length > 0 && (
-            <div className="px-(--space-2) mb-(--space-2)">
-              <p className="px-(--space-2) text-[11px] font-semibold text-ink-faint mb-1">الطلاب</p>
+            <div className="list">
               {students.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => {
-                    router.push(`/admin/students/${s.id}`);
-                    setOpen(false);
-                  }}
-                  className="w-full flex items-center gap-(--space-2) px-(--space-2) py-(--space-2) rounded-(--radius-sm) hover:bg-surface-sunken text-right"
-                >
-                  <User size={15} className="text-brand" />
-                  <span className="text-sm text-ink">{s.full_name}</span>
-                  <span className="text-[12px] text-ink-faint">#{s.code}</span>
-                </button>
+                <Row key={s.id} start={<Sq icon="طالب" />} title={s.full_name} sub={`رقم ${s.code}`} onClick={() => go(`/admin/students/${s.id}`)} />
               ))}
             </div>
           )}
-
           {filteredNav.length > 0 && (
-            <div className="px-(--space-2)">
-              <p className="px-(--space-2) text-[11px] font-semibold text-ink-faint mb-1">الصفحات</p>
+            <div className="list">
               {filteredNav.map((n) => (
-                <button
-                  key={n.href}
-                  onClick={() => {
-                    router.push(n.href);
-                    setOpen(false);
-                  }}
-                  className="w-full flex items-center gap-(--space-2) px-(--space-2) py-(--space-2) rounded-(--radius-sm) hover:bg-surface-sunken text-right"
-                >
-                  <ArrowLeft size={14} className="text-ink-muted" />
-                  <span className="text-sm text-ink">{n.label}</span>
-                </button>
+                <Row key={n.href} start={<Sq icon={n.icon} />} title={n.label} sub={n.sub || undefined} onClick={() => go(n.href)} />
               ))}
             </div>
           )}
-
-          {query && students.length === 0 && filteredNav.length === 0 && (
-            <p className="text-center text-[13px] text-ink-muted py-(--space-6)">لا نتائج.</p>
-          )}
+          {query && students.length === 0 && filteredNav.length === 0 && <p className="wcard text-center">لا طالب ولا صفحة بهذا الاسم.</p>}
         </div>
       </div>
     </div>

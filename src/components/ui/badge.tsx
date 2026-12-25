@@ -11,8 +11,8 @@ export type BadgeTone =
   | "accent";
 
 const toneClasses: Record<BadgeTone, string> = {
-  brand: "bg-brand-soft text-brand-hover",
-  success: "bg-success-soft text-brand-hover",
+  brand: "bg-brand-soft text-brand",
+  success: "bg-success-soft text-brand",
   danger: "bg-danger-soft text-danger",
   warning: "bg-warning-soft text-warning",
   info: "bg-info-soft text-info",
@@ -28,7 +28,7 @@ export function Badge({ className, tone = "neutral", ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-(--radius-xs) px-(--space-2) py-[3px] text-[12px] leading-[16px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full px-[11px] py-[3px] text-[13px] leading-[18px] font-bold",
         toneClasses[tone],
         className
       )}

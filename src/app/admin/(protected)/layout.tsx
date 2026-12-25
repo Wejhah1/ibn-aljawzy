@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { Sidebar } from "@/components/layout/sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { CommandPalette } from "@/components/search/command-palette";
-import { MobileTopBar } from "@/components/layout/mobile-top-bar";
+import { AutoHead } from "@/components/layout/auto-head";
+import { TrialStrip } from "@/components/layout/trial-strip";
+import { getTeacherCircle } from "@/lib/teacher";
 import { Toaster } from "@/components/ui/toaster";
 
 // مؤقّتة لعمر الطلب الواحد فقط: تمنع تكرار استعلام profiles أكثر من مرة إذا استدعاه
@@ -29,13 +31,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const profile = await getProfile(supabase, user.id);
 
+  // المعلم يدخل على شاشته هو، لا على لوحة الإدارة
+  if (profile?.role !== "admin" && (await getTeacherCircle(supabase, user.id))) redirect("/teacher");
+
   return (
     <div className="flex min-h-screen bg-surface">
       <div className="print:hidden contents">
         <Sidebar userName={profile?.full_name ?? user.email ?? "مستخدم"} userRole={profile?.role ?? "data_entry"} />
       </div>
-      <MobileTopBar />
-      <div className="flex-1 min-w-0 pb-20 md:pb-0 print:pb-0 pt-[calc(env(safe-area-inset-top)+56px)] md:pt-0 print:pt-0">{children}</div>
+      <div className="id-page has-nav pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0 print:p-0">
+        <TrialStrip />
+        <AutoHead />
+        {children}
+      </div>
       <div className="print:hidden contents">
         <BottomNav />
         <CommandPalette />

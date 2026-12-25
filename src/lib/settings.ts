@@ -10,7 +10,7 @@ export interface ProgramInfo {
 }
 
 const DEFAULTS: ProgramInfo = {
-  program_name: "حلقات ابن الجوزي",
+  program_name: "مجمع الطرباق القرآني",
   mosque_name: "مسجد الطرباق",
   address: "",
   contact_phone: "",

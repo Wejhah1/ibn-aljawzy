@@ -6,8 +6,8 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cn(
-        "h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink placeholder:text-ink-faint outline-none transition-shadow duration-(--duration-fast)",
-        "focus:border-line-strong focus:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-brand)]",
+        "h-[52px] w-full rounded-(--radius-sm) border-2 border-line-strong bg-surface-raised px-(--space-4) text-base text-ink placeholder:text-ink-faint outline-none transition-shadow duration-(--duration-fast)",
+        "focus:border-brand focus:shadow-[0_0_0_3px_#1173ae]",
         "disabled:opacity-(--opacity-disabled) disabled:cursor-not-allowed",
         className
       )}
@@ -22,8 +22,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        "w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) py-(--space-2) text-sm text-ink placeholder:text-ink-faint outline-none transition-shadow duration-(--duration-fast)",
-        "focus:border-line-strong focus:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-brand)]",
+        "w-full rounded-(--radius-sm) border-2 border-line-strong bg-surface-raised px-(--space-4) py-(--space-2) text-base text-ink placeholder:text-ink-faint outline-none transition-shadow duration-(--duration-fast)",
+        "focus:border-brand focus:shadow-[0_0_0_3px_#1173ae]",
         "disabled:opacity-(--opacity-disabled) disabled:cursor-not-allowed",
         className
       )}
@@ -38,8 +38,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     <select
       ref={ref}
       className={cn(
-        "h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink outline-none transition-shadow duration-(--duration-fast)",
-        "focus:border-line-strong focus:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-brand)]",
+        "h-[52px] w-full rounded-(--radius-sm) border-2 border-line-strong bg-surface-raised px-(--space-4) text-base text-ink outline-none transition-shadow duration-(--duration-fast)",
+        "focus:border-brand focus:shadow-[0_0_0_3px_#1173ae]",
         "disabled:opacity-(--opacity-disabled) disabled:cursor-not-allowed",
         className
       )}
@@ -53,7 +53,7 @@ export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElem
   return (
     <label
       className={cn(
-        "block text-[12px] leading-[16px] font-semibold tracking-[0.01em] text-ink-muted mb-(--space-2)",
+        "block text-[15px] leading-[22px] font-medium text-ink mb-(--space-2)",
         className
       )}
       {...props}

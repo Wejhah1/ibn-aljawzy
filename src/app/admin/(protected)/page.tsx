@@ -82,7 +82,7 @@ export default async function DashboardPage() {
   return (
     <main className="p-(--space-4) md:p-(--space-8) max-w-[1200px] mx-auto">
       <div className="mb-(--space-8)">
-        <h1 className="max-md:hidden text-[22px] leading-[30px] font-bold text-ink">الرئيسية</h1>
+        <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink">الرئيسية</h1>
         <p className="text-sm text-ink-muted mt-1">
           {currentSeason ? `الموسم الحالي: ${currentSeason.name}` : "لا يوجد موسم حالي — أنشئ موسماً من الإدارة"}
         </p>

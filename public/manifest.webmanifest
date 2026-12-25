@@ -1,13 +1,13 @@
 {
-  "name": "حلقات ابن الجوزي",
-  "short_name": "ابن الجوزي",
-  "description": "نظام إدارة برنامج حلقات ابن الجوزي — مسجد الطرباق",
+  "name": "مجمع الطرباق القرآني",
+  "short_name": "الطرباق",
+  "description": "حلقات القرآن الكريم في مسجد الطرباق",
   "start_url": "/admin",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f7f7f3",
-  "theme_color": "#0e6b4f",
+  "background_color": "#12392B",
+  "theme_color": "#12392B",
   "lang": "ar",
   "dir": "rtl",
   "icons": [

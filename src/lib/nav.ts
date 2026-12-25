@@ -1,63 +1,60 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  LayoutDashboard,
-  ScanLine,
-  ClipboardList,
-  Search,
-  Users,
-  CircleDot,
-  Trophy,
-  Award,
-  Printer,
-  BarChart3,
-  Settings,
-  CalendarRange,
-  UploadCloud,
-  ClipboardCheck,
-  Newspaper,
-  Coins,
-} from "lucide-react";
+import type { IconName } from "@/lib/id/icons";
 
 export interface NavItem {
   href: string;
   label: string;
-  /** اسم أقصر لمربعات قائمة «المزيد» في الجوال */
-  shortLabel?: string;
-  icon: LucideIcon;
+  sub: string;
+  icon: IconName;
 }
 
+/** العمل اليومي: ثابت في أعلى القائمة الجانبية */
 export const PRIMARY_NAV: NavItem[] = [
-  { href: "/admin", label: "الرئيسية", icon: LayoutDashboard },
-  { href: "/admin/quick-ops", label: "العمليات السريعة", icon: ScanLine },
-  { href: "/admin/attendance", label: "كشف الحضور", icon: ClipboardList },
-  { href: "/admin/points", label: "رصد النقاط", icon: Coins },
-  { href: "/admin/absence-search", label: "بحث الغياب", icon: Search },
+  { href: "/admin", label: "الرئيسية", sub: "", icon: "بيت" },
+  { href: "/admin/quick-ops", label: "مسح البطاقات", sub: "حضور ونقاط بالباركود", icon: "باركود" },
+  { href: "/admin/attendance", label: "الحضور", sub: "كشف اليوم", icon: "حاضر" },
+  { href: "/admin/points", label: "النقاط", sub: "منح وخصم وسجل", icon: "تكريم" },
 ];
 
-export const STUDENTS_NAV: NavItem[] = [
-  { href: "/admin/students", label: "الطلاب", icon: Users },
-  { href: "/admin/circles", label: "الحلقات والمجموعات", icon: CircleDot },
-  { href: "/admin/leaderboard", label: "المتصدرون", icon: Trophy },
-  { href: "/admin/achievements", label: "الإنجازات والأوسمة والعلامات", shortLabel: "الإنجازات والأوسمة", icon: Award },
+export const MENU: { title: string; items: NavItem[] }[] = [
+  {
+    title: "التكريم",
+    items: [
+      { href: "/admin/printing", label: "الشهادات والبطاقات", sub: "شاهد الورقة ثم اطبعها", icon: "طباعة" },
+      { href: "/admin/achievements", label: "الأوسمة والعلامات", sub: "امنح وسامًا", icon: "ختمة" },
+      { href: "/admin/leaderboard", label: "لوحة الصدارة", sub: "شاشة المسجد، والورقة", icon: "تكبير" },
+    ],
+  },
+  {
+    title: "الطلاب",
+    items: [
+      { href: "/admin/students", label: "الطلاب", sub: "الملفات والبيانات", icon: "طالب" },
+      { href: "/admin/circles", label: "الحلقات والمجموعات", sub: "المعلمون والدراسة عن بعد", icon: "حلقة" },
+      { href: "/admin/absence-search", label: "متابعة الغياب", sub: "من غاب كثيرًا", icon: "غائب" },
+      { href: "/admin/registration", label: "التسجيل بالرابط", sub: "افتحه وأغلقه متى شئت", icon: "سجل" },
+    ],
+  },
+  {
+    title: "الاختبار والتقارير",
+    items: [
+      { href: "/admin/exam", label: "الاختبار الشهري", sub: "اليوم والنتائج", icon: "اختبار" },
+      { href: "/admin/reports", label: "التقارير", sub: "الطالب والحلقة والمجمع", icon: "تقرير" },
+      { href: "/admin/monthly-results", label: "النتائج الشهرية", sub: "رفعها من ملف ونشرها", icon: "جزء" },
+    ],
+  },
+  {
+    title: "الموقع والإعدادات",
+    items: [
+      { href: "/teacher", label: "شاشة المعلم", sub: "كما يراها المعلم", icon: "معلّم" },
+      { href: "/admin/frames", label: "إطارات الصور", sub: "صور الحلقات بهويتكم", icon: "صورة" },
+      { href: "/admin/seasons", label: "الفصول والإجازات", sub: "تقويم الدراسة", icon: "جدول" },
+      { href: "/admin/import", label: "استيراد من Excel", sub: "طلاب جدد أو تحديث", icon: "رفع" },
+      { href: "/admin/content", label: "الأخبار والصفحة الرئيسية", sub: "ما يراه الزائر", icon: "خبر" },
+      { href: "/admin/settings", label: "الإعدادات", sub: "المستخدمون والرسائل", icon: "إعدادات" },
+    ],
+  },
 ];
 
-export const REPORTS_NAV: NavItem[] = [
-  { href: "/admin/printing", label: "الطباعة والشهادات", icon: Printer },
-  { href: "/admin/reports", label: "التقارير", icon: BarChart3 },
-  { href: "/admin/monthly-results", label: "النتائج الشهرية", icon: ClipboardCheck },
-];
+export const ALL_NAV = [...PRIMARY_NAV, ...MENU.flatMap((g) => g.items)];
 
-export const ADMIN_NAV: NavItem[] = [
-  { href: "/admin/seasons", label: "المواسم", icon: CalendarRange },
-  { href: "/admin/import", label: "استيراد Excel", icon: UploadCloud },
-  { href: "/admin/content", label: "محتوى الصفحة الرئيسية", icon: Newspaper },
-  { href: "/admin/settings", label: "الإدارة والإعدادات", icon: Settings },
-];
-
-export const BOTTOM_NAV: NavItem[] = [
-  { href: "/admin", label: "الرئيسية", icon: LayoutDashboard },
-  { href: "/admin/attendance", label: "الحضور", icon: ClipboardList },
-  { href: "/admin/points", label: "النقاط", icon: Coins },
-  { href: "/admin/quick-ops", label: "عمليات", icon: ScanLine },
-  { href: "/admin/settings", label: "المزيد", icon: Settings },
-];
+export const isActive = (href: string, pathname: string) =>
+  href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(href + "/");
