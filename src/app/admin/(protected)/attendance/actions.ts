@@ -109,9 +109,11 @@ export async function bulkMarkPresentAction(studentIds: string[], programDayId: 
 
 export interface AttendanceHistoryEntry {
   dayDate: string;
+  holiday: boolean;
   status: "present" | "absent" | "late" | "excused" | null;
 }
 
+/** أيام الفصل كلها، ما مضى وما يأتي، من الأقدم */
 export async function getStudentAttendanceHistoryAction(
   studentId: string,
   seasonId: string
@@ -119,10 +121,9 @@ export async function getStudentAttendanceHistoryAction(
   const supabase = await createClient();
   const { data: days } = await supabase
     .from("program_days")
-    .select("id, day_date")
+    .select("id, day_date, is_holiday")
     .eq("season_id", seasonId)
-    .lte("day_date", todayRiyadh())
-    .order("day_date", { ascending: false });
+    .order("day_date");
 
   const { data: records } = await supabase
     .from("attendance_records")
@@ -134,6 +135,7 @@ export async function getStudentAttendanceHistoryAction(
 
   return (days ?? []).map((d) => ({
     dayDate: d.day_date,
+    holiday: d.is_holiday,
     status: (statusByDay[d.id] ?? null) as AttendanceHistoryEntry["status"],
   }));
 }

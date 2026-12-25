@@ -13,14 +13,13 @@ import {
   bulkMarkPresentAction,
   bulkSendWhatsappAction,
   endDayForAllAction,
-  getStudentAttendanceHistoryAction,
   getAutoPointsSettingsAction,
   getAttendancePrintCirclesAction,
   type AttendancePrintCircle,
   saveAutoPointsSettingsAction,
-  type AttendanceHistoryEntry,
   type AutoPointsSettings,
 } from "./actions";
+import { AttendanceHistoryModal } from "./history-strip";
 import { fillTemplate, buildWaMeLink, type WhatsappVariables } from "@/lib/whatsapp";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProgramInfo } from "@/lib/settings";
@@ -30,7 +29,6 @@ import {
   XCircle,
   Clock,
   FileWarning,
-  Circle,
   MessageCircle,
   Send,
   Loader2,
@@ -588,7 +586,7 @@ export function AttendanceClient({
       )}
 
       {historyFor && (
-        <AttendanceHistoryModal seasonId={seasonId} row={historyFor} onClose={() => setHistoryFor(null)} />
+        <AttendanceHistoryModal seasonId={seasonId} studentId={historyFor.studentId} name={historyFor.fullName} today={todayIso} onClose={() => setHistoryFor(null)} />
       )}
 
       {pointsSettingsOpen && <AutoPointsSettingsModal seasonId={seasonId} onClose={() => setPointsSettingsOpen(false)} />}
@@ -698,56 +696,6 @@ function AutoPointsSettingsModal({ seasonId, onClose }: { seasonId: string; onCl
               <Trophy size={14} /> {saving ? "جارِ الحفظ..." : saved ? "تم الحفظ ✓" : "حفظ"}
             </Button>
           </div>
-        </div>
-      )}
-    </Modal>
-  );
-}
-
-function AttendanceHistoryModal({
-  seasonId,
-  row,
-  onClose,
-}: {
-  seasonId: string;
-  row: Row;
-  onClose: () => void;
-}) {
-  const [entries, setEntries] = useState<AttendanceHistoryEntry[] | null>(null);
-
-  useEffect(() => {
-    getStudentAttendanceHistoryAction(row.studentId, seasonId).then(setEntries);
-  }, [row.studentId, seasonId]);
-
-  return (
-    <Modal title={`سجل حضور ${row.fullName}`} onClose={onClose} maxWidth="480px">
-      {!entries ? (
-        <p className="text-sm text-ink-muted">جارِ التحميل...</p>
-      ) : entries.length === 0 ? (
-        <p className="text-sm text-ink-muted">لا توجد أيام برنامج بعد هذا الموسم.</p>
-      ) : (
-        <div className="space-y-(--space-2) max-h-[420px] overflow-y-auto">
-          {entries.map((e) => {
-            const meta = e.status ? STATUS_META[e.status] : null;
-            const Ic = meta?.icon ?? Circle;
-            return (
-              <div
-                key={e.dayDate}
-                className="flex items-center justify-between rounded-(--radius-sm) border border-line px-(--space-3) py-(--space-2)"
-              >
-                <span className="text-sm font-semibold text-ink">
-                  {hijriWeekday(e.dayDate)}
-                </span>
-                {meta ? (
-                  <Badge tone={meta.tone as never}>
-                    <Ic size={11} /> {meta.label}
-                  </Badge>
-                ) : (
-                  <Badge tone="neutral">لم يُسجَّل</Badge>
-                )}
-              </div>
-            );
-          })}
         </div>
       )}
     </Modal>
