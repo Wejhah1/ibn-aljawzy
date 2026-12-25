@@ -228,7 +228,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     attendanceOf(db, need, ids),
     listDocs<Tasmee>(db, "tasmee", { from, to, ...(o.scope === "student" ? { suffix: `:${roster[0].id}` } : {}) }),
     o.scope === "all" ? new Map<string, number>() : pointsOf(db, season.id, ids, from, p.end),
-    getPlans(db, season.start_date, p.end),
+    getPlans(db, season, p.end, o.scope === "student" ? roster[0].id : undefined),
   ]);
   const owing = roster.filter((s) => plans.owe(s.id).h + plans.owe(s.id).m > 0).length;
   const T = new Map(tas.map((d) => [d.key, d.value]));
@@ -370,7 +370,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
 function reciteOf(days: Day[], weeks: Day[][], week: boolean, of: (d: Day) => Tasmee | undefined, owed: { h: number; m: number }): Recite | undefined {
   const x = (d: Day, k: Part) => (k === "h" ? of(d)?.hx : of(d)?.mx);
   const r = (d: Day, k: Part) => of(d)?.[k] ?? null;
-  if (!days.some((d) => PARTS.some((k) => x(d, k)))) return undefined;
+  // من غاب ولم يسمّع شيئًا يبقى تعويضه ظاهرًا لأهله
+  if (!(owed.h + owed.m) && !days.some((d) => PARTS.some((k) => x(d, k)))) return undefined;
   const mean = (L: Day[], k: Part) => {
     const v = L.flatMap((d) => (r(d, k) === null ? [] : [SCORE[r(d, k)!]]));
     return v.length ? rateOfScore(avg(v)) : null;
@@ -384,7 +385,7 @@ function reciteOf(days: Day[], weeks: Day[][], week: boolean, of: (d: Day) => Ta
   });
   const total = parts[0].pages + parts[1].pages;
   return {
-    title: total ? `سمّع ${nPages(total).replace(/^وجهان/, "وجهين").replace(/^وجه(?= |$)/, "وجهًا")} ${week ? "هذا الأسبوع" : "هذا الشهر"}` : "ما سمّعه",
+    title: total ? `سمّع ${nPages(total).replace(/^وجهان/, "وجهين").replace(/^وجه(?= |$)/, "وجهًا")} ${week ? "هذا الأسبوع" : "هذا الشهر"}` : `لم يسمّع ${week ? "هذا الأسبوع" : "هذا الشهر"}`,
     parts,
     cols: week ? days.map((d) => dayName(d.date)) : weeks.map((_, i) => nth[i]),
     rates: PARTS.map((k) => (week ? days.map((d) => r(d, k)) : weeks.map((w) => mean(w, k)))),

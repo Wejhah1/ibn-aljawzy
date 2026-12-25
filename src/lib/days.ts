@@ -35,15 +35,18 @@ export async function getTasmee(db: SupabaseClient<Database>, days: Day[]) {
   return got.flat().map((d) => ({ student: d.key.slice(11), h: d.value.h, m: d.value.m }));
 }
 
-/** كل غياب بلا عذر في الموسم، ولو تجاوز ألف سجل */
-export async function getAbsences(db: SupabaseClient<Database>, seasonId: string) {
-  const out = new Map<string, string>();
+/** كل غياب بلا عذر في الموسم (أو لطالب واحد)، ولو تجاوز ألف سجل */
+export async function listAbsences(db: SupabaseClient<Database>, seasonId: string, studentId?: string) {
+  const out = new Map<string, { day: string; student: string }>();
   for (let at = 0; ; at += 1000) {
-    const { data } = await db.from("attendance_records").select("student_id, program_day_id, status").eq("season_id", seasonId).eq("status", "absent").order("id").range(at, at + 999);
-    for (const a of data ?? []) out.set(`${a.program_day_id}:${a.student_id}`, a.student_id);
+    let q = db.from("attendance_records").select("student_id, program_day_id, status").eq("season_id", seasonId).eq("status", "absent");
+    if (studentId) q = q.eq("student_id", studentId);
+    const { data } = await q.order("id").range(at, at + 999);
+    for (const a of data ?? []) out.set(`${a.program_day_id}:${a.student_id}`, { day: a.program_day_id, student: a.student_id });
     if ((data?.length ?? 0) < 1000) return [...out.values()];
   }
 }
+export const getAbsences = async (db: SupabaseClient<Database>, seasonId: string) => (await listAbsences(db, seasonId)).map((a) => a.student);
 
 /** يوم الحلقة إن كان اليوم دراسة، وآخر يوم مضى، واليوم القادم */
 export async function getOpenDays(db: SupabaseClient<Database>, seasonId: string) {

@@ -6,7 +6,8 @@ import { verifyParentToken, PARENT_COOKIE_NAME } from "@/lib/parent-session";
 import { getRemoteStudyEnabled } from "@/lib/settings";
 import { getDoc, listDocs } from "@/lib/docs";
 import type { Leave, StudentExtra, Tasmee } from "@/lib/tasmee";
-import { owed, owedText, rangeText, type Heard, type Ledger } from "@/lib/plan";
+import { owedText, rangeText, type Heard } from "@/lib/plan";
+import { getPlans } from "@/lib/plan-data";
 
 import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { getLeaders } from "@/lib/leaders";
@@ -37,7 +38,7 @@ export default async function ParentPortalPage() {
 
   const todayIso = todayRiyadh();
 
-  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }, tasmee, extras, books, leaders, days, info] =
+  const [{ data: enrollments }, { data: attendance }, { data: achievements }, { data: badges }, { data: monthlyResults }, { data: parentNotes }, remoteStudyEnabled, { data: recentDays }, tasmee, extras, owes, leaders, days, info] =
     await Promise.all([
       currentSeason
         ? admin
@@ -90,7 +91,7 @@ export default async function ParentPortalPage() {
         : Promise.resolve({ data: [] }),
       Promise.all(studentIds.map((id) => listDocs<Tasmee>(admin, "tasmee", { suffix: `:${id}` }))),
       Promise.all(studentIds.map((id) => getDoc<StudentExtra>(admin, "student_extra", id))),
-      Promise.all(studentIds.map((id) => getDoc<Ledger>(admin, "makeup", id))),
+      currentSeason ? Promise.all(studentIds.map((id) => getPlans(admin, currentSeason, todayIso, id).then((p) => p.owe(id)))) : Promise.resolve([]),
       getLeaders(admin),
       currentSeason ? getOpenDays(admin, currentSeason.id) : Promise.resolve(null),
       getProgramInfo(admin),
@@ -140,7 +141,7 @@ export default async function ParentPortalPage() {
       attendanceRate,
       rank: leaders.all.findIndex((l) => l.id === s.id) + 1,
       juz: extras[k]?.juz ?? null,
-      owed: currentSeason ? owedText(owed(books[k] ?? undefined, "h", currentSeason.start_date, todayIso), owed(books[k] ?? undefined, "m", currentSeason.start_date, todayIso)) : "",
+      owed: owedText(owes[k]?.h ?? 0, owes[k]?.m ?? 0),
       examScore: results[k] ? totalScore(results[k]) : null,
       tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by, hr: range(d.value.hx), mr: range(d.value.mx) })).reverse(),
       onLeave: leaves.some((l) => l.key.endsWith(s.id)),

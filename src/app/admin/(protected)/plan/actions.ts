@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getDoc, putDoc, putDocs } from "@/lib/docs";
+import { listDocs, putDoc, putDocs } from "@/lib/docs";
+import { getPlans } from "@/lib/plan-data";
 import { getSeason } from "@/lib/roster";
 import { getTeacherCircle } from "@/lib/teacher";
 import { todayRiyadh } from "@/lib/date";
-import { EMPTY, okPages, owed, type Ledger, type Plan } from "@/lib/plan";
+import { changePlan, EMPTY, okPages, type Plan } from "@/lib/plan";
 
 /** المنهج والتعويض تضعهما الإدارة وحدها، لا حساب معلم الحلقة */
 async function guard() {
@@ -21,7 +22,8 @@ export async function savePlansAction(ids: string[], plan: Plan): Promise<{ erro
   try {
     if (!ids.length || ids.length > 300 || !ids.every((id) => /^[\w-]{1,64}$/.test(id)) || !okPlan(plan)) return { error: "منهج غير صالح" };
     const db = await guard();
-    await putDocs(db, "plan", ids.map((key) => ({ key, value: { h: plan.h, m: plan.m } })));
+    const old = new Map((await listDocs<Plan>(db, "plan")).map((d) => [d.key, d.value]));
+    await putDocs(db, "plan", ids.map((key) => ({ key, value: changePlan(old.get(key) ?? null, plan, todayRiyadh()) })));
     revalidatePath("/admin", "layout");
     return {};
   } catch (e) {
@@ -37,10 +39,13 @@ export async function saveStudentPlanAction(id: string, plan: Plan, owe: { h: nu
     const season = await getSeason(db);
     if (!season) return { error: "لا يوجد موسم حالي" };
     const today = todayRiyadh();
-    const ledger = (await getDoc<Ledger>(db, "makeup", id)) ?? EMPTY;
-    const dh = owe.h - owed(ledger, "h", season.start_date, today);
-    const dm = owe.m - owed(ledger, "m", season.start_date, today);
-    await putDoc(db, "plan", id, { h: plan.h, m: plan.m });
+    const book = await getPlans(db, season, today, id);
+    const ledger = book.ledger(id) ?? EMPTY;
+    const next = changePlan(book.saved(id), plan, today);
+    const now = book.owe(id, undefined, next);
+    const dh = owe.h - now.h;
+    const dm = owe.m - now.m;
+    await putDoc(db, "plan", id, next);
     if (dh || dm) {
       const [h, m] = ledger.a?.[today] ?? [0, 0];
       await putDoc(db, "makeup", id, { ...ledger, a: { ...ledger.a, [today]: [h + dh, m + dm] } });

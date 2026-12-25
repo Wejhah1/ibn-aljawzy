@@ -130,7 +130,7 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
     getProgramInfo(db),
     db.from("whatsapp_templates").select("body").eq("context", "attendance_absent").limit(1).maybeSingle(),
     db.from("app_settings").select("value").eq("category", "whatsapp").eq("key", "cloud_api_enabled").maybeSingle(),
-    getPlans(db, season.start_date, day.date),
+    getPlans(db, season, day.date),
   ]);
   const examDay = exam?.date === day.date;
   const results = examDay ? await listDocs<ExamResult>(db, "exam_result", { prefix: `${day.date}:` }) : [];

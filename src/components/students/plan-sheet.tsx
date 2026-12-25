@@ -62,7 +62,8 @@ export function StudentPlanSheet({ id, name, plan: first, owe: before, onClose }
       <h2>{name}</h2>
       <p className="mt-3 mb-2 font-bold">منهجه كل يوم</p>
       <Daily plan={plan} onChange={setPlan} />
-      <p className="mt-5 mb-2 font-bold">تعويضه الآن</p>
+      <p className="mt-5 font-bold">تعويضه الآن</p>
+      <p className="mb-2 text-[15px]">«لم يحفظ» والغياب بلا عذر يُضافان وحدهما.</p>
       <div className="list">
         <Amount title="من الحفظ" value={owe.h} zero="لا تعويض عليه" onChange={(h) => setOwe({ ...owe, h })} />
         <Amount title="من المراجعة" value={owe.m} zero="لا تعويض عليه" onChange={(m) => setOwe({ ...owe, m })} />

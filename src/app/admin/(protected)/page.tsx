@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     db.from("parent_notes").select("id, student_id, message, created_at").eq("sender", "parent").eq("is_read_by_admin", false).order("created_at", { ascending: false }).limit(50),
     listDocs<SeasonMark>(db, "season"),
     db.from("seasons").select("id").eq("status", "archived").gt("start_date", iso).limit(1),
-    getPlans(db, season.start_date, iso),
+    getPlans(db, season, iso),
     getProgramInfo(db),
   ]);
   // أكثر من عليهم تعويض، ومع كل واحد رسالة جاهزة لأهله

@@ -6,6 +6,17 @@ import { FAIL } from "@/lib/tasmee";
 export interface Plan {
   h: number | null;
   m: number | null;
+  /** منذ متى كل منهج [اليوم، الحفظ، المراجعة]: الغياب يُعوّض بمنهج يومه، ولا يُحسب ما قبل وضعه */
+  log?: [string, number | null, number | null][];
+}
+/** مناهج حُفظت أول يوم قبل أن يُكتب تاريخها */
+const FIRST_DAY = "2026-12-25";
+const logOf = (p: Plan) => p.log ?? [[FIRST_DAY, p.h, p.m]];
+export const planOn = (p: Plan, part: Part, day: string) => logOf(p).filter(([d]) => d <= day).at(-1)?.[part === "h" ? 1 : 2] ?? null;
+export function changePlan(old: Plan | null, { h, m }: Plan, today: string): Plan {
+  const log = old ? logOf(old) : [];
+  const last = log.at(-1);
+  return { h, m, log: last && last[1] === h && last[2] === m ? log : [...log.filter(([d]) => d < today), [today, h, m]] };
 }
 export type Part = "h" | "m";
 export const PARTS = ["h", "m"] as const;
@@ -44,14 +55,17 @@ export const EMPTY: Ledger = { d: {} };
 /** لم يحفظ: يُعوّض منهج اليوم كاملًا. سمّع أقل من منهجه: يُعوّض الباقي. سمّع أكثر: ينقص من تعويضه. */
 export const effect = (plan: number | null, r: number, p: number) => (r === FAIL ? (plan ?? p) : plan === null ? 0 : plan - p);
 
-/** ما عليه من تعويض بين يومين، ولا يقل عن صفر، فالزيادة لا تُدّخر */
-export function owed(l: Ledger | undefined, part: Part, from: string, to: string, skip?: string) {
-  if (!l) return 0;
+/**
+ * ما عليه من تعويض بين يومين، ولا يقل عن صفر، فالزيادة لا تُدّخر.
+ * away: أيام غيابه بلا عذر، ويُعوّض منهجها كاملًا ما لم يُسجَّل له تسميع فيها.
+ */
+export function owed(part: Part, { ledger: l = EMPTY, plan = NO_PLAN, away = [], from, to, skip }: { ledger?: Ledger; plan?: Plan; away?: string[]; from: string; to: string; skip?: string }) {
+  const missed = new Set(away);
   const k = part === "h" ? 0 : 1;
   let v = 0;
-  for (const day of [...new Set([...Object.keys(l.d), ...Object.keys(l.a ?? {})])].sort()) {
+  for (const day of [...new Set([...Object.keys(l.d), ...Object.keys(l.a ?? {}), ...away])].sort()) {
     if (day < from || day > to) continue;
-    if (day !== skip) v = Math.max(0, v + (l.d[day]?.[part]?.[0] ?? 0));
+    if (day !== skip) v = Math.max(0, v + (l.d[day] ? (l.d[day][part]?.[0] ?? 0) : missed.has(day) ? (planOn(plan, part, day) ?? 0) : 0));
     v = Math.max(0, v + (l.a?.[day]?.[k] ?? 0));
   }
   return v;
@@ -71,9 +85,8 @@ export function withDay(l: Ledger, day: string, parts: Partial<Record<Part, { de
   const recent = new Set(Object.keys(d).sort().slice(-KEEP));
   for (const [date, e] of Object.entries(d)) {
     if (recent.has(date)) continue;
-    const thin = Object.fromEntries(PARTS.flatMap((k) => (e[k]?.[0] ? [[k, [e[k][0]]]] : [])));
-    if (Object.keys(thin).length) d[date] = thin;
-    else delete d[date];
+    // يبقى اليوم ولو بلا أثر، ليُعرف أنه سمّع فيه
+    d[date] = Object.fromEntries(PARTS.flatMap((k) => (e[k]?.[0] ? [[k, [e[k][0]]]] : [])));
   }
   return { ...l, d };
 }

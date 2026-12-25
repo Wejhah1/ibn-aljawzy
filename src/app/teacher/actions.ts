@@ -15,7 +15,8 @@ import { sendToMajd } from "@/lib/whatsapp-trial";
 import { MAJD } from "@/lib/trial-id";
 import { bulkSendWhatsappAction } from "../admin/(protected)/attendance/actions";
 import { RATES, type Tasmee } from "@/lib/tasmee";
-import { effect, EMPTY, NO_PLAN, okPages, okPos, owed, PARTS, withDay, type Heard, type Ledger, type Part, type PartIn, type Plan } from "@/lib/plan";
+import { effect, EMPTY, okPages, okPos, PARTS, withDay, type Heard, type Part, type PartIn, type Plan } from "@/lib/plan";
+import { getPlans } from "@/lib/plan-data";
 import type { Exam, ExamResult } from "@/lib/exam";
 
 /** يتأكد أن الداخل من فريق المجمع، وأن الطالب من حلقة المعلم إن كان حسابه مربوطًا بحلقة */
@@ -47,17 +48,19 @@ export async function rateAction(date: string, studentId: string, hp: PartIn | n
     const key = `${date}:${studentId}`;
     const h = hp?.r ?? null;
     const m = mp?.r ?? null;
-    const [old, rules, saved, book] = await Promise.all([getDoc<Tasmee>(db, "tasmee", key), getDoc<PointRules>(db, "rules", "points"), getDoc<Plan>(db, "plan", studentId), getDoc<Ledger>(db, "makeup", studentId)]);
-    const ledger = book ?? EMPTY;
+    const [old, rules, book] = await Promise.all([getDoc<Tasmee>(db, "tasmee", key), getDoc<PointRules>(db, "rules", "points"), getPlans(db, { id: season, start_date: start }, date, studentId)]);
+    const ledger = book.ledger(studentId) ?? EMPTY;
+    const saved = book.plan(studentId);
+    const before = book.owe(studentId, date);
     // تعديل تقييم سابق يبقى على منهج يومه، ولو غيّرته الإدارة بعده
-    const plan: Plan = { h: old?.hx ? old.hx.n : (saved ?? NO_PLAN).h, m: old?.mx ? old.mx.n : (saved ?? NO_PLAN).m };
+    const plan: Plan = { h: old?.hx ? old.hx.n : saved.h, m: old?.mx ? old.mx.n : saved.m };
     const days: Parameters<typeof withDay>[2] = {};
     const heard: Partial<Record<Part, Heard>> = {};
     for (const k of PARTS) {
       const x = k === "h" ? hp : mp;
       if (!x) continue;
       days[k] = { delta: effect(plan[k], x.r, x.p), x };
-      heard[k] = { p: x.p, n: plan[k], o: owed(ledger, k, start, date, date), f: x.f, t: x.t };
+      heard[k] = { p: x.p, n: plan[k], o: before[k], f: x.f, t: x.t };
     }
     if (old?.tx?.length) {
       const { error } = await db.from("point_transactions").delete().in("id", old.tx).eq("source", "manual");

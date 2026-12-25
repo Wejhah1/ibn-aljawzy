@@ -19,7 +19,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/admin/plan"
         <p className="wcard text-center">لا يوجد موسم حالي.</p>
       </main>
     );
-  const [roster, plans, info] = await Promise.all([getRoster(db, season.id), getPlans(db, season.start_date, todayRiyadh()), getProgramInfo(db)]);
+  const [roster, plans, info] = await Promise.all([getRoster(db, season.id), getPlans(db, season, todayRiyadh()), getProgramInfo(db)]);
   const rows = roster.map<PlanRow>((s) => {
     const owe = plans.owe(s.id);
     const text = owedText(owe.h, owe.m);

@@ -10,7 +10,7 @@ import type { StudentExtra } from "@/lib/tasmee";
 import { getProgramInfo } from "@/lib/settings";
 import { buildWaMeLink, DEFAULT_WHATSAPP_TEMPLATES, fillTemplate } from "@/lib/whatsapp";
 import { todayRiyadh } from "@/lib/date";
-import { NO_PLAN, owed, type Ledger, type Plan } from "@/lib/plan";
+import { getPlans } from "@/lib/plan-data";
 import { StudentProfileClient } from "./student-profile-client";
 
 export default async function StudentProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
@@ -37,8 +37,6 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     { data: allFlags },
     { data: studentFlags },
     { data: pointTransactions },
-    plan,
-    ledger,
   ] = await Promise.all([
     supabase.from("students").select("*").eq("id", id).maybeSingle(),
     getDoc<StudentExtra>(supabase, "student_extra", id),
@@ -71,10 +69,9 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       .eq("student_id", id)
       .order("created_at", { ascending: false })
       .limit(100),
-    getDoc<Plan>(supabase, "plan", id),
-    getDoc<Ledger>(supabase, "makeup", id),
   ]);
   if (!student) notFound();
+  const plans = currentSeason && (await getPlans(supabase, currentSeason, todayRiyadh(), id));
 
   const attendanceBySeasonStatus: Record<string, Record<string, number>> = {};
   for (const a of attendanceCounts ?? []) {
@@ -93,8 +90,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
   return (
     <StudentProfileClient
       juz={extra?.juz ?? null}
-      plan={plan ?? NO_PLAN}
-      owe={{ h: owed(ledger ?? undefined, "h", currentSeason?.start_date ?? "", todayRiyadh()), m: owed(ledger ?? undefined, "m", currentSeason?.start_date ?? "", todayRiyadh()) }}
+      plan={plans?.plan(id) ?? { h: null, m: null }}
+      owe={plans?.owe(id) ?? { h: 0, m: 0 }}
       unread={unread || toNotes}
       whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, program: program.program_name, mosque: program.mosque_name }))}
       student={student}
