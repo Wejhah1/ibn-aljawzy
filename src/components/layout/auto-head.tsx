@@ -6,7 +6,7 @@ import { ALL_NAV, isActive } from "@/lib/nav";
 import { HeadTools } from "./head-tools";
 
 // صفحات ترسم رأسها بنفسها لأن فيه أكثر من العنوان
-const OWN = ["/admin", "/admin/students", "/admin/attendance", "/admin/points", "/admin/leaderboard", "/admin/exam", "/admin/registration"];
+const OWN = ["/admin", "/admin/students", "/admin/attendance", "/admin/points", "/admin/leaderboard", "/admin/exam", "/admin/registration", "/admin/posts"];
 const OWN_PREFIX = ["/admin/reports/view", "/admin/leaderboard/", "/admin/seasons/"];
 const EXTRA: [RegExp, string, string, string][] = [
   [/^\/admin\/students\/new/, "طالب جديد", "", "/admin/students"],

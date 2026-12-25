@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>منشورات المجمع</title>
+<meta name="claude:search" content="Arabic post maker for a Quran complex. Pick a ready Friday, ayah, hadith or announcement post, choose any ayah from the Madinah Mushaf text, change words, colour, layout and size, then save or share the picture with both logos on it.">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:light;--deep:#12392B;--sage:#C3DAC6;--sand:#F6EFE2;--gold:#DDB465;--line:#D8CDB6;--ok:#307036}
+*{box-sizing:border-box;min-width:0}html{scroll-padding:16px}
+body{margin:0;background:var(--sand);color:var(--deep);font:500 17px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+h1,h2,p{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #1173AE;outline-offset:3px}[hidden]{display:none!important}
+.top{background:var(--deep);color:var(--sand);padding:26px 18px 24px}.in{max-width:1180px;margin:0 auto}
+.top h1{font-size:30px;line-height:1.35}.top p{color:var(--sage);margin-top:4px}
+.new{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px;max-width:620px}
+.new button{min-height:56px;border:0;border-radius:16px;background:var(--gold);color:var(--deep);font-weight:700;padding:8px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:16px 18px;scrollbar-width:none;position:sticky;top:0;background:var(--sand);z-index:3;max-width:1216px;margin:0 auto}
+.chips button,.seg button{flex:none;min-height:44px;border:2px solid var(--line);background:#fff;border-radius:99px;padding:4px 18px;white-space:nowrap}
+.chips [aria-pressed=true],.seg [aria-pressed=true]{background:var(--deep);color:var(--sand);border-color:var(--deep)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;padding:4px 18px 50px;max-width:1216px;margin:0 auto}
+.grid button{border:0;background:none;padding:0;text-align:right;font-size:15px}
+.grid canvas{width:100%;aspect-ratio:4/5;display:block;border-radius:12px;background:var(--sage);margin-bottom:6px}
+@media(min-width:760px){.grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}}
+.ed{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,460px);min-height:100vh}
+.stage{background:var(--sage);position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:16px;gap:12px}
+.bar .seg{flex-wrap:nowrap}.bar{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.back{min-height:44px;border:0;border-radius:99px;background:var(--deep);color:var(--sand);padding:4px 20px;font-weight:700}
+.view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}.view canvas{max-width:100%;max-height:100%;border-radius:8px;display:block}
+.side{padding:22px 22px 130px;display:flex;flex-direction:column;gap:26px;position:relative}
+h2{font-size:18px;margin-bottom:10px}.seg{display:flex;flex-wrap:wrap;gap:8px}.seg button{border-radius:14px}
+label{display:block;margin-bottom:12px}label>span{display:block;margin-bottom:4px}
+input[type=text],select,textarea{width:100%;min-height:50px;border:2px solid var(--line);border-radius:14px;background:#fff;padding:9px 14px}
+textarea{resize:vertical;line-height:1.7}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.words{display:flex;flex-wrap:wrap;gap:4px;max-height:230px;overflow:auto;background:#fff;border:2px solid var(--line);border-radius:14px;padding:8px}
+.words button{border:0;background:none;border-radius:8px;padding:2px 7px;min-height:44px;font:26px/1.6 "Uthmanic Hafs";opacity:.42}.words [aria-pressed=true]{background:#DDEADF;opacity:1}
+.lay{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.lay button{border:3px solid transparent;border-radius:14px;background:#fff;padding:5px;font-size:14px}
+.lay canvas{width:100%;display:block;border-radius:7px;aspect-ratio:4/5}.lay [aria-pressed=true]{border-color:var(--deep)}
+.sw{display:flex;flex-wrap:wrap;gap:12px}.sw button{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #A79C84}.sw [aria-pressed=true]{box-shadow:0 0 0 4px var(--deep)}
+.note{font-size:15px;margin-top:8px}.warn{background:#FBE8C3;border-radius:14px;padding:12px 16px}
+.act{position:fixed;bottom:0;left:0;width:min(460px,100%);background:var(--sand);border-top:2px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto;gap:10px;z-index:4}
+.act button{min-height:54px;border-radius:99px;border:0;font-weight:700;padding:6px 22px}.go{background:var(--deep);color:var(--sand)}.cp{background:var(--gold)}
+#say{grid-column:1/-1;text-align:center}#out{width:100%;border-radius:10px;margin-top:10px;display:block}
+input[type=range]{width:100%;height:44px;accent-color:var(--deep)}
+@media(max-width:860px){.bar .seg button{padding:4px 14px}.ed{grid-template-columns:minmax(0,1fr)}.stage{height:46vh;height:46dvh;padding:10px 12px;gap:8px;z-index:3}.side{padding:20px 16px 150px}.lay{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main id="home">
+<div class="top"><div class="in"><h1>منشورات المجمع</h1><p>اختر منشورًا وعدّله، ثم احفظه أو شاركه.</p>
+<div class="new"><button data-new="ayah">آية</button><button data-new="hadith">حديث</button><button data-new="say">إعلان</button></div></div></div>
+<div class="chips" id="cats" role="group" aria-label="الأقسام"></div>
+<div class="grid" id="grid"></div>
+</main>
+<main id="edit" class="ed" hidden>
+<div class="stage"><div class="bar"><button class="back" id="back">رجوع</button><div class="seg" id="size" role="group" aria-label="المقاس"></div></div><div class="view"><canvas id="cv" role="img" aria-label="معاينة المنشور"></canvas></div></div>
+<div class="side">
+<div id="fText"></div>
+<div id="fPhoto"><h2>الصورة</h2><div class="seg"><button id="pick">اختر صورة</button><button id="nopic">بدون صورة</button></div><input type="file" id="file" accept="image/*" hidden><div id="move" hidden><label style="margin-top:12px"><span>التكبير</span><input type="range" id="pz" min="1" max="3" step=".01" value="1"></label><label><span>يمين ويسار</span><input type="range" id="px" min="-1" max="1" step=".01" value="0"></label><label><span>فوق وتحت</span><input type="range" id="py" min="-1" max="1" step=".01" value="0"></label></div><p class="note">الصورة تبقى على جهازك ولا تُرفع إلى أي مكان.</p></div>
+<div><h2>الشكل</h2><div class="lay" id="lay" role="group" aria-label="الشكل"></div></div>
+<div><h2>اللون</h2><div class="sw" id="sw" role="group" aria-label="اللون"></div><p class="note" id="tn"></p></div>
+<div><h2>شعار مكنون</h2><div class="seg" id="mk" role="group" aria-label="لون شعار مكنون"></div><p class="note" id="mkn" hidden>الألوان الأصلية تظهر على الخلفيات الفاتحة فقط.</p></div>
+<div id="res" hidden><h2>الصورة جاهزة</h2><p class="note">إن لم تُحفظ الصورة، فاضغط عليها مطولًا واحفظها.</p><img id="out" alt="المنشور الجاهز"></div>
+</div>
+<div class="act"><p id="say" role="status" hidden></p><button class="go" id="save">احفظ أو شارك</button><button class="cp" id="copy">انسخ النص</button></div>
+</main>
+<script src="geom.js"></script><script src="core.js"></script><script src="maknoon.js"></script><script src="quran.js"></script><script src="posts.js"></script>
+<script>{
+const $=i=>document.getElementById(i),el=(t,a={},...k)=>{const e=document.createElement(t);for(const n in a)n in e&&n!=='list'?e[n]=a[n]:e.setAttribute(n,a[n]);e.append(...k);return e};
+let P=null,raf=0,cat='الكل',tok=0;const cv=$('cv'),X=cv.getContext('2d');
+const mini=(c,p,w)=>{const z=SZ[p.size],b=document.createElement('canvas');b.width=z.w;b.height=z.h;drawPost(b.getContext('2d'),p);c.width=w;c.height=Math.round(w*z.h/z.w);const y=c.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(b,0,0,c.width,c.height)};
+const press=(box,on)=>[...box.children].forEach(b=>b.setAttribute('aria-pressed',on(b)));
+// ---- home
+const cats=['الكل',...new Set(POSTS.map(p=>p.g))];
+function home(){press($('cats'),b=>b.textContent===cat);$('grid').replaceChildren();const my=++tok,L=POSTS.filter(p=>cat==='الكل'||p.g===cat).map(q=>{const c=el('canvas');$('grid').append(el('button',{type:'button',onclick:()=>open_(make(q))},c,q.n));return[c,q]});
+ (function next(){if(my!==tok||!L.length)return;const[c,q]=L.shift();mini(c,make(q),480);setTimeout(next)})()}
+cats.forEach(c=>$('cats').append(el('button',{type:'button',onclick:()=>{cat=c;home()}},c)));
+document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>{const k=b.dataset.new;open_(make(k==='ayah'?{id:'ayah',kind:k,lay:'arch',t:0,q:[2,152,152]}:k==='hadith'?{...POSTS.find(p=>p.id==='h-khayr'),id:'hadith'}:{id:'post',kind:'say',lay:'news',t:0,top:'',main:'[العنوان]',src:'[التفاصيل]',rows:[['date',''],['time',''],['place','']],cta:''}))});
+// ---- editor
+function open_(p){P=p;$('home').hidden=true;$('edit').hidden=false;$('res').hidden=true;tell('');scrollTo(0,0);try{history.pushState({e:1},'')}catch{}text_();ui()}
+function close_(){$('edit').hidden=true;$('home').hidden=false;home_seen()}
+const home_seen=()=>{if(!$('grid').children.length)home()};
+$('back').onclick=()=>{let ok=false;try{ok=history.state?.e}catch{}ok?history.back():close_()};addEventListener('popstate',()=>{if(!$('edit').hidden)close_()});
+const draw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{const z=SZ[P.size];if(cv.width!==z.w||cv.height!==z.h){cv.width=z.w;cv.height=z.h}drawPost(X,P);const w=$('long');if(w)w.hidden=!(P.lay!=='news'&&stack.sz<46)})};
+const lays=()=>Object.entries(LAY).filter(([k])=>P.kind==='say'||!['news','honor'].includes(k));
+let lt=0;const thumbs=()=>{clearTimeout(lt);lt=setTimeout(()=>lays().forEach(([k],i)=>mini($('lay').children[i].firstChild,{...P,lay:k,size:'post'},200)),260)};
+function ui(){const sc=P.lay==='scene';
+ $('size').replaceChildren(...Object.entries(SZ).map(([k,z])=>el('button',{type:'button',onclick:()=>{P.size=k;ui()},'aria-pressed':P.size===k},z.n)));
+ $('lay').replaceChildren(...lays().map(([k,l])=>{const c=el('canvas');c.width=200;c.height=250;return el('button',{type:'button',onclick:()=>{P.lay=k;text_();ui()},'aria-pressed':P.lay===k},c,l.n)}));
+ $('sw').replaceChildren(...(sc?[['صباح','#9CC5AC'],['غروب','#D98A4E'],['ليل','#12392B']]:TH.map(t=>[t.n,t.b])).map(([n,b],i)=>{const e=el('button',{type:'button',title:n,'aria-label':n,'aria-pressed':(sc?(P.v||0):P.t)===i,onclick:()=>{sc?P.v=i:P.t=i;ui()}});e.style.background=b;return e}));
+ $('tn').textContent=sc?['صباح','غروب','ليل'][P.v||0]:TH[P.t].n;
+ $('mk').replaceChildren(...[['match','بألوان المنشور'],['one','لون واحد'],['original','الألوان الأصلية']].map(([k,n])=>el('button',{type:'button','aria-pressed':P.mk===k,onclick:()=>{P.mk=k;ui()}},n)));
+ $('mkn').hidden=P.mk!=='original';$('fPhoto').hidden=P.lay!=='honor';$('move').hidden=!P.img;draw();thumbs()}
+const inp=(n,v,f,area)=>{const e=area?el('textarea',{rows:area,value:v||''}):el('input',{type:'text',value:v||''});e.oninput=()=>{f(e.value);draw();thumbs()};return el('label',{},el('span',{},n),e)};
+const sel=(n,opts,v,f)=>{const s=el('select');opts.forEach(([a,b])=>s.append(el('option',{value:a},b)));s.value=v;s.onchange=()=>f(s.value);return el('label',{},el('span',{},n),s)};
+const long=()=>el('p',{id:'long',className:'note warn',hidden:true},'النص طويل على هذا الشكل. اختر كلمات أقل، أو مقاس ستوري، أو شكل نقشة.');
+function sync(){P.main=ayahText(P.q);P.src=ayahSrc(P.q)}
+function text_(){const F=$('fText');F.replaceChildren(el('h2',{},{ayah:'الآية',hadith:'الحديث',say:'النص'}[P.kind]));
+ if(P.kind==='ayah'){const q=P.q,n=QURAN[q[0]-1][1].length,re=()=>{q.length=3;sync();text_();draw();thumbs()},N=[...Array(n)].map((_,i)=>[i+1,i+1]),end=N.slice(q[1]-1,q[1]+9);
+  F.append(sel('السورة',QURAN.map((s,i)=>[i+1,(i+1)+'. '+s[0]]),q[0],v=>{q[0]=+v;q[1]=q[2]=1;re()}),el('div',{className:'two'},sel('من آية',N,q[1],v=>{q[1]=+v;if(q[2]<q[1]||q[2]>q[1]+9)q[2]=q[1];re()}),sel('إلى آية',end,q[2],v=>{q[2]=+v;re()})));
+  const W=wordsOf(q),m=W.length,ix=(v,d)=>v==null?d:v<0?m+v:v;let a=ix(q[3],0),b=ix(q[4],m-1),half=false;const box=el('div',{className:'words',role:'group','aria-label':'كلمات الآية'});
+  const mark=()=>press(box,e=>{const i=[...box.children].indexOf(e);return i>=a&&i<=b});W.forEach((w,i)=>box.append(el('button',{type:'button',onclick:()=>{if(!half){a=b=i;half=true}else{if(i<a)a=i;else b=i;half=false}P.q=[q[0],q[1],q[2],a,b];sync();mark();draw();thumbs()}},w)));mark();
+  F.append(el('span',{},'لأخذ جزء من الآية، اضغط أول كلمة ثم آخر كلمة'),box,el('p',{className:'note'},'النص من مصحف المدينة، ولا يُكتب باليد.'),long())}
+ else if(P.kind==='hadith'){const L=Object.entries(H_),cur=L.find(([,h])=>h[0]===P.main);F.append(sel('أحاديث جاهزة',[['','حديث آخر أكتبه'],...L.map(([k,h])=>[k,h[0].replace(/[\u064B-\u0652]/g,'')])],cur?.[0]||'',v=>{if(v){[P.main,P.src]=H_[v]}else{P.main='';P.src='رواه '}text_();draw();thumbs()}));
+  const w=el('p',{className:'note warn',hidden:!!cur},'راجع نص الحديث ومصدره قبل النشر.');F.append(inp('نص الحديث',P.main,v=>{P.main=v;w.hidden=L.some(([,h])=>h[0]===v)},4),w,inp('المصدر',P.src,v=>P.src=v),inp('السطر الأول',P.top,v=>P.top=v),long())}
+ else{if(P.lay!=='news')F.append(inp('السطر الأول',P.top,v=>P.top=v));F.append(inp('العنوان',P.main,v=>P.main=v,2),inp('التفاصيل',P.src,v=>P.src=v,3));
+  if(P.lay==='news'){P.rows=P.rows||[['date',''],['time',''],['place','']];P.rows.forEach((r,i)=>F.append(inp({date:'التاريخ',time:'الوقت',place:'المكان',check:'النقطة '+(i+1)}[r[0]],r[1],v=>r[1]=v)));F.append(inp('الزر',P.cta,v=>P.cta=v))}else F.append(long())}}
+// ---- photo
+$('pick').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{P.img=await createImageBitmap(f,{imageOrientation:'from-image'});P.z=1;P.px=P.py=0;['pz','px','py'].forEach((i,k)=>$(i).value=k?0:1);ui()}catch{tell('تعذّر فتح الصورة. جرّب صورة JPG أو PNG.')}};
+$('nopic').onclick=()=>{P.img=null;ui()};[['pz','z',1],['px','px',1],['py','py',1]].forEach(([i,k,s])=>$(i).oninput=e=>{P[k]=e.target.value*s;draw()});
+// ---- save, share, copy
+let sayT=0;function tell(s){clearTimeout(sayT);$('say').textContent=s;$('say').hidden=!s;if(s)sayT=setTimeout(()=>tell(''),6000)}
+const parts=()=>P.lay==='news'?[P.main,P.src,...(P.rows||[]).map(r=>r[1]),P.cta]:[P.top,P.main,P.src];
+const caption=()=>P.kind==='ayah'?`﴿${P.main}﴾\n${P.src}`:P.kind==='hadith'?`${P.top}\n«${P.main}»\n${P.src}`:parts().filter(Boolean).join('\n');
+$('save').onclick=async()=>{const gap=P.kind!=='ayah'&&parts().join(' ').match(/\[[^\]]*\]/);if(gap){tell('أكمل هذا الجزء أولًا: '+gap[0]);return}
+ cancelAnimationFrame(raf);const z=SZ[P.size];cv.width=z.w;cv.height=z.h;drawPost(X,P);const blob=await new Promise(r=>cv.toBlob(r,'image/png')),name=`${P.id}-${P.size}.png`,file=new File([blob],name,{type:'image/png'}),url=URL.createObjectURL(blob);
+ $('out').src=url;$('res').hidden=false;if(parent!==self)try{parent.postMessage({type:'altarbaq-post',name,blob,caption:caption()},location.origin)}catch{}
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});tell('تم.');return}catch(e){if(e.name==='AbortError')return}}
+ const a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();tell('الصورة جاهزة.')};
+$('copy').onclick=async()=>{const s=caption();try{await navigator.clipboard.writeText(s);tell('نُسخ النص.')}catch{const t=el('textarea',{value:s});document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();tell(ok?'نُسخ النص.':'تعذّر النسخ.')}};
+Promise.all(['500 40px "IBM Plex Sans Arabic"','700 40px "IBM Plex Sans Arabic"','700 40px "Altarbaq Hadith"','40px "Uthmanic Hafs"'].map(f=>document.fonts.load(f,'قرآن abc 12 «»'))).catch(()=>{}).then(home);
+}</script>
+</body>
+</html>

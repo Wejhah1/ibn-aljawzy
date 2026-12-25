@@ -1,10 +1,12 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProgramInfo } from "@/lib/settings";
 import { getOpenRegistration } from "@/lib/registration";
 import { hijriDate } from "@/lib/date";
-import { circleStyle, CIRCLES, sortCircles } from "@/lib/id/circles";
+import { getPublicCircles } from "@/lib/public-circles";
+import { circleStyle, CIRCLES } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { Arch, Art, Go, Icon, Pattern, Row, Section, Shamsa, Sq } from "@/components/id/ui";
 import { TrialStrip } from "@/components/layout/trial-strip";
@@ -19,22 +21,13 @@ const ARCHES = [110, 138, 160, 176, 160, 138, 110];
 export default async function HomePage() {
   const supabase = await createClient();
   const admin = createAdminClient();
-  const [{ data: contentData }, { data: news }, { data: season }, info, registration] = await Promise.all([
+  const [{ data: contentData }, { data: news }, circles, info, registration] = await Promise.all([
     supabase.rpc("public_homepage_content"),
     supabase.from("news_posts").select("id, title, image_url, category, published_at").eq("is_published", true).order("published_at", { ascending: false }).limit(8),
-    admin.from("seasons").select("id").eq("status", "current").maybeSingle(),
+    getPublicCircles(),
     getProgramInfo(admin),
     getOpenRegistration(admin),
   ]);
-  const { data: enrolled } = season
-    ? await admin.from("student_season_enrollments").select("circles(id, name)").eq("season_id", season.id).eq("status", "active")
-    : { data: [] };
-  const counts = new Map<string, number>();
-  for (const e of enrolled ?? []) {
-    const c = Array.isArray(e.circles) ? e.circles[0] : e.circles;
-    if (c) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
-  }
-  const circles = sortCircles([...counts].map(([name, n]) => ({ name, n })));
   const content = contentData as unknown as HomepageContent | null;
   const old = (s?: string | null) => !s?.trim() || s.includes("ابن الجوزي");
   const photos = (news ?? []).filter((n) => n.image_url);
@@ -70,7 +63,7 @@ export default async function HomePage() {
           </div>
           <div className="arches mx-auto w-full max-w-[620px] self-end pt-5" aria-hidden>
             {CIRCLES.map((c, k) => (
-              <div key={c.i} className="ar" style={{ height: ARCHES[k] }}>
+              <div key={c.i} className="ar" style={{ "--h": ARCHES[k] } as CSSProperties}>
                 <Arch w={48} h={ARCHES[k]} color={c.color} />
                 <div className="in" style={{ justifyContent: "flex-start", paddingTop: [30, 38, 46, 52, 46, 38, 30][k] }}>
                   <Shamsa i={c.i} w={34} tone="w" />
@@ -105,7 +98,7 @@ export default async function HomePage() {
             </div>
           </Section>
         )}
-        <div className="two">
+        <div className="space-y-7">
           {!!news?.length && (
             <Section title="الأخبار">
               <div className="list">
@@ -124,10 +117,10 @@ export default async function HomePage() {
           )}
           {circles.length > 0 && (
             <Section title={circles.length === 7 ? "الحلقات السبع" : "الحلقات"}>
-              <div className="list">
+              <div className="list hq">
                 {circles.map((c) => {
                   const s = circleStyle(c.name);
-                  return <Row key={c.name} start={<Shamsa i={s.i} w={44} />} title={s.short} sub={`${nStudents(c.n)}، بعد صلاة العصر`} />;
+                  return <Row key={c.id} href={`/halaqat/${c.slug}`} start={<Shamsa i={s.i} w={44} />} title={s.short} sub={`${nStudents(c.n)}، بعد صلاة العصر`} end={<Go />} />;
                 })}
               </div>
             </Section>

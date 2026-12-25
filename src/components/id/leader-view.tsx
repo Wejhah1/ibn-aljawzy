@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { circleStyle } from "@/lib/id/circles";
 import { fmt } from "@/lib/id/words";
@@ -66,7 +66,7 @@ export function LeaderView({ rows, circles, me, back, actions, children }: { row
           <div className="ldp">
             {([[b, 196, "#C3DAC6"], [a, 236, "#DDB465"], [c, 172, "#D9A27A"]] as const).map(([r, h, color]) =>
               r ? (
-                <div key={r.id} className="ar" style={{ height: h }}>
+                <div key={r.id} className="ar" style={{ "--h": h, "--w": "170px" } as CSSProperties}>
                   <Arch w={110} h={h} color={color} />
                   <div className="in">
                     <Shamsa i={circleStyle(r.circle).i} w={56} />
@@ -83,9 +83,9 @@ export function LeaderView({ rows, circles, me, back, actions, children }: { row
               const s = circleStyle(x.name);
               const h = 226 - r * 14;
               return (
-                <div key={x.name} className="ar" style={{ height: h }}>
+                <div key={x.name} className="ar" style={{ "--h": h, "--w": "84px" } as CSSProperties}>
                   <Arch w={48} h={h} color={s.color} />
-                  <div className="in" style={{ color: "#fff", fontSize: 14, paddingTop: 34 }}>
+                  <div className="in" style={{ color: "#fff", fontSize: 14 }}>
                     <Shamsa i={s.i} w={34} tone="w" />
                     <b className="mt-1.5 text-[18px]">{x.avg}</b>
                   </div>

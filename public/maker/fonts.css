@@ -1,0 +1,7 @@
+@font-face{font-family:"IBM Plex Sans Arabic";font-weight:500;src:url(fonts/plex-latin-500.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"IBM Plex Sans Arabic";font-weight:500;src:url(fonts/plex-arabic-500.woff2);unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:"IBM Plex Sans Arabic";font-weight:700;src:url(fonts/plex-latin-700.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"IBM Plex Sans Arabic";font-weight:700;src:url(fonts/plex-arabic-700.woff2);unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:"Altarbaq Hadith";font-weight:700;src:url(fonts/hadith-latin.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Altarbaq Hadith";font-weight:700;src:url(fonts/hadith-arabic.woff2);unicode-range:U+0600-06FF,U+FB50-FEFF}
+@font-face{font-family:"Uthmanic Hafs";src:url(fonts/UthmanicHafs.ttf)}
