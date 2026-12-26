@@ -1,43 +1,29 @@
 import { createClient } from "@/lib/supabase/server";
+import { usernames } from "@/lib/accounts";
 import { getProgramInfo } from "@/lib/settings";
-import { getCircles } from "@/lib/roster";
 import { listDocs } from "@/lib/docs";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { isTrial } from "@/lib/trial";
+import { DEFAULT_WHATSAPP_TEMPLATES } from "@/lib/whatsapp";
+import { MESSAGES, toArabic, type MessageKey } from "./messages";
 import { SettingsClient } from "./settings-client";
 
 export default async function SettingsPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const [{ data: myProfile }, programInfo, { data: templates }, { data: whatsappSettings }, { data: profiles }, { data: auditLog }, circles, teachers] = await Promise.all([
-    supabase.from("profiles").select("role, full_name").eq("id", user!.id).single(),
-    getProgramInfo(supabase),
-    supabase.from("whatsapp_templates").select("*").order("context"),
-    supabase.from("app_settings").select("key, value").eq("category", "whatsapp"),
-    supabase.from("profiles").select("*").order("created_at"),
-    supabase
-      .from("audit_log")
-      .select("id, action, entity_type, entity_id, created_at, metadata, profiles(full_name)")
-      .order("created_at", { ascending: false })
-      .limit(100),
-    getCircles(supabase),
-    listDocs<{ circleId: string }>(supabase, "teacher"),
-  ]);
-  const cloudApiEnabled = Boolean(whatsappSettings?.find((s) => s.key === "cloud_api_enabled")?.value);
-
+  const db = await createClient();
+  const [{ data: auth }, { data: admin }, info, { data: templates }] = await Promise.all([db.auth.getUser(), db.rpc("is_admin"), getProgramInfo(db), db.from("whatsapp_templates").select("context, body")]);
+  const me = auth.user!;
+  const [{ data: profiles }, teachers, login] = admin
+    ? await Promise.all([db.from("profiles").select("id, full_name, role, is_active").order("created_at"), listDocs(db, "teacher"), usernames()])
+    : [{ data: [] }, [], new Map<string, string>()];
+  const teach = new Set(teachers.map((t) => t.key));
+  const text = (k: MessageKey) => toArabic(templates?.find((t) => t.context === MESSAGES[k].contexts[0])?.body ?? DEFAULT_WHATSAPP_TEMPLATES[MESSAGES[k].contexts[0]]);
   return (
     <SettingsClient
-      circles={sortCircles(circles).map((c) => ({ id: c.id, name: circleStyle(c.name).short }))}
-      teacherOf={Object.fromEntries(teachers.map((t) => [t.key, t.value.circleId]))}
-      myRole={myProfile?.role ?? "data_entry"}
-      programInfo={programInfo}
-      templates={templates ?? []}
-      cloudApiEnabled={cloudApiEnabled}
-      profiles={profiles ?? []}
-      auditLog={auditLog ?? []}
-      currentUserId={user!.id}
+      trial={isTrial()}
+      isAdmin={admin === true}
+      info={{ mosque_name: info.mosque_name, address: info.address, contact_phone: info.contact_phone }}
+      texts={{ absent: text("absent"), late: text("late"), contact: text("contact") }}
+      staff={(profiles ?? []).flatMap((p) => (p.role !== "admin" && teach.has(p.id) ? [] : [{ id: p.id, name: p.full_name, admin: p.role === "admin", active: p.is_active, username: login.get(p.id) ?? "", me: p.id === me.id }]))}
+      myUsername={(me.email ?? "").replace(/@ibn-aljawzy\.local$/, "")}
     />
   );
 }

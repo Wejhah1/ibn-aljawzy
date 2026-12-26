@@ -368,8 +368,8 @@ export function ImportClient({
       <div className="flex items-center gap-(--space-2)">
         {(
           [
-            ["new", "استيراد طلاب جدد", UserPlus],
-            ["update", "تحديث طلاب حاليين", RefreshCw],
+            ["new", "طلاب جدد", UserPlus],
+            ["update", "تحديث الحاليين", RefreshCw],
           ] as const
         ).map(([m, label, Icon]) => (
           <button
@@ -389,20 +389,17 @@ export function ImportClient({
         <CardDescription className="leading-7">
           {mode === "new" ? (
             <>
-              ارفع ملف تسجيل الطلاب كما هو (تصدير Google Forms أو القالب). يكتشف الموقع ورقة الطلاب والأعمدة تلقائياً، ويولّد
-              كوداً لكل طالب. الأرقام الهندية تُحوَّل لإنجليزية، والجوال يُوحَّد، والتكرار يُكتشف قبل الحفظ.
+              ارفع ملف التسجيل كما هو، وتراجع الأسماء قبل الحفظ.
             </>
           ) : (
             <>
-              حمّل قالب بيانات الطلاب الحاليين، عدّل ما تريد ثم ارفعه. المطابقة بعمود &quot;الكود&quot;، والأعمدة غير الموجودة في
-              الملف لا تُمسّ.
+              نزّل ملف الطلاب، عدّل فيه، ثم ارفعه. لا تغيّر عمود «الكود».
             </>
-          )}{" "}
-          الحلقات والمجموعات غير الموجودة تُنشأ تلقائياً.
+          )}
         </CardDescription>
         {!currentSeason && (
           <p className="mt-(--space-2) text-[13px] font-semibold text-warning flex items-center gap-1">
-            <AlertTriangle size={14} /> لا يوجد موسم حالي — لن يُسجَّل الطلاب في أي حلقة. أنشئ موسماً أولاً من صفحة المواسم.
+            <AlertTriangle size={14} /> لا يوجد موسم حالي، فأنشئه أولًا من صفحة المواسم.
           </p>
         )}
       </Card>

@@ -1,405 +1,233 @@
 "use client";
 
-import Link from "next/link";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { useActionState, useEffect, useState } from "react";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input, Label, Textarea } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import type { ProgramInfo } from "@/lib/settings";
-import {
-  saveProgramInfoAction,
-  saveWhatsappTemplateAction,
-  saveWhatsappApiConfigAction,
-  inviteUserAction,
-  updateUserRoleAction,
-  toggleUserActiveAction,
-  setTeacherCircleAction,
-  changePasswordAction,
-  type FormState,
-} from "./actions";
-import { Building2, MessageCircle, Users, ScrollText, ShieldCheck, Plus, Pencil, Eye, EyeOff } from "lucide-react";
-import { hijriDate, hijriDateTime } from "@/lib/date";
+import { AccountReady, NewAccountForm, Password, PasswordReset, Problem, useRun, type NewLogin } from "@/components/accounts";
+import { Seg, Sheet, Switch } from "@/components/id/controls";
+import { Go, Icon, Row, Section, Sq } from "@/components/id/ui";
+import { logoutAction } from "@/app/admin/login/actions";
+import { changePasswordAction, createStaffAction, resetPasswordAction, saveInfoAction, saveMessageAction, setActiveAction, setRoleAction, type Role } from "./actions";
+import { MESSAGES, SAMPLE, WORDS, type MessageKey } from "./messages";
 
-type TabKey = "program" | "whatsapp" | "users" | "audit" | "security";
-
-const TABS: { key: TabKey; label: string; icon: typeof Building2 }[] = [
-  { key: "program", label: "معلومات البرنامج", icon: Building2 },
-  { key: "whatsapp", label: "رسائل واتساب", icon: MessageCircle },
-  { key: "users", label: "المستخدمون", icon: Users },
-  { key: "audit", label: "سجل العمليات", icon: ScrollText },
-  { key: "security", label: "الحساب والأمان", icon: ShieldCheck },
-];
-
-const CONTEXT_LABELS: Record<string, string> = {
-  attendance_absent: "غياب في كشف الحضور",
-  attendance_late: "تأخر في كشف الحضور",
-  students_list_contact: "تواصل من قائمة الطلاب",
-  quick_ops_contact: "تواصل من العمليات السريعة",
-};
-
-interface Profile {
+type Info = { mosque_name: string; address: string; contact_phone: string };
+interface Staff {
   id: string;
-  full_name: string;
-  role: "admin" | "supervisor" | "data_entry";
-  is_active: boolean;
-  created_at: string;
+  name: string;
+  username: string;
+  admin: boolean;
+  active: boolean;
+  me: boolean;
 }
+type Open = { kind: "info" } | { kind: "message"; key: MessageKey } | { kind: "new" } | { kind: "staff"; id: string } | { kind: "password" } | ({ kind: "done" } & NewLogin);
+const ROLES = [["supervisor", "مشرف"], ["admin", "مدير"]] as const;
+const KEYS = Object.keys(MESSAGES) as MessageKey[];
 
-interface Template {
-  id: string;
-  context: string;
-  label: string;
-  body: string;
-}
-
-interface AuditRow {
-  id: string;
-  action: string;
-  entity_type: string;
-  entity_id: string | null;
-  created_at: string;
-  metadata: unknown;
-  profiles: { full_name: string } | { full_name: string }[] | null;
-}
-
-export function SettingsClient({
-  circles,
-  teacherOf,
-  myRole,
-  programInfo,
-  templates,
-  cloudApiEnabled,
-  profiles,
-  auditLog,
-  currentUserId,
-}: {
-  circles: CircleOption[];
-  teacherOf: Record<string, string>;
-  myRole: string;
-  programInfo: ProgramInfo;
-  templates: Template[];
-  cloudApiEnabled: boolean;
-  profiles: Profile[];
-  auditLog: AuditRow[];
-  currentUserId: string;
-}) {
-  const [tab, setTab] = useState<TabKey>("program");
-  const isAdmin = myRole === "admin";
-
+export function SettingsClient({ trial, isAdmin, info, texts, staff, myUsername }: { trial: boolean; isAdmin: boolean; info: Info; texts: Record<MessageKey, string>; staff: Staff[]; myUsername: string }) {
+  const [open, setOpen] = useState<Open | null>(null);
+  const close = () => setOpen(null);
+  const saved = (t = "حُفظ") => {
+    toast.success(t);
+    close();
+  };
+  const one = open?.kind === "staff" ? staff.find((s) => s.id === open.id) : undefined;
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
-      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-6)">الإدارة والإعدادات</h1>
-
-      <div className="flex items-center gap-(--space-2) mb-(--space-6) flex-wrap">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`h-11 px-(--space-4) rounded-(--radius-sm) border-bold text-sm font-bold flex items-center gap-2 ${
-              tab === t.key ? "bg-brand text-on-brand border-line-strong shadow-brutal-sm" : "bg-surface-raised text-ink-muted border-line-strong"
-            }`}
-          >
-            <t.icon size={15} /> {t.label}
-          </button>
-        ))}
+    <main className="pad">
+      <div className="two">
+        <div className="grid content-start gap-[26px]">
+          <Section title="المجمع">
+            <div className="list">
+              <Row onClick={() => setOpen({ kind: "info" })} start={<Sq icon="المجمع" />} title={info.mosque_name} sub={info.contact_phone && info.address ? "العنوان ورقم التواصل" : `لم يُكتب ${!info.contact_phone && !info.address ? "العنوان ولا رقم التواصل" : info.address ? "رقم التواصل" : "العنوان"}`} end={<Go />} />
+            </div>
+          </Section>
+          <Section title="رسائل واتساب">
+            <div className="list">
+              {KEYS.map((key) => (
+                <Row key={key} onClick={() => setOpen({ kind: "message", key })} start={<Sq icon="رسالة" />} title={MESSAGES[key].title} sub={MESSAGES[key].sub} end={<Go />} />
+              ))}
+            </div>
+          </Section>
+        </div>
+        <div className="grid content-start gap-[26px]">
+          {isAdmin && (
+            <Section title="حسابات الإدارة">
+              <div className="list">
+                {staff.map((s) => (
+                  <Row key={s.id} onClick={s.me ? undefined : () => setOpen({ kind: "staff", id: s.id })} start={<Sq icon="ولي الأمر" />} title={s.name} sub={`${s.admin ? "مدير" : "مشرف"}${s.me ? "، أنت" : ""}${s.active ? "" : "، موقوف"}`} end={s.me ? undefined : <Go />} />
+                ))}
+                <button type="button" className="li justify-center font-bold" style={{ color: "var(--c)" }} onClick={() => setOpen({ kind: "new" })}>
+                  <Icon name="زائد" size={22} />
+                  أضف حسابًا
+                </button>
+              </div>
+              <div className="list mt-3">
+                <Row href="/admin/teachers" start={<Sq icon="معلّم" />} title="حسابات المعلمين" sub="حساب لمعلم كل حلقة" end={<Go />} />
+              </div>
+            </Section>
+          )}
+          <Section title="حسابي">
+            <div className="list">
+              <Row onClick={() => setOpen({ kind: "password" })} start={<Sq icon="قفل" />} title="غيّر كلمة المرور" sub={`اسم المستخدم: ${myUsername}`} end={<Go />} />
+            </div>
+            <form action={logoutAction} className="mt-3">
+              <button type="submit" className="btn r w">
+                <Icon name="خروج" size={20} />
+                تسجيل الخروج
+              </button>
+            </form>
+          </Section>
+        </div>
       </div>
-
-      {tab === "program" && <ProgramInfoTab initial={programInfo} />}
-      {tab === "whatsapp" && <WhatsappTab templates={templates} cloudApiEnabled={cloudApiEnabled} />}
-      {tab === "users" && <UsersTab circles={circles} teacherOf={teacherOf} profiles={profiles} isAdmin={isAdmin} currentUserId={currentUserId} />}
-      {tab === "audit" && <AuditTab rows={auditLog} />}
-      {tab === "security" && <SecurityTab />}
+      {open && (
+        <Sheet label="الإعدادات" onClose={close}>
+          {open.kind === "info" && <InfoForm info={info} onDone={() => saved()} />}
+          {open.kind === "message" && <MessageForm key={open.key} id={open.key} text={texts[open.key]} onDone={() => saved()} />}
+          {open.kind === "new" && <NewStaff trial={trial} onDone={(d) => setOpen({ kind: "done", ...d })} />}
+          {open.kind === "done" && <AccountReady {...open} path="/admin/login" onClose={close} />}
+          {one && <EditStaff key={one.id} staff={one} onPassword={(password) => setOpen({ kind: "done", name: one.name, username: one.username, password })} />}
+          {open.kind === "password" && <MyPassword onDone={() => saved("تغيّرت كلمة المرور")} />}
+        </Sheet>
+      )}
     </main>
   );
 }
 
-function ProgramInfoTab({ initial }: { initial: ProgramInfo }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(saveProgramInfoAction, null);
+const Save = ({ busy, text = "احفظ" }: { busy: boolean; text?: string }) => (
+  <button type="submit" className="btn w" disabled={busy}>
+    {busy ? "لحظة" : text}
+  </button>
+);
+
+function InfoForm({ info, onDone }: { info: Info; onDone: () => void }) {
+  const [v, set] = useState(info);
+  const { error, busy, run } = useRun();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(() => saveInfoAction(v), onDone);
+  };
   return (
-    <Card>
-      <form action={formAction} className="space-y-(--space-4)">
-        <div>
-          <Label htmlFor="program_name">اسم البرنامج</Label>
-          <Input id="program_name" name="program_name" defaultValue={initial.program_name} />
-        </div>
-        <div>
-          <Label htmlFor="mosque_name">اسم المسجد</Label>
-          <Input id="mosque_name" name="mosque_name" defaultValue={initial.mosque_name} />
-        </div>
-        <div>
-          <Label htmlFor="address">العنوان</Label>
-          <Input id="address" name="address" defaultValue={initial.address} />
-        </div>
-        <div>
-          <Label htmlFor="contact_phone">رقم تواصل البرنامج</Label>
-          <Input id="contact_phone" name="contact_phone" dir="ltr" defaultValue={initial.contact_phone} />
-        </div>
-        {state?.success && <p className="text-[13px] font-semibold text-brand">تم الحفظ بنجاح.</p>}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={pending}>
-            حفظ
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <form onSubmit={submit} className="grid gap-4">
+      <div>
+        <h2>بيانات المجمع</h2>
+        <p style={{ color: "var(--soft)" }}>تظهر للزوار وأولياء الأمور</p>
+      </div>
+      <label className="fld">
+        اسم المسجد
+        <input required maxLength={200} value={v.mosque_name} onChange={(e) => set({ ...v, mosque_name: e.target.value })} />
+      </label>
+      <label className="fld">
+        العنوان
+        <input maxLength={200} value={v.address} onChange={(e) => set({ ...v, address: e.target.value })} placeholder="الحي والشارع" />
+      </label>
+      <label className="fld">
+        رقم التواصل
+        <input maxLength={30} type="tel" dir="ltr" style={{ textAlign: "right" }} value={v.contact_phone} onChange={(e) => set({ ...v, contact_phone: e.target.value })} placeholder="05xxxxxxxx" />
+      </label>
+      <Problem text={error} />
+      <Save busy={busy} />
+    </form>
   );
 }
 
-function WhatsappTab({ templates, cloudApiEnabled }: { templates: Template[]; cloudApiEnabled: boolean }) {
-  const [editing, setEditing] = useState<Template | null>(null);
-  const [apiState, apiFormAction] = useActionState<FormState, FormData>(saveWhatsappApiConfigAction, null);
-
+function MessageForm({ id, text, onDone }: { id: MessageKey; text: string; onDone: () => void }) {
+  const [v, set] = useState(text);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { error, busy, run } = useRun();
+  const m = MESSAGES[id];
+  const put = (w: string) => {
+    const el = box.current!;
+    const at = el.selectionStart + w.length + 2;
+    set(`${v.slice(0, el.selectionStart)}{${w}}${v.slice(el.selectionEnd)}`);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(at, at);
+    });
+  };
+  const seen = m.words.reduce((t, w) => t.replaceAll(`{${WORDS[w]}}`, SAMPLE[w]), v);
   return (
-    <div className="space-y-(--space-6)">
-      <Card>
-        <CardTitle className="mb-(--space-3)">WhatsApp Cloud API (Meta)</CardTitle>
-        <CardDescription className="mb-(--space-4)">
-          فعّل الإرسال الجماعي التلقائي الحقيقي عند توفر مفاتيح API صالحة في متغيرات البيئة (WHATSAPP_CLOUD_API_TOKEN،
-          WHATSAPP_CLOUD_API_PHONE_NUMBER_ID). عند التعطيل أو انتهاء الحد المجاني، يعود النظام تلقائياً لروابط wa.me
-          اليدوية.
-        </CardDescription>
-        <form action={apiFormAction} className="flex items-center justify-between">
-          <label className="flex items-center gap-(--space-2) text-sm font-semibold text-ink">
-            <input type="checkbox" name="is_enabled" defaultChecked={cloudApiEnabled} className="h-5 w-5" />
-            تفعيل الإرسال عبر Cloud API
-          </label>
-          <Button type="submit" size="sm" variant="secondary">
-            حفظ
-          </Button>
-        </form>
-        {apiState?.success && <p className="text-[12px] text-brand mt-(--space-2)">تم الحفظ.</p>}
-      </Card>
-
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveMessageAction(id, v), onDone);
+      }}
+    >
+      <h2>{m.title}</h2>
+      <label className="fld">
+        النص
+        <textarea ref={box} required rows={5} maxLength={1000} value={v} onChange={(e) => set(e.target.value)} />
+      </label>
       <div>
-        <p className="text-[13px] font-bold text-ink mb-(--space-3)">قوالب الرسائل</p>
-        <p className="text-[12px] text-ink-muted mb-(--space-3)">
-          المتغيرات المتاحة: {"{name} {program} {mosque} {barcode} {date} {day} {status} {circle}"}
+        <p className="mb-2 text-[15px]" style={{ color: "var(--soft)" }}>
+          اضغط الكلمة لتضيفها، ويكتب الموقع بدلها ما يخص كل طالب
         </p>
-        <div className="space-y-(--space-2)">
-          {templates.map((t) => (
-            <Card key={t.id} className="flex items-center justify-between gap-(--space-3)">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink">{CONTEXT_LABELS[t.context] ?? t.context}</p>
-                <p className="text-[12px] text-ink-muted truncate">{t.body}</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => setEditing(t)}>
-                <Pencil size={13} />
-              </Button>
-            </Card>
+        <div className="flex flex-wrap gap-2">
+          {m.words.map((w) => (
+            <button key={w} type="button" className="btn s t" onClick={() => put(WORDS[w])}>
+              {WORDS[w]}
+            </button>
           ))}
         </div>
       </div>
-
-      {editing && <TemplateEditModal template={editing} onClose={() => setEditing(null)} />}
-    </div>
-  );
-}
-
-function TemplateEditModal({ template, onClose }: { template: Template; onClose: () => void }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(saveWhatsappTemplateAction, null);
-  useEffect(() => {
-    if (state?.success) onClose();
-  }, [state, onClose]);
-
-  return (
-    <Modal title={CONTEXT_LABELS[template.context] ?? template.context} onClose={onClose}>
-      <form action={formAction} className="space-y-(--space-4)">
-        <input type="hidden" name="context" value={template.context} />
-        <div>
-          <Label htmlFor="body">نص الرسالة</Label>
-          <Textarea id="body" name="body" rows={5} defaultValue={template.body} />
-        </div>
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-        <div className="flex justify-end gap-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إلغاء
-          </Button>
-          <Button type="submit" disabled={pending}>
-            حفظ
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-type CircleOption = { id: string; name: string };
-
-function UsersTab({ circles, teacherOf, profiles, isAdmin, currentUserId }: { circles: CircleOption[]; teacherOf: Record<string, string>; profiles: Profile[]; isAdmin: boolean; currentUserId: string }) {
-  const [inviteOpen, setInviteOpen] = useState(false);
-
-  return (
-    <div>
-      {isAdmin && (
-        <div className="flex justify-end mb-(--space-4)">
-          <Button size="sm" onClick={() => setInviteOpen(true)}>
-            <Plus size={14} /> مستخدم جديد
-          </Button>
-        </div>
-      )}
-      <div className="space-y-(--space-2)">
-        <Link href="/admin/teachers" className="mb-(--space-3) block text-[15px] font-bold text-brand underline">
-          حسابات المعلمين في صفحتها
-        </Link>
-        {profiles.filter((p) => p.role === "admin" || !teacherOf[p.id]).map((p) => (
-          <Card key={p.id} className="flex items-center justify-between flex-wrap gap-(--space-2)">
-            <div className="flex items-center gap-(--space-3)">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-brand-hover font-bold text-sm">
-                {p.full_name.charAt(0)}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-ink">
-                  {p.full_name} {p.id === currentUserId && <span className="text-ink-faint">(أنت)</span>}
-                </p>
-                <p className="text-[12px] text-ink-muted">{hijriDate(p.created_at)}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-(--space-2)">
-              {isAdmin ? (
-                <select
-                  defaultValue={p.role}
-                  onChange={(e) => updateUserRoleAction(p.id, e.target.value as "admin" | "supervisor" | "data_entry")}
-                  className="h-9 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
-                >
-                  <option value="admin">مدير</option>
-                  <option value="supervisor">مشرف</option>
-                  <option value="data_entry">إدخال بيانات</option>
-                </select>
-              ) : (
-                <Badge tone="neutral">{p.role === "admin" ? "مدير" : p.role === "supervisor" ? "مشرف" : "إدخال بيانات"}</Badge>
-              )}
-              {isAdmin && p.role !== "admin" && (
-                <select
-                  aria-label={`حلقة ${p.full_name}`}
-                  defaultValue={teacherOf[p.id] ?? ""}
-                  onChange={async (e) => {
-                    const r = await setTeacherCircleAction(p.id, e.target.value);
-                    if (r.error) toast.error(r.error);
-                    else toast.success(e.target.value ? "صار معلمًا، ويرى حلقته فقط" : "عاد إلى لوحة الإدارة");
-                  }}
-                  className="h-9 rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-2) text-[13px] text-ink"
-                >
-                  <option value="">ليس معلمًا</option>
-                  {circles.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      معلم {c.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {isAdmin && p.id !== currentUserId && (
-                <Button size="sm" variant="ghost" onClick={() => toggleUserActiveAction(p.id, !p.is_active)}>
-                  {p.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
-                </Button>
-              )}
-              {!p.is_active && <Badge tone="danger">معطّل</Badge>}
-            </div>
-          </Card>
-        ))}
+      <div>
+        <p className="mb-2 text-[15px] font-medium">كما تصل إلى ولي الأمر</p>
+        <p className="wcard whitespace-pre-wrap leading-relaxed">{seen}</p>
       </div>
+      <Problem text={error} />
+      <Save busy={busy} />
+    </form>
+  );
+}
 
-      {inviteOpen && <InviteUserModal onClose={() => setInviteOpen(false)} />}
+function NewStaff({ trial, onDone }: { trial: boolean; onDone: (d: NewLogin) => void }) {
+  const [role, setRole] = useState<Role>("supervisor");
+  return (
+    <NewAccountForm head={<h2>حساب جديد</h2>} nameLabel="الاسم" create={(d) => createStaffAction({ ...d, role })} onDone={onDone}>
+      <div>
+        <Seg label="الصلاحية" value={role} onChange={setRole} items={ROLES} />
+        <p className="mt-2 text-[15px]" style={{ color: "var(--soft)" }}>
+          {role === "admin" ? "المدير يفعل كل شيء، ومعه إدارة الحسابات" : "المشرف يستعمل كل الأقسام إلا إدارة الحسابات"}
+        </p>
+      </div>
+      {trial && <p className="note">هذه نسخة التجربة. إنشاء الحسابات من الموقع الرسمي.</p>}
+    </NewAccountForm>
+  );
+}
+
+function EditStaff({ staff: s, onPassword }: { staff: Staff; onPassword: (p: string) => void }) {
+  const { error, busy, run } = useRun();
+  return (
+    <div className="grid gap-4">
+      <div>
+        <h2>{s.name}</h2>
+        <p style={{ color: "var(--soft)" }}>
+          اسم المستخدم: <b dir="ltr">{s.username}</b>
+        </p>
+      </div>
+      <Seg label="الصلاحية" value={s.admin ? "admin" : "supervisor"} onChange={(r: Role) => !busy && r !== (s.admin ? "admin" : "supervisor") && run(() => setRoleAction(s.id, r), () => toast.success(r === "admin" ? "صار مديرًا" : "صار مشرفًا"))} items={ROLES} />
+      <div className="list">
+        <Row title="الحساب يعمل" sub={s.active ? "أوقفه إن ترك العمل معكم" : "لا يستطيع استعمال الموقع الآن"} end={<Switch on={s.active} label="الحساب يعمل" disabled={busy} onChange={(v) => run(() => setActiveAction(s.id, v), () => toast.success(v ? "عاد الحساب للعمل" : "توقف الحساب"))} />} />
+      </div>
+      <Problem text={error} />
+      <PasswordReset save={(p) => resetPasswordAction(s.id, p)} onDone={onPassword} />
     </div>
   );
 }
 
-function InviteUserModal({ onClose }: { onClose: () => void }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(inviteUserAction, null);
-  useEffect(() => {
-    if (state?.success) onClose();
-  }, [state, onClose]);
-
+function MyPassword({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const { error, busy, run } = useRun();
   return (
-    <Modal title="مستخدم جديد" onClose={onClose}>
-      <form action={formAction} className="space-y-(--space-4)">
-        <div>
-          <Label htmlFor="full_name">الاسم الكامل</Label>
-          <Input id="full_name" name="full_name" required />
-        </div>
-        <div>
-          <Label htmlFor="username">اسم المستخدم</Label>
-          <Input id="username" name="username" required />
-        </div>
-        <div>
-          <Label htmlFor="password">كلمة المرور</Label>
-          <Input id="password" name="password" type="password" required minLength={8} />
-        </div>
-        <div>
-          <Label htmlFor="role">الصلاحية</Label>
-          <select
-            id="role"
-            name="role"
-            defaultValue="data_entry"
-            className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink"
-          >
-            <option value="data_entry">إدخال بيانات</option>
-            <option value="supervisor">مشرف</option>
-            <option value="admin">مدير</option>
-          </select>
-        </div>
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-        <div className="flex justify-end gap-(--space-2)">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            إلغاء
-          </Button>
-          <Button type="submit" disabled={pending}>
-            إنشاء
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function AuditTab({ rows }: { rows: AuditRow[] }) {
-  return (
-    <div className="space-y-(--space-2)">
-      {rows.length === 0 && (
-        <Card>
-          <CardDescription>لا توجد عمليات مسجّلة بعد.</CardDescription>
-        </Card>
-      )}
-      {rows.map((r) => {
-        const actor = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
-        return (
-          <Card key={r.id} className="flex items-center justify-between text-sm">
-            <div>
-              <span className="font-semibold text-ink">{actor?.full_name ?? "النظام"}</span>{" "}
-              <span className="text-ink-muted">— {r.action}</span>
-            </div>
-            <span className="text-[12px] text-ink-faint">
-              {hijriDateTime(r.created_at)}
-            </span>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-
-function SecurityTab() {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(changePasswordAction, null);
-  return (
-    <Card className="max-w-[420px]">
-      <CardTitle className="mb-(--space-4)">تغيير كلمة المرور</CardTitle>
-      <form action={formAction} className="space-y-(--space-4)">
-        <div>
-          <Label htmlFor="password">كلمة المرور الجديدة</Label>
-          <Input id="password" name="password" type="password" required minLength={8} />
-        </div>
-        <div>
-          <Label htmlFor="confirm_password">تأكيد كلمة المرور</Label>
-          <Input id="confirm_password" name="confirm_password" type="password" required minLength={8} />
-        </div>
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-        {state?.success && <p className="text-[13px] font-semibold text-brand">تم تحديث كلمة المرور.</p>}
-        <Button type="submit" disabled={pending}>
-          تحديث
-        </Button>
-      </form>
-    </Card>
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => changePasswordAction(password), onDone);
+      }}
+    >
+      <h2>كلمة مرور جديدة</h2>
+      <Password label="كلمة المرور" value={password} onChange={setPassword} />
+      <Problem text={error} />
+      <Save busy={busy} text="غيّرها" />
+    </form>
   );
 }

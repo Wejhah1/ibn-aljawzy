@@ -1,21 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Card, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
-import {
-  saveHomepageContentAction,
-  createNewsPostAction,
-  toggleNewsPublishedAction,
-  deleteNewsPostAction,
-  type FormState,
-} from "./actions";
-import { Save, Plus, Trash2, Eye, EyeOff, Image as ImageIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Problem, useRun } from "@/components/accounts";
+import { Chips, Sheet, Switch } from "@/components/id/controls";
+import { Go, Icon, Row, Section, Sq } from "@/components/id/ui";
 import { hijriDate } from "@/lib/date";
+import { deleteNewsAction, saveHomeAction, saveNewsAction } from "./actions";
 
-interface NewsPost {
+interface News {
   id: string;
   title: string;
   body: string | null;
@@ -24,210 +17,128 @@ interface NewsPost {
   is_published: boolean;
   published_at: string;
 }
+type Home = { hero_title: string; hero_subtitle: string };
+const KINDS = ["إعلان", "إنجاز", "فعالية", "تكريم"];
 
-const NEWS_CATEGORY_PRESETS = ["إعلان", "إنجاز", "فعالية"];
-
-export function ContentClient({
-  homepage,
-  news,
-}: {
-  homepage: { hero_title: string; hero_subtitle: string };
-  news: NewsPost[];
-}) {
+export function ContentClient({ homepage, news }: { homepage: Home; news: News[] }) {
+  const [open, setOpen] = useState<null | "home" | "new" | News>(null);
+  const done = (t: string) => {
+    toast.success(t);
+    setOpen(null);
+  };
   return (
-    <main className="p-(--space-4) md:p-(--space-8) max-w-[900px] mx-auto">
-      <h1 className="hidden text-[22px] leading-[30px] font-bold text-ink mb-(--space-2)">محتوى الصفحة الرئيسية</h1>
-      <p className="text-sm text-ink-muted mb-(--space-6)">
-        عدّل نص الصفحة الرئيسية، وانشر الأخبار والصور التي يراها الزوار.
-      </p>
-
-      <HomepageContentForm initial={homepage} />
-      <NewsSection initial={news} />
+    <main className="pad" style={{ maxWidth: 760 }}>
+      <button type="button" className="btn w" onClick={() => setOpen("new")}>
+        <Icon name="زائد" size={22} />
+        خبر جديد
+      </button>
+      <Section title="الأخبار" className="mt-6">
+        {news.length ? (
+          <div className="list">
+            {news.map((n) => (
+              <Row
+                key={n.id}
+                onClick={() => setOpen(n)}
+                start={
+                  n.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={n.image_url} alt="" className="h-[52px] w-[52px] flex-none rounded-[14px] object-cover" />
+                  ) : (
+                    <Sq icon="خبر" />
+                  )
+                }
+                title={n.title}
+                sub={`${n.is_published ? n.category : "مخفي"}، ${hijriDate(n.published_at)}`}
+                end={<Go />}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="wcard text-center">لا أخبار بعد</p>
+        )}
+      </Section>
+      <Section title="الصفحة الرئيسية" className="mt-6">
+        <div className="list">
+          <Row onClick={() => setOpen("home")} start={<Sq icon="بيت" />} title="العبارة أعلى الصفحة" sub={homepage.hero_title || "رحلة الأنس مع القرآن الكريم"} end={<Go />} />
+        </div>
+      </Section>
+      {open && (
+        <Sheet label="الأخبار" onClose={() => setOpen(null)}>
+          {open === "home" ? <HomeForm home={homepage} onDone={() => done("حُفظ")} /> : <NewsForm news={open === "new" ? undefined : open} onDone={done} />}
+        </Sheet>
+      )}
     </main>
   );
 }
 
-function HomepageContentForm({ initial }: { initial: { hero_title: string; hero_subtitle: string } }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(saveHomepageContentAction, null);
-
+function HomeForm({ home, onDone }: { home: Home; onDone: () => void }) {
+  const [v, set] = useState(home);
+  const { error, busy, run } = useRun();
   return (
-    <Card className="mb-(--space-8)">
-      <CardTitle className="mb-(--space-4)">نص الصفحة الرئيسية</CardTitle>
-      <form action={formAction} className="space-y-(--space-4)">
-        <div>
-          <Label htmlFor="hero_title">العنوان الرئيسي</Label>
-          <Input id="hero_title" name="hero_title" defaultValue={initial.hero_title} placeholder="رحلة الأنس مع القرآن الكريم" />
-        </div>
-        <div>
-          <Label htmlFor="hero_subtitle">الوصف التعريفي</Label>
-          <Textarea
-            id="hero_subtitle"
-            name="hero_subtitle"
-            rows={3}
-            defaultValue={initial.hero_subtitle}
-            placeholder="حلقات للطلاب بعد صلاة العصر، من الأحد إلى الخميس، في مسجد الطرباق."
-          />
-        </div>
-        <p className="text-[13px] text-ink-muted">ما تتركه فارغًا يظهر بالنص المكتوب بالرمادي.</p>
-        {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={pending}>
-            <Save size={14} /> {pending ? "جارِ الحفظ..." : state?.success ? "تم الحفظ" : "حفظ"}
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveHomeAction(v), onDone);
+      }}
+    >
+      <h2>العبارة أعلى الصفحة</h2>
+      <label className="fld">
+        العنوان
+        <input maxLength={120} value={v.hero_title} onChange={(e) => set({ ...v, hero_title: e.target.value })} placeholder="رحلة الأنس مع القرآن الكريم" />
+      </label>
+      <label className="fld">
+        الوصف تحته
+        <textarea rows={3} maxLength={300} value={v.hero_subtitle} onChange={(e) => set({ ...v, hero_subtitle: e.target.value })} placeholder="حلقات للطلاب بعد صلاة العصر، من الأحد إلى الخميس، في مسجد الطرباق." />
+      </label>
+      <Problem text={error} />
+      <button type="submit" className="btn w" disabled={busy}>
+        {busy ? "لحظة" : "احفظ"}
+      </button>
+    </form>
   );
 }
 
-function NewsSection({ initial }: { initial: NewsPost[] }) {
-  const [news, setNews] = useState(initial);
-  const [formOpen, setFormOpen] = useState(false);
-
+function NewsForm({ news: n, onDone }: { news?: News; onDone: (t: string) => void }) {
+  const [v, set] = useState({ title: n?.title ?? "", body: n?.body ?? "", image_url: n?.image_url ?? "", category: n?.category ?? KINDS[0], is_published: n?.is_published ?? true });
+  const [sure, setSure] = useState(false);
+  const { error, busy, run } = useRun();
+  const kinds = KINDS.includes(v.category) ? KINDS : [v.category, ...KINDS];
   return (
-    <div>
-      <div className="flex items-center justify-between mb-(--space-4)">
-        <h2 className="text-[16px] font-bold text-ink">الأخبار والصور</h2>
-        <Button size="sm" onClick={() => setFormOpen((v) => !v)}>
-          <Plus size={14} /> خبر جديد
-        </Button>
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveNewsAction({ id: n?.id, ...v }), () => onDone(n ? "حُفظ" : v.is_published ? "نُشر الخبر" : "حُفظ مخفيًا"));
+      }}
+    >
+      <h2>{n ? "تعديل الخبر" : "خبر جديد"}</h2>
+      <label className="fld">
+        العنوان
+        <input required maxLength={150} value={v.title} onChange={(e) => set({ ...v, title: e.target.value })} />
+      </label>
+      <Chips label="نوع الخبر" value={v.category} onChange={(category) => set({ ...v, category })} items={kinds.map((k) => [k, k] as const)} />
+      <label className="fld">
+        النص
+        <textarea rows={4} maxLength={3000} value={v.body} onChange={(e) => set({ ...v, body: e.target.value })} />
+      </label>
+      <label className="fld">
+        رابط صورة، إن وُجدت
+        <input dir="ltr" value={v.image_url} onChange={(e) => set({ ...v, image_url: e.target.value })} placeholder="https://" />
+      </label>
+      <div className="list">
+        <Row title="يراه الزوار" sub={v.is_published ? "في الصفحة الرئيسية" : "مخفي الآن"} end={<Switch on={v.is_published} label="يراه الزوار" onChange={(is_published) => set({ ...v, is_published })} />} />
       </div>
-
-      {formOpen && <NewsPostForm onCreated={(post) => { setNews((prev) => [post, ...prev]); setFormOpen(false); }} />}
-
-      <div className="space-y-(--space-3) mt-(--space-4)">
-        {news.length === 0 && (
-          <Card>
-            <CardDescription>لا توجد أخبار منشورة بعد.</CardDescription>
-          </Card>
-        )}
-        {news.map((n) => (
-          <Card key={n.id} className="flex items-start gap-(--space-3)">
-            {n.image_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={n.image_url} alt={n.title} className="h-16 w-16 rounded-(--radius-sm) object-cover shrink-0 border border-line" />
-            ) : (
-              <div className="h-16 w-16 rounded-(--radius-sm) bg-surface-sunken flex items-center justify-center shrink-0 text-ink-faint">
-                <ImageIcon size={20} />
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-(--space-2)">
-                <p className="text-sm font-semibold text-ink truncate">{n.title}</p>
-                <Badge tone={n.is_published ? "success" : "neutral"}>{n.is_published ? "منشور" : "مخفي"}</Badge>
-                <Badge tone="neutral">{n.category}</Badge>
-              </div>
-              {n.body && <p className="text-[12px] text-ink-muted mt-1 line-clamp-2">{n.body}</p>}
-              <p className="text-[11px] text-ink-faint mt-1">{hijriDate(n.published_at)}</p>
-            </div>
-            <div className="flex items-center gap-(--space-1) shrink-0">
-              <button
-                onClick={async () => {
-                  setNews((prev) => prev.map((p) => (p.id === n.id ? { ...p, is_published: !p.is_published } : p)));
-                  await toggleNewsPublishedAction(n.id, !n.is_published);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-surface-sunken"
-                title={n.is_published ? "إخفاء" : "نشر"}
-              >
-                {n.is_published ? <Eye size={15} /> : <EyeOff size={15} />}
-              </button>
-              <button
-                onClick={async () => {
-                  setNews((prev) => prev.filter((p) => p.id !== n.id));
-                  await deleteNewsPostAction(n.id);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-(--radius-sm) text-danger hover:bg-danger-soft"
-                title="حذف"
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function NewsPostForm({ onCreated }: { onCreated: (post: NewsPost) => void }) {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [category, setCategory] = useState(NEWS_CATEGORY_PRESETS[0]);
-  const [customCategory, setCustomCategory] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const isCustom = category === "أخرى";
-  const finalCategory = isCustom ? customCategory.trim() : category;
-
-  return (
-    <Card>
-      <div className="space-y-(--space-3)">
-        <div>
-          <Label htmlFor="news_title">العنوان</Label>
-          <Input id="news_title" value={title} onChange={(e) => setTitle(e.target.value)} />
-        </div>
-        <div>
-          <Label htmlFor="news_body">النص</Label>
-          <Textarea id="news_body" rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
-        </div>
-        <div>
-          <Label htmlFor="news_category">نوع الخبر</Label>
-          <Select id="news_category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {NEWS_CATEGORY_PRESETS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-            <option value="أخرى">أخرى (اكتب النوع)</option>
-          </Select>
-          {isCustom && (
-            <Input
-              className="mt-(--space-2)"
-              placeholder="اكتب نوع الخبر"
-              value={customCategory}
-              onChange={(e) => setCustomCategory(e.target.value)}
-            />
-          )}
-        </div>
-        <div>
-          <Label htmlFor="news_image">رابط صورة (اختياري)</Label>
-          <Input id="news_image" dir="ltr" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
-        </div>
-        {error && <p className="text-[13px] font-semibold text-danger">{error}</p>}
-        <div className="flex justify-end">
-          <Button
-            disabled={!title.trim() || (isCustom && !customCategory.trim()) || pending}
-            onClick={async () => {
-              setPending(true);
-              const fd = new FormData();
-              fd.set("title", title);
-              fd.set("body", body);
-              fd.set("image_url", imageUrl);
-              fd.set("category", finalCategory);
-              const res = await createNewsPostAction(null, fd);
-              if (res?.error) {
-                setError(res.error);
-                setPending(false);
-                return;
-              }
-              onCreated({
-                id: crypto.randomUUID(),
-                title,
-                body: body || null,
-                image_url: imageUrl || null,
-                category: finalCategory,
-                is_published: true,
-                published_at: new Date().toISOString(),
-              });
-              setPending(false);
-            }}
-          >
-            <Save size={14} /> {pending ? "جارِ الحفظ..." : "نشر الخبر"}
-          </Button>
-        </div>
-      </div>
-    </Card>
+      <Problem text={error} />
+      <button type="submit" className="btn w" disabled={busy}>
+        {busy ? "لحظة" : n ? "احفظ" : v.is_published ? "انشره" : "احفظه"}
+      </button>
+      {n && (
+        <button type="button" className="btn r w" disabled={busy} onClick={() => (sure ? run(() => deleteNewsAction(n.id), () => onDone("حُذف الخبر")) : setSure(true))}>
+          <Icon name="حذف" size={20} />
+          {sure ? "اضغط مرة أخرى لحذفه نهائيًا" : "احذف الخبر"}
+        </button>
+      )}
+    </form>
   );
 }

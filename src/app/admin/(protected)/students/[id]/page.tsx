@@ -71,6 +71,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       .limit(100),
   ]);
   if (!student) notFound();
+  const mine = enrollments?.find((e) => e.season_id === currentSeason?.id)?.circles;
+  const circleName = (Array.isArray(mine) ? mine[0] : mine)?.name ?? "";
   const plans = currentSeason && (await getPlans(supabase, currentSeason, todayRiyadh(), id));
 
   const attendanceBySeasonStatus: Record<string, Record<string, number>> = {};
@@ -93,7 +95,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       plan={plans?.plan(id) ?? { h: null, m: null }}
       owe={plans?.owe(id) ?? { h: 0, m: 0 }}
       unread={unread || toNotes}
-      whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, program: program.program_name, mosque: program.mosque_name }))}
+      whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, circle: circleName, program: program.program_name, mosque: program.mosque_name }))}
       student={student}
       enrollments={enrollments ?? []}
       attendanceBySeasonStatus={attendanceBySeasonStatus}

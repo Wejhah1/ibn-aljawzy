@@ -6,7 +6,7 @@ import { isActive, MENU, PRIMARY_NAV, type NavItem } from "@/lib/nav";
 import { logoutAction } from "@/app/admin/login/actions";
 import { Art, Icon } from "@/components/id/ui";
 
-const ROLES: Record<string, string> = { admin: "مدير", supervisor: "مشرف", data_entry: "إدخال بيانات" };
+const ROLES: Record<string, string> = { admin: "مدير", supervisor: "مشرف", data_entry: "مشرف" };
 
 export function Sidebar({ userName, userRole }: { userName: string; userRole: string }) {
   const pathname = usePathname();

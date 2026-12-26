@@ -3,155 +3,89 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { deleteDoc, putDoc } from "@/lib/docs";
-import type { Json } from "@/lib/supabase/types";
+import { accountsBlocked, createAccount, shortPassword, staffDb, TRY, type Result } from "@/lib/accounts";
+import { isTrial } from "@/lib/trial";
+import { MESSAGES, toSaved, type MessageKey } from "./messages";
 
-export type FormState = { error?: string; success?: boolean } | null;
+export type Role = "admin" | "supervisor";
+const okRole = (r: unknown): r is Role => r === "admin" || r === "supervisor";
 
-async function requireAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false as const, supabase };
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  return { ok: profile?.role === "admin", supabase, userId: user.id };
-}
-
-// ---------- معلومات البرنامج ----------
-export async function saveProgramInfoAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const fields = ["program_name", "mosque_name", "address", "contact_phone"] as const;
-  for (const key of fields) {
-    const value = String(formData.get(key) ?? "");
-    await supabase
-      .from("app_settings")
-      .upsert(
-        { category: "program_info", key, value: value as unknown as Json, updated_by: user?.id },
-        { onConflict: "category,key" }
-      );
-  }
-  revalidatePath("/admin/settings");
-  return { success: true };
-}
-
-// ---------- قوالب واتساب ----------
-export async function saveWhatsappTemplateAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const context = String(formData.get("context") ?? "");
-  const body = String(formData.get("body") ?? "").trim();
-  if (!context || !body) return { error: "النص مطلوب." };
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { error } = await supabase
-    .from("whatsapp_templates")
-    .update({ body, updated_by: user?.id })
-    .eq("context", context as "attendance_absent" | "attendance_late" | "students_list_contact" | "quick_ops_contact");
-
-  if (error) return { error: error.message };
-  revalidatePath("/admin/settings");
-  return { success: true };
-}
-
-export async function saveWhatsappApiConfigAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const isEnabled = formData.get("is_enabled") === "on";
-  await supabase
-    .from("app_settings")
-    .upsert(
-      { category: "whatsapp", key: "cloud_api_enabled", value: isEnabled as unknown as Json, updated_by: user?.id },
-      { onConflict: "category,key" }
-    );
-  revalidatePath("/admin/settings");
-  return { success: true };
-}
-
-// ---------- المستخدمون ----------
-export async function inviteUserAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { ok } = await requireAdmin();
-  if (!ok) return { error: "هذا الإجراء متاح للمدير فقط." };
-
-  const fullName = String(formData.get("full_name") ?? "").trim();
-  const username = String(formData.get("username") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-  const role = String(formData.get("role") ?? "data_entry") as "admin" | "supervisor" | "data_entry";
-
-  if (!fullName || !username || password.length < 8) {
-    return { error: "الرجاء تعبئة جميع الحقول (كلمة مرور 8 أحرف على الأقل)." };
-  }
-
-  const admin = createAdminClient();
-  const email = username.includes("@") ? username : `${username}@ibn-aljawzy.local`;
-
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { full_name: fullName },
-  });
-
-  if (error) return { error: "تعذّر إنشاء الحساب: " + error.message };
-
-  if (role !== "data_entry") {
-    await admin.from("profiles").update({ role }).eq("id", data.user!.id);
-  }
-
-  revalidatePath("/admin/settings");
-  return { success: true };
-}
-
-export async function updateUserRoleAction(userId: string, role: "admin" | "supervisor" | "data_entry") {
-  const { ok, supabase } = await requireAdmin();
-  if (!ok) return;
-  await supabase.from("profiles").update({ role }).eq("id", userId);
-  revalidatePath("/admin/settings");
-}
-
-/** المعلم يرى حلقته فقط. قيمة فارغة تعيد الحساب إلى لوحة الإدارة. */
-export async function setTeacherCircleAction(userId: string, circleId: string): Promise<{ error?: string }> {
-  const { ok, supabase } = await requireAdmin();
-  if (!ok) return { error: "هذا متاح للمدير فقط" };
-  try {
-    if (circleId) {
-      const { data } = await supabase.from("circles").select("id").eq("id", circleId).maybeSingle();
-      if (!data) return { error: "الحلقة غير موجودة" };
-      await putDoc(supabase, "teacher", userId, { circleId });
-    } else await deleteDoc(supabase, "teacher", userId);
-  } catch {
-    return { error: "لم يُحفظ، جرّب مرة أخرى" };
-  }
-  revalidatePath("/admin/settings");
+// ---------- بيانات المجمع ----------
+export async function saveInfoAction(o: { mosque_name: string; address: string; contact_phone: string }): Promise<Result> {
+  const { db, error: no } = await staffDb();
+  if (no) return { error: no };
+  if (!String(o.mosque_name ?? "").trim()) return { error: "اكتب اسم المسجد" };
+  const { data } = await db.auth.getUser();
+  const rows = (["mosque_name", "address", "contact_phone"] as const).map((key) => ({ category: "program_info", key, value: String(o[key] ?? "").trim().slice(0, 200), updated_by: data.user?.id }));
+  const { error } = await db.from("app_settings").upsert(rows, { onConflict: "category,key" });
+  if (error) return { error: TRY };
+  revalidatePath("/", "layout");
   return {};
 }
 
-export async function toggleUserActiveAction(userId: string, isActive: boolean) {
-  const { ok, supabase } = await requireAdmin();
-  if (!ok) return;
-  await supabase.from("profiles").update({ is_active: isActive }).eq("id", userId);
-  revalidatePath("/admin/settings");
+// ---------- نصوص الرسائل ----------
+export async function saveMessageAction(key: MessageKey, text: string): Promise<Result> {
+  if (!Object.hasOwn(MESSAGES, key)) return { error: "رسالة غير معروفة" };
+  const { body, bad } = toSaved(String(text ?? "").trim(), key);
+  if (!body) return { error: "اكتب نص الرسالة" };
+  if (body.length > 1000) return { error: "الرسالة طويلة، اختصرها" };
+  if (bad) return { error: `الموقع لا يعرف ${bad}، فاختر من الكلمات تحت النص` };
+  const { db, error: no } = await staffDb();
+  if (no) return { error: no };
+  const { data: me } = await db.auth.getUser();
+  const { data, error } = await db.from("whatsapp_templates").update({ body, updated_by: me.user?.id }).in("context", [...MESSAGES[key].contexts]).select("id");
+  if (error || !data?.length) return { error: TRY };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
-// ---------- الحساب والأمان ----------
-export async function changePasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const password = String(formData.get("password") ?? "");
-  const confirmPassword = String(formData.get("confirm_password") ?? "");
+// ---------- حسابات الإدارة ----------
+export async function createStaffAction(o: { name: string; username: string; password: string; role: Role }): Promise<Result> {
+  const no = await accountsBlocked();
+  if (no) return { error: no };
+  if (!okRole(o.role)) return { error: "اختر الصلاحية" };
+  const r = await createAccount(o, async (db, id) => !(await db.from("profiles").update({ role: o.role }).eq("id", id)).error);
+  revalidatePath("/admin/settings");
+  return r;
+}
 
-  if (password.length < 8) return { error: "كلمة المرور يجب أن تكون 8 أحرف على الأقل." };
-  if (password !== confirmPassword) return { error: "كلمتا المرور غير متطابقتين." };
+/** لا يغيّر المدير حسابه هو من هنا، فيبقى للمجمع مدير واحد على الأقل */
+async function blocked(id: string) {
+  const no = await accountsBlocked();
+  if (no) return no;
+  const { data } = await (await createClient()).auth.getUser();
+  return !data.user || data.user.id === id ? "لا يمكنك تغيير حسابك من هنا" : null;
+}
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: error.message };
-  return { success: true };
+export async function setRoleAction(id: string, role: Role): Promise<Result> {
+  const no = okRole(role) ? await blocked(id) : "اختر الصلاحية";
+  if (no) return { error: no };
+  const { error } = await createAdminClient().from("profiles").update({ role }).eq("id", id);
+  revalidatePath("/admin/settings");
+  return error ? { error: TRY } : {};
+}
+
+export async function setActiveAction(id: string, on: boolean): Promise<Result> {
+  const no = await blocked(id);
+  if (no) return { error: no };
+  const { error } = await createAdminClient().from("profiles").update({ is_active: on }).eq("id", id);
+  revalidatePath("/admin/settings");
+  return error ? { error: TRY } : {};
+}
+
+export async function resetPasswordAction(id: string, password: string): Promise<Result> {
+  const no = shortPassword(password) ?? (await blocked(id));
+  if (no) return { error: no };
+  const { error } = await createAdminClient().auth.admin.updateUserById(id, { password });
+  return error ? { error: "لم تتغيّر، جرّب مرة أخرى" } : {};
+}
+
+// ---------- حسابي ----------
+export async function changePasswordAction(password: string): Promise<Result> {
+  const short = shortPassword(password);
+  if (short) return { error: short };
+  if (isTrial()) return { error: "كلمة المرور تُغيَّر من الموقع الرسمي، لا من نسخة التجربة" };
+  const { error } = await (await createClient()).auth.updateUser({ password });
+  if (!error) return {};
+  return { error: error.code === "same_password" ? "هذه كلمة مرورك الحالية، اكتب غيرها" : error.code === "weak_password" ? "كلمة المرور سهلة، اختر أقوى منها" : "لم تتغيّر، جرّب مرة أخرى" };
 }

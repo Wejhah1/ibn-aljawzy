@@ -135,6 +135,7 @@ export async function getStudentQuickCardAction(studentId: string): Promise<Quic
     program: programInfo.program_name,
     mosque: programInfo.mosque_name,
     circle: circleName ?? "",
+    barcode: student.code,
   });
   const waLink = `https://wa.me/${toIntlPhone(student.guardian_phone)}?text=${encodeURIComponent(message)}`;
 
