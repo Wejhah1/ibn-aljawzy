@@ -26,7 +26,7 @@ const table = (cols: Col[], rows: string[][], hh: number, c: CircleRef, from = 0
     .join("")}</div>`;
 };
 const numbers = (L: [string, string, string?][], c: CircleRef) =>
-  `<div style="display:grid;grid-template-columns:repeat(${L.length},minmax(0,1fr));gap:10px;margin-bottom:14px">${L.map(([v, t, color]) => `<div style="background:${c.tint};border-radius:14px;height:60px;display:flex;align-items:center;justify-content:center;gap:9px;line-height:1.2"><b style="font-size:${v.length > 5 ? 20 : 25}px;color:${color ?? c.color}">${esc(v)}</b><span style="font-size:13px">${esc(t)}</span></div>`).join("")}</div>`;
+  `<div style="display:grid;grid-template-columns:repeat(${L.length},minmax(0,1fr));gap:10px;margin-bottom:14px">${L.map(([v, t, color]) => `<div style="background:${c.tint};border-radius:14px;height:60px;display:flex;align-items:center;justify-content:center;gap:9px;line-height:1.2"><b style="white-space:nowrap;font-size:${v.length > 5 ? (L.length > 4 ? 15 : 20) : 25}px;color:${color ?? c.color}">${esc(v)}</b><span style="font-size:13px">${esc(t)}</span></div>`).join("")}</div>`;
 const bar = (pct: number, color: string, bg: string, w = "100%") => `<div style="width:${w};height:9px;border-radius:99px;background:${bg};overflow:hidden"><div style="width:${pct}%;height:9px;border-radius:99px;background:${color}"></div></div>`;
 /** يقسم القائمة على الصفحات، ويضغط الصفوف قليلًا بدل صفحة أخيرة فيها أسماء معدودة */
 function split<T>(rows: T[], room: number, tall = 42, low = 26) {

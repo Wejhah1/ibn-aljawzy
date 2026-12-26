@@ -286,3 +286,32 @@ a {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* شاشة المسجد: لا يُحمَّل الخطان إلا حين يظهر نص بهما */
+@font-face {
+  font-family: "Uthmanic Hafs";
+  src: url("/maker/fonts/UthmanicHafs.ttf");
+  font-display: block;
+}
+@font-face {
+  font-family: "Altarbaq Hadith";
+  font-weight: 700;
+  src: url("/maker/fonts/hadith-arabic.woff2");
+  font-display: block;
+  unicode-range: U+0600-06FF, U+FB50-FEFF;
+}
+@font-face {
+  font-family: "Altarbaq Hadith";
+  font-weight: 700;
+  src: url("/maker/fonts/hadith-latin.woff2");
+  font-display: block;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+.tv-in {
+  animation: tv-in 0.9s ease-out;
+}
+@keyframes tv-in {
+  from {
+    opacity: 0;
+  }
+}

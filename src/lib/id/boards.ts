@@ -47,7 +47,7 @@ export function barcode(value: string, w: number, h: number) {
 }
 
 /* ---------- أدوات ---------- */
-const weave = (i: number, o: number, s = 44) =>
+export const weave = (i: number, o: number, s = 44) =>
   `<div aria-hidden="true" style="position:absolute;inset:0;opacity:${o};background:url(${tile(i)}) 0 0/${i < 0 ? s * 2 : s}px auto"></div>`;
 const pattern = (o: number, w: number, k = "pattern-b") =>
   `<div aria-hidden="true" style="position:absolute;inset:0;opacity:${o};background:url(${asset(k)}) 0 0/${w}px ${w * 0.5263}px"></div>`;
