@@ -3,11 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import type { PointRules } from "@/lib/points";
+import type { ManualPoint, PointRules } from "@/lib/points";
+import { pointsBoards } from "@/lib/id/points-board";
 import type { PointLog } from "@/lib/roster";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { balance, fmt, nPoints, nStudents, nStudentsA } from "@/lib/id/words";
 import { Arch, Art, circleVars, Go, Head, Icon, Row, Shamsa, ShamsaSmall, Sq } from "@/components/id/ui";
+import { BoardActions, BoardView } from "@/components/id/board";
 import { Seg } from "@/components/id/controls";
 import { HeadTools } from "@/components/layout/head-tools";
 import { AwardSheet, type Award } from "@/components/points/award-sheet";
@@ -31,18 +33,22 @@ export interface PointsStudent {
  */
 export function PointsClient({
   seasonId,
+  season,
   students,
   log: initialLog,
   today: initialToday,
   rules,
   attendance,
+  manual,
 }: {
   seasonId: string;
+  season: string;
   students: PointsStudent[];
   log: PointLog[];
   today: number;
   rules: PointRules;
   attendance: AutoPointsSettings;
+  manual: ManualPoint[];
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -180,12 +186,34 @@ export function PointsClient({
   if (tab === "rules")
     return (
       <>
-        <Head title="النقاط التلقائية" sub="تُضاف وتُخصم وحدها من الحضور والتسميع" onBack={back} actions={<HeadTools search={false} />} />
+        <Head title="قائمة النقاط" sub="ما يُحسب وحده، وما يمنحه المشرفون" onBack={back} actions={<HeadTools search={false} />} />
         <main className="pad">
-          <Rules seasonId={seasonId} rules={rules} attendance={attendance} />
+          <Rules seasonId={seasonId} rules={rules} attendance={attendance} manual={manual} onPaper={() => open("?tab=paper")} />
         </main>
       </>
     );
+  if (tab === "paper") {
+    const boards = pointsBoards({ season, rules, attendance, manual });
+    return (
+      <>
+        <Head title="ورقة النقاط" sub="للطباعة والتعليق في المسجد" onBack={back} actions={<HeadTools search={false} />} />
+        <main className="pad">
+          <div className="mx-auto grid w-full max-w-[794px] gap-4">
+            {boards.length ? (
+              <>
+                <BoardActions boards={boards} name="قائمة النقاط" />
+                {boards.map((b, k) => (
+                  <BoardView key={k} board={b} className="rounded-[14px] bg-white shadow-[0_0_0_1px_var(--line)]" />
+                ))}
+              </>
+            ) : (
+              <p className="wcard text-center">كل القيم صفر. ضع قيم النقاط أولًا ثم ارجع هنا.</p>
+            )}
+          </div>
+        </main>
+      </>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col" style={circle ? circleVars(style) : undefined}>
@@ -225,7 +253,7 @@ export function PointsClient({
             </div>
             <div className="list mt-5">
               <Row start={<Art k="COIN" w={44} />} title={`${fmt(today)} نقطة اليوم`} sub="السجل: لمن، ولماذا، ومن منحها" onClick={() => open("?tab=log")} end={<Go />} />
-              <Row start={<Sq icon="إعدادات" />} title="النقاط التلقائية" sub="ما يُضاف ويُخصم من الحضور والتسميع" onClick={() => open("?tab=rules")} end={<Go />} />
+              <Row start={<Sq icon="إعدادات" />} title="قائمة النقاط" sub="القيم التلقائية واليدوية، وورقتها للطباعة" onClick={() => open("?tab=rules")} end={<Go />} />
             </div>
           </>
         )}

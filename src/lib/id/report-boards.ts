@@ -12,7 +12,7 @@ const GRN = "#307036";
 const RED = "#A8321E";
 export type DayMark = "present" | "late" | "excused" | "absent" | null;
 
-const icon = (n: IconName, c: string, s = 19, w = 4) => {
+export const icon = (n: IconName, c: string, s = 19, w = 4) => {
   const d = ICONS[n];
   return `<svg viewBox="0 0 48 48" width="${s}" height="${s}" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="${d[0]}" stroke="${c}"/>${d[1] ? `<path d="${d[1]}" fill="${c}"/>` : ""}${d[2] ? `<path d="${d[2]}" stroke="${c}"/>` : ""}</svg>`;
 };

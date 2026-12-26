@@ -1,20 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import type { PointRules } from "@/lib/points";
+import { MANUAL_MAX, type ManualPoint, type PointRules } from "@/lib/points";
 import type { IconName } from "@/lib/id/icons";
 import { LEVELS } from "@/lib/id/levels";
 import { fmt } from "@/lib/id/words";
-import { Art, Sq } from "@/components/id/ui";
+import { Art, Icon, Sq } from "@/components/id/ui";
 import { Switch } from "@/components/id/controls";
 import { saveAutoPointsSettingsAction, type AutoPointsSettings } from "../attendance/actions";
 import { savePointRulesAction } from "./actions";
 
-/** النقاط التي تُحتسب وحدها، والمستويات */
-export function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: string; rules: PointRules; attendance: AutoPointsSettings }) {
+/** النقاط التي تُحتسب وحدها، وبنود المشرفين اليدوية للقائمة المعلّقة، والمستويات */
+export function Rules({ seasonId, rules: r0, attendance: a0, manual: m0, onPaper }: { seasonId: string; rules: PointRules; attendance: AutoPointsSettings; manual: ManualPoint[]; onPaper: () => void }) {
   const [r, setR] = useState(r0);
   const [a, setA] = useState(a0);
+  const nextId = useRef(m0.length);
+  const [manual, setManual] = useState(() => m0.map((x, id) => ({ ...x, id })));
+  const editManual = (L: typeof manual) => {
+    setManual(L);
+    setDirty(true);
+  };
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const on = r.on || a.isEnabled;
@@ -46,11 +52,13 @@ export function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: strin
   ];
   const save = async () => {
     setSaving(true);
-    const [x, y] = await Promise.all([savePointRulesAction(r), saveAutoPointsSettingsAction(seasonId, a)]).catch(() => [{ error: "network" }, { error: "network" }]);
+    const [x, y] = await Promise.all([savePointRulesAction(r, manual.map(({ t, p }) => ({ t, p }))), saveAutoPointsSettingsAction(seasonId, a)]).catch(() => [{ error: "network" }, { error: "network" }]);
     setSaving(false);
-    if (x.error || y.error) return void toast.error("لم تُحفظ القواعد، جرّب مرة أخرى");
+    if (x.error || y.error) return void toast.error("لم تُحفظ القائمة، جرّب مرة أخرى");
     setDirty(false);
-    toast.success("حُفظت القواعد، وتسري من الآن");
+    // البند بلا نص لا يُحفظ
+    setManual((L) => L.filter((x) => x.t.trim()));
+    toast.success("حُفظت القائمة، وتسري من الآن");
   };
   return (
     <div>
@@ -88,13 +96,49 @@ export function Rules({ seasonId, rules: r0, attendance: a0 }: { seasonId: strin
           </section>
         ))}
         <div className="wcard grid gap-2 leading-snug" style={{ color: "var(--soft)" }}>
-          <p>انزل تحت الصفر ليصير خصمًا.</p>
+          <p>انزل تحت الصفر ليصير خصمًا. وما قيمته صفر لا يظهر في الورقة.</p>
           <p>«المطلوب» منهج كل طالب كما وضعته، ومن سمّع أقل منه لا يأخذ نقاطًا. التعويض بلا نقاط، و«الزائد» ما فوق المطلوب والتعويض معًا.</p>
           <p>إن غيّرت حالة الطالب أو تقديره تبدّلت نقاط يومه ولم تتكرر، ويوم الإجازة بلا نقاط حضور ولا خصم.</p>
         </div>
       </fieldset>
+      <section className="mt-6">
+        <h2 className="text-[20px]">يمنحها المشرفون</h2>
+        <p className="mb-2 leading-snug" style={{ color: "var(--soft)" }}>
+          بنود تظهر في الورقة المعلّقة، ويمنح المشرف نقاطها بيده.
+        </p>
+        <div className="list">
+          {manual.map((x, k) => (
+            <div key={x.id} className="li flex-wrap">
+              <input
+                className="min-h-11 w-full rounded-[12px] px-3 text-[17px] font-bold"
+                style={{ background: "var(--bg)" }}
+                placeholder="مثال: ساعد زميله"
+                aria-label={`نص البند ${k + 1}`}
+                maxLength={70}
+                autoFocus={!x.t && k >= m0.length}
+                value={x.t}
+                onChange={(e) => editManual(manual.map((y) => (y.id === x.id ? { ...y, t: e.target.value } : y)))}
+              />
+              <button type="button" className="lnk me-auto" onClick={() => editManual(manual.filter((y) => y.id !== x.id))}>
+                احذف
+              </button>
+              <Amount label={x.t || `البند ${k + 1}`} value={x.p} onChange={(p) => editManual(manual.map((y) => (y.id === x.id ? { ...y, p } : y)))} />
+            </div>
+          ))}
+          {manual.length < MANUAL_MAX && (
+            <button type="button" className="li justify-center font-bold" style={{ color: "var(--c)" }} onClick={() => editManual([...manual, { t: "", p: 5, id: nextId.current++ }])}>
+              <Icon name="زائد" size={22} />
+              أضف بندًا
+            </button>
+          )}
+        </div>
+      </section>
       <button type="button" className="btn w mt-3.5" disabled={!dirty || saving} onClick={save}>
-        {saving ? "لحظة" : dirty ? "احفظ القواعد" : "القواعد محفوظة"}
+        {saving ? "لحظة" : dirty ? "احفظ القائمة" : "القائمة محفوظة"}
+      </button>
+      <button type="button" className="btn g w mt-2.5" disabled={dirty || saving} onClick={onPaper}>
+        <Icon name="طباعة" size={22} />
+        {dirty ? "بعد الحفظ تطبع الورقة" : "ورقة النقاط للطباعة"}
       </button>
       <div className="lv mt-[18px]">
         <h2>كل مستوى تتفتح بتلات أكثر</h2>

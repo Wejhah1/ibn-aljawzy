@@ -25,6 +25,17 @@ export interface PointRules {
 }
 export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, hifzMore: 0, hifzFail: 0, best: 5, murajaa: 5, murajaaMore: 0, murajaaFail: 0 };
 
+/** بند يمنحه المشرفون بأيديهم، للقائمة المعلّقة: النص وقيمته */
+export interface ManualPoint {
+  t: string;
+  p: number;
+}
+export const MANUAL_MAX = 40;
+export const cleanManual = (L: unknown): ManualPoint[] =>
+  (Array.isArray(L) ? L : [])
+    .map((x) => ({ t: String(x?.t ?? "").replace(/\s+/g, " ").trim().slice(0, 70), p: cleanPoints(x?.p) }))
+    .filter((x) => x.t)
+    .slice(0, MANUAL_MAX);
 export const cleanPoints = (v: unknown) => Math.max(-1000, Math.min(1000, Math.round(Number(v) || 0)));
 
 /** أنواع نقاط التسميع: لكل نوع حركة واحدة على الأكثر لكل طالب في اليوم */
