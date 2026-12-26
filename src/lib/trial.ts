@@ -20,6 +20,8 @@ const ATT = `${TRIAL_PREFIX}overlay:attendance`;
 const PTS = `${TRIAL_PREFIX}overlay:points`;
 /** إعداد نقاط الحضور كما ضبطه المجرّب، مفتاحه الموسم */
 const AUTO = `${TRIAL_PREFIX}overlay:attendance-points`;
+/** أخبار المجرّب، مفتاحها معرّف الخبر، و gone لما حذفه */
+const NEWS = `${TRIAL_PREFIX}overlay:news`;
 /** محادثة الطالب الوهمي في واتساب، انظر whatsapp-inbox.ts */
 export const TRIAL_NOTES = `${TRIAL_PREFIX}overlay:notes`;
 const READ_RPC = /\/rpc\/(public_|is_staff|is_admin)/;
@@ -156,6 +158,20 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
     }
   }
 
+  if (table === "news_posts") {
+    const now = new Date().toISOString();
+    if (method === "POST") {
+      const rows = ([JSON.parse(body)].flat() as Row[]).map((r) => ({ id: randomUUID(), published_at: now, created_at: now, is_published: true, ...r }));
+      await writeStore(NEWS, rows.map((r) => ({ key: r.id, value: r })));
+      return json(undefined);
+    }
+    const id = url.searchParams.get("id")?.match(/^eq\.([0-9a-f-]{36})$/)?.[1];
+    if (!id) return json(undefined);
+    const old = (await readStore(NEWS)).find((r) => r.id === id) ?? (await raw(`news_posts?id=eq.${id}&select=*`))[0];
+    if (old) await writeStore(NEWS, [{ key: id, value: method === "DELETE" ? { id, gone: true } : { ...old, ...JSON.parse(body) } }]);
+    return json(undefined);
+  }
+
   const single = headers.get("Accept")?.includes("vnd.pgrst.object");
   const back = headers.get("Prefer")?.includes("return=representation");
   let rows: Row[] = [];
@@ -201,6 +217,16 @@ async function overlay(url: URL, res: Response, accept = ""): Promise<Response> 
     if (mine.length) out.sort((a, b) => (String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || Number(a.seq ?? 0) - Number(b.seq ?? 0)) * (desc ? -1 : 1));
     const limit = Number(url.searchParams.get("limit") ?? 0);
     return json(Array.isArray(rows) ? (limit ? out.slice(0, limit) : out) : rows, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
+  }
+  if (table === "news_posts") {
+    const [rows, mine] = [(await res.json()) as Row[], await readStore(NEWS)];
+    if (!Array.isArray(rows) || !mine.length) return json(rows);
+    const over = new Set(mine.map((r) => r.id));
+    // استعلام خبر واحد قد لا يطلب معرّفه
+    const one = url.searchParams.get("id")?.slice(3);
+    const add = mine.filter((r) => !r.gone && allows(url, "id", r.id) && allows(url, "is_published", String(r.is_published)));
+    const out = [...rows.filter((r) => !over.has(r.id ?? one)), ...add].sort((a, b) => String(b.published_at ?? "").localeCompare(String(a.published_at ?? "")));
+    return json(out.slice(0, Number(url.searchParams.get("limit") ?? 1000)));
   }
   if (table === "attendance_auto_points_settings") {
     const mine = (await readStore(AUTO)).find((r) => allows(url, "season_id", r.season_id));

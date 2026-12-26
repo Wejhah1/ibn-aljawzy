@@ -22,6 +22,7 @@ export type DocKind =
   | "rules" // points | reports
   | "season" // الموسم: إنهاؤه، وما يُنقل إليه حين يبدأ (SeasonMark)
   | "leave" // التاريخ:الطالب
+  | "photo" // معرّف الصورة، انظر api/photo
   | "otp" // رموز التحقق، انظر otp.ts
   | "whatsapp"; // main، ربط واتساب التجربة
 

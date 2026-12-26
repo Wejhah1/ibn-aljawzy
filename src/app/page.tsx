@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { photoSize } from "@/lib/photo";
 import { getProgramInfo, renamed } from "@/lib/settings";
 import { getOpenRegistration } from "@/lib/registration";
 import { hijriDate } from "@/lib/date";
@@ -17,6 +18,11 @@ interface HomepageContent {
 }
 const NEWS_ICON = { "إعلان مهم": "خبر", "تكريم": "تكريم", "إنجاز": "تكريم" } as const;
 const ARCHES = [110, 138, 160, 176, 160, 138, 110];
+
+const ratio = (url: string) => {
+  const s = photoSize(url);
+  return s ? `${s.width}/${s.height}` : "9/7";
+};
 
 export default async function HomePage() {
   const supabase = await createClient();
@@ -91,9 +97,10 @@ export default async function HomePage() {
             <div className="-mx-[18px] flex gap-3 overflow-x-auto px-[18px] no-scrollbar">
               {photos.map((n) => (
                 <Link key={n.id} href={`/news/${n.id}`} className="shrink-0 overflow-hidden rounded-[22px] bg-white">
+                  {/* الصورة كاملة بمقاسها، حتى لا يُقص إطارها */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={n.image_url!} alt={n.title} loading="lazy" className="h-[210px] w-[270px] object-cover md:h-[260px] md:w-[340px]" />
-                  <b className="block w-[270px] truncate px-4 py-3 md:w-[340px]">{n.title}</b>
+                  <img src={n.image_url!} alt={n.title} loading="lazy" style={{ aspectRatio: ratio(n.image_url!) }} className="h-[270px] w-auto max-w-[82vw] object-cover md:h-[330px]" />
+                  <b className="block w-0 min-w-full truncate px-4 py-3">{n.title}</b>
                 </Link>
               ))}
             </div>
