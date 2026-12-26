@@ -89,7 +89,7 @@ export interface PointLog {
   manual: boolean;
 }
 
-/** آخر حركات النقاط، ومجموع ما كُسب اليوم. اليدوية والتلقائية تُجلبان منفصلتين، فلا تدفن التلقائية ما منحه المعلمون. */
+/** آخر حركات النقاط، ومجموع ما كُسب اليوم. اليدوية والتلقائية تُجلبان منفصلتين، فلا تدفن التلقائية ما منحه المشرفون. */
 export async function getPointsLog(db: Db, seasonId: string, limit = 60) {
   const since = `${todayRiyadh()}T00:00:00+03:00`;
   const rowsOf = (auto: boolean) => {

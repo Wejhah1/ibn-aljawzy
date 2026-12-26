@@ -151,7 +151,7 @@ export function PointsClient({
         <main className="pad">
           {log.some((l) => !l.manual) && (
             <div className="mb-3.5">
-              <Seg items={[["all", "الكل"], ["manual", "منحها المعلمون"], ["auto", "تلقائية"]]} value={kind} onChange={setKind} label="نوع النقاط" />
+              <Seg items={[["all", "الكل"], ["manual", "منحها المشرفون"], ["auto", "تلقائية"]]} value={kind} onChange={setKind} label="نوع النقاط" />
             </div>
           )}
           {logShown.length ? (

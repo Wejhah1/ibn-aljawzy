@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { putDoc } from "@/lib/docs";
+import { supervisorsOnly } from "@/lib/teacher";
 import { getSeason, seasonClosed } from "@/lib/roster";
 import { cleanPoints, DEFAULT_RULES, type PointRules } from "@/lib/points";
 import { notifyPointsChanged } from "@/app/admin/notifications-actions";
@@ -40,10 +41,8 @@ export async function awardPointsAction(studentIds: string[], points: number, re
   }
 
   const supabase = await createClient();
-  const [season, { data: auth }] = await Promise.all([
-    getSeason(supabase),
-    supabase.auth.getUser(),
-  ]);
+  const [season, { data: auth }, denied] = await Promise.all([getSeason(supabase), supabase.auth.getUser(), supervisorsOnly(supabase)]);
+  if (denied) return { error: denied, transactionIds: [], totals: {} };
   if (!season) return { error: "لا يوجد موسم حالي", transactionIds: [], totals: {} };
   if (season.ended) return { error: "انتهى الموسم، فمنح النقاط متوقف", transactionIds: [], totals: {} };
 
@@ -74,7 +73,7 @@ export async function awardPointsAction(studentIds: string[], points: number, re
 export async function removePointTransactionsAction(transactionIds: string[]): Promise<PointsResult> {
   if (transactionIds.length === 0) return { transactionIds: [], totals: {} };
   const supabase = await createClient();
-  const closed = await seasonClosed(supabase);
+  const closed = (await supervisorsOnly(supabase)) ?? (await seasonClosed(supabase));
   if (closed) return { error: closed, transactionIds: [], totals: {} };
   const { data, error } = await supabase
     .from("point_transactions")
@@ -99,8 +98,8 @@ export async function removePointTransactionsAction(transactionIds: string[]): P
 /** قواعد نقاط التسميع التلقائية */
 export async function savePointRulesAction(rules: PointRules) {
   const db = await createClient();
-  const { data: ok } = await db.rpc("is_staff");
-  if (!ok) return { error: "غير مصرّح" };
+  const denied = await supervisorsOnly(db);
+  if (denied) return { error: denied };
   const { on, ...values } = { ...DEFAULT_RULES, ...rules };
   await putDoc(db, "rules", "points", { on: !!on, ...Object.fromEntries((Object.keys(DEFAULT_RULES) as (keyof PointRules)[]).flatMap((k) => (k === "on" ? [] : [[k, cleanPoints(values[k])]]))) });
   revalidatePath("/admin/points");

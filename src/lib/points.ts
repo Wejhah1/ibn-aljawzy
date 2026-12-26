@@ -1,7 +1,7 @@
 import { FAIL, type Tasmee } from "@/lib/tasmee";
 import { nPages } from "@/lib/plan";
 
-/** قيم النقاط وأسبابها المشتركة بين صفحات الإدارة والمعلم. */
+/** قيم النقاط وأسبابها المشتركة بين صفحات الإدارة. */
 export const POINT_AMOUNTS = [1, 2, 5, 10, 15, 20, 25] as const;
 export const POINT_AMOUNTS_MINUS = [1, 2, 5, 10] as const;
 
@@ -37,8 +37,8 @@ export interface TasmeePoint {
 }
 
 /**
- * ما يستحقه من تسميع اليوم. من سمّع أقل من منهجه لا يأخذ نقاط الإتمام ولا يُخصم منه.
- * الزيادة تسدّ تعويضه أولًا، وما بقي بعدها أوجه زائدة. ومن لا منهج له يكفيه أن يسمّع.
+ * ما يستحقه من تسميع اليوم. من سمّع أقل من منهجه لا يأخذ شيئًا، ولو كان «ممتاز»، ولا يُخصم منه.
+ * التعويض بلا نقاط: الزيادة تسدّه أولًا، وما بقي بعدها أوجه زائدة. ومن لا منهج له يكفيه أن يسمّع.
  */
 export function tasmeePoints(rules: PointRules, t: Pick<Tasmee, "h" | "m" | "hx" | "mx">): TasmeePoint[] {
   if (!rules.on) return [];
@@ -56,7 +56,8 @@ export function tasmeePoints(rules: PointRules, t: Pick<Tasmee, "h" | "m" | "hx"
     }
     const e = k === "h" ? t.hx : t.mx;
     const n = e?.n ?? null;
-    if (!e || n === null || (n > 0 && e.p >= n)) add(k, full, `أتمّ ${name}`);
+    if (e && n !== null && e.p < n) continue;
+    if (!e || n !== 0) add(k, full, `أتمّ ${name}`);
     const extra = e && n !== null ? Math.max(0, e.p - n - e.o) : 0;
     // نصف الوجه بنصف نقاطه، والكسر يُسقط
     if (extra) add(`${k}x`, Math.trunc(extra * more), `زاد ${nPages(extra)} في ${name}`);

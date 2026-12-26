@@ -7,7 +7,7 @@ import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
 import { listDocs, putDocs } from "@/lib/docs";
 import { getRoster, getSeason, seasonClosed } from "@/lib/roster";
 import { cleanPoints } from "@/lib/points";
-import { getTeacherCircle } from "@/lib/teacher";
+import { getTeacherCircle, supervisorsOnly } from "@/lib/teacher";
 import type { DayEnd } from "@/app/teacher/actions";
 import { isTrial } from "@/lib/trial";
 import { MAJD } from "@/lib/trial-id";
@@ -41,6 +41,8 @@ export async function getAutoPointsSettingsAction(seasonId: string): Promise<Aut
 
 export async function saveAutoPointsSettingsAction(seasonId: string, settings: AutoPointsSettings) {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied, closed: false };
   const { error } = await supabase.from("attendance_auto_points_settings").upsert(
     {
       season_id: seasonId,

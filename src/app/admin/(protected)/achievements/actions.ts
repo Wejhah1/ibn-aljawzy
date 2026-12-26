@@ -8,6 +8,7 @@ import { studentSearchFilter } from "@/lib/text";
 import { MEDALS } from "@/lib/id/levels";
 import { getDoc, putDocs } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
+import { supervisorsOnly } from "@/lib/teacher";
 import { awardPointsAction } from "../points/actions";
 
 export type FormState = { error?: string; success?: boolean } | null;
@@ -125,6 +126,8 @@ async function getCurrentSeasonId(supabase: Awaited<ReturnType<typeof createClie
 
 export async function grantAchievementAction(studentId: string, achievementId: string) {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied };
   const closed = await seasonClosed(supabase);
   if (closed) return { error: closed };
   const seasonId = await getCurrentSeasonId(supabase);
@@ -159,6 +162,8 @@ export async function grantAchievementAction(studentId: string, achievementId: s
 
 export async function grantBadgeAction(studentId: string, badgeId: string) {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied };
   const seasonId = await getCurrentSeasonId(supabase);
   if (!seasonId) return { error: "لا يوجد موسم حالي." };
 
@@ -188,6 +193,8 @@ export async function grantMedalAction(
   studentIds: string[]
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied };
   const seasonId = await getCurrentSeasonId(supabase);
   if (!seasonId) return { error: "لا يوجد موسم حالي." };
   if (!studentIds.length || studentIds.length > 300) return { error: "اختر طالبًا." };

@@ -9,7 +9,7 @@ import { replyToMajd } from "@/lib/whatsapp-trial";
 import { getDoc, putDoc } from "@/lib/docs";
 import type { StudentExtra } from "@/lib/tasmee";
 import { deskCode, otpOn } from "@/lib/otp";
-import { getTeacherCircle } from "@/lib/teacher";
+import { getTeacherCircle, supervisorsOnly } from "@/lib/teacher";
 import { cleanText, composeFullName, toEnglishDigits } from "@/lib/text";
 import { normalizePhone } from "@/lib/phone";
 import { parseNationalId, type IdType } from "@/lib/student-import";
@@ -206,6 +206,8 @@ export async function returnStudentAction(studentId: string) {
 
 export async function awardAchievementAction(studentId: string, seasonId: string, achievementId: string) {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied };
   const closed = await seasonClosed(supabase);
   if (closed) return { error: closed };
   const { data: achievement } = await supabase
@@ -234,6 +236,8 @@ export async function awardAchievementAction(studentId: string, seasonId: string
 
 export async function awardBadgeAction(studentId: string, seasonId: string, badgeId: string) {
   const supabase = await createClient();
+  const denied = await supervisorsOnly(supabase);
+  if (denied) return { error: denied };
   const { error } = await supabase.from("student_badges").insert({ student_id: studentId, season_id: seasonId, badge_id: badgeId });
   revalidatePath(`/admin/students/${studentId}`);
   return { error: error?.message };
