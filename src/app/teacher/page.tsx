@@ -13,6 +13,7 @@ import { startOf } from "@/lib/plan";
 import { getPlans } from "@/lib/plan-data";
 import { attendanceScore, type Exam, type ExamResult } from "@/lib/exam";
 import { circleStyle, fullCircle, sortCircles } from "@/lib/id/circles";
+import { bothLanguages } from "@/lib/id/english";
 import { getProgramInfo } from "@/lib/settings";
 import { DEFAULT_WHATSAPP_TEMPLATES, fillTemplate } from "@/lib/whatsapp";
 import { hijriDate, hijriWeekday } from "@/lib/date";
@@ -152,14 +153,14 @@ export default async function TeacherPage({ searchParams }: PageProps<"/teacher"
       start: { h: startOf(plans.ledger(s.id), "h", day.date), m: startOf(plans.ledger(s.id), "m", day.date) },
       exam: tested.get(s.id) ?? null,
       mwz: attendanceScore({ present: n("present"), late: n("late"), absent: n("absent") }),
-      message: fillTemplate(tpl?.body ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent, {
+      message: !s.phone ? "" : bothLanguages(circle.name, "absent", s.name, day.date, fillTemplate(tpl?.body ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent, {
         name: s.name,
         program: info.program_name,
         mosque: info.mosque_name,
         date: hijriDate(day.date),
         day: hijriWeekday(day.date).split(" ")[0],
         circle: fullCircle(circle.name),
-      }),
+      })),
     };
   });
 

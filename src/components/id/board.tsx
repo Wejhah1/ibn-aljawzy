@@ -72,14 +72,15 @@ export async function shareBoard(board: Board, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-export function BoardActions({ boards, name, className }: { boards: Board[]; name: string; className?: string }) {
+export function BoardActions({ boards, name, className, en }: { boards: Board[]; name: string; className?: string; en?: boolean }) {
+  const wait = en ? "One moment" : "لحظة";
   const [busy, setBusy] = useState<"print" | "image" | null>(null);
   const run = (k: "print" | "image", f: () => Promise<void>) => async () => {
     setBusy(k);
     try {
       await f();
     } catch {
-      toast.error("تعذّر تجهيز الورقة، جرّب مرة أخرى");
+      toast.error(en ? "Could not prepare it. Please try again." : "تعذّر تجهيز الورقة، جرّب مرة أخرى");
     } finally {
       setBusy(null);
     }
@@ -88,12 +89,12 @@ export function BoardActions({ boards, name, className }: { boards: Board[]; nam
     <div className={`flex gap-2.5 ${className ?? ""}`}>
       <button type="button" className="btn flex-1" disabled={!!busy || !boards.length} onClick={run("print", () => printBoards(boards))}>
         <Icon name="طباعة" size={22} />
-        {busy === "print" ? "لحظة" : "اطبع"}
+        {busy === "print" ? wait : en ? "Print" : "اطبع"}
       </button>
       {boards.length === 1 && (
         <button type="button" className="btn s flex-1" disabled={!!busy} onClick={run("image", () => shareBoard(boards[0], name))}>
           <Icon name="تنزيل" size={22} />
-          {busy === "image" ? "لحظة" : "احفظها صورة"}
+          {busy === "image" ? wait : en ? "Save" : "احفظها صورة"}
         </button>
       )}
     </div>

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ID_TYPE_LABELS } from "@/lib/student-import";
 import { hijriDate, hijriDateTime, todayRiyadh } from "@/lib/date";
 import { attendanceReason } from "@/lib/points";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { circleStyle, sortCircles, isMorning } from "@/lib/id/circles";
 import { levelOf, MEDALS } from "@/lib/id/levels";
 import { balance, fmt, nJuz, nPoints } from "@/lib/id/words";
 import { Art, circleVars, Go, Head, Icon, Medal, Row, Section, Sq, STATUS, STATUS_KEYS } from "@/components/id/ui";
@@ -118,6 +118,7 @@ export function StudentProfileClient(props: {
   const now = props.enrollments.find((e) => e.season_id === currentSeason?.id);
   const circle = one(now?.circles ?? null)?.name;
   const style = circleStyle(circle);
+  const noPoints = isMorning(circle);
   const out = student.status === "dropped_out";
   const medals = [...props.achievements.map((a) => ({ s: a.season_id, name: one(a.achievements)?.name })), ...props.badges.map((b) => ({ s: b.season_id, name: one(b.badges)?.name }))].filter((m): m is { s: string; name: string } => !!m.name);
   const flags = props.studentFlags.filter((f) => !f.is_resolved);
@@ -143,13 +144,13 @@ export function StudentProfileClient(props: {
           label="أقسام الملف"
           value={tab}
           onChange={setTab}
-          items={[["sum", "الملخص"], ["points", "النقاط"], ["notes", "الرسائل"], ["data", "بياناته"]] as const}
+          items={([["sum", "الملخص"], ["points", "النقاط"], ["notes", "الرسائل"], ["data", "بياناته"]] as const).filter(([k]) => k !== "points" || !noPoints)}
         />
 
         {tab === "sum" && (
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-5">
-            <div className="qk grid-cols-4!">
-              {currentSeason && (
+            <div className="qk grid-cols-4! empty:hidden">
+              {currentSeason && !noPoints && (
                 <>
                   <button type="button" className="g" onClick={() => setOpen("award")}>
                     <Art k="COIN" w={36} />
@@ -161,17 +162,17 @@ export function StudentProfileClient(props: {
                   </button>
                 </>
               )}
-              <a href={props.whatsapp} target="_blank" rel="noopener noreferrer">
+              {student.guardian_phone && <a href={props.whatsapp} target="_blank" rel="noopener noreferrer">
                 <Icon name="رسالة" size={32} />
                 واتساب
-              </a>
-              <a href={`tel:${student.guardian_phone}`}>
+              </a>}
+              {student.guardian_phone && <a href={`tel:${student.guardian_phone}`}>
                 <Icon name="اتصال" size={32} />
                 اتصال
-              </a>
+              </a>}
             </div>
             <div className="list">
-              <button type="button" className="li" onClick={() => setTab("points")}>
+              {!noPoints && <button type="button" className="li" onClick={() => setTab("points")}>
                 <Art k="COIN" w={44} />
                 <span className="x">
                   <b className="text-[19px]">{balance(points)}</b>
@@ -181,7 +182,7 @@ export function StudentProfileClient(props: {
                   </span>
                 </span>
                 <Go />
-              </button>
+              </button>}
               <Juz key={props.juz} id={student.id} first={props.juz} />
               <Row start={<Sq icon="تسميع" />} title="منهجه كل يوم" sub={planText(props.plan) || "لم يوضع بعد"} onClick={() => setOpen("plan")} end={<Go />} />
               {props.owe.h + props.owe.m > 0 && <Row start={<Sq icon="تنبيه" fg="var(--amb)" bg="var(--ambl)" />} title="عليه تعويض" sub={owedText(props.owe.h, props.owe.m)} onClick={() => setOpen("plan")} end={<Go />} />}

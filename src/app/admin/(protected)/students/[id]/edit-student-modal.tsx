@@ -62,7 +62,7 @@ export function EditStudentModal({ student, onClose }: { student: Student; onClo
           <Input
             id="guardian_phone"
             name="guardian_phone"
-            required
+            required={!!student.guardian_phone}
             dir="ltr"
             inputMode="tel"
             defaultValue={student.guardian_phone}

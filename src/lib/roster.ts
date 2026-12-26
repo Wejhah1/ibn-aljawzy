@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { todayRiyadh } from "@/lib/date";
+import { isMorning } from "@/lib/id/circles";
 import { listDocs } from "@/lib/docs";
 import { attendanceReason } from "@/lib/points";
 
@@ -71,7 +72,7 @@ export async function getRoster(db: Db, seasonId: string, circleId?: string, pas
     .flatMap((e) => {
       const s = one(e.students);
       if (!s || (!past && s.status !== "active")) return [];
-      return [{ id: s.id, code: s.code, name: s.full_name, phone: s.guardian_phone, photo: s.photo_url, circleId: e.circle_id, circle: one(e.circles)?.name ?? null, points: e.total_points }];
+      return [{ id: s.id, code: s.code, name: s.full_name, phone: s.guardian_phone, photo: s.photo_url, circleId: e.circle_id, circle: one(e.circles)?.name ?? null, points: isMorning(one(e.circles)?.name) ? 0 : e.total_points }];
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
 }
@@ -105,7 +106,7 @@ export async function getPointsLog(db: Db, seasonId: string, limit = 60) {
   const rows = [...(manual ?? []), ...(auto ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const who = new Map((profiles ?? []).map((p) => [p.id, p.full_name]));
   return {
-    today: (today ?? []).filter((t) => new Date(t.created_at) >= new Date(since) && t.points > 0).reduce((a, t) => a + t.points, 0),
+    today: (skip?: Set<string>) => (today ?? []).filter((t) => new Date(t.created_at) >= new Date(since) && t.points > 0 && !skip?.has(t.student_id)).reduce((a, t) => a + t.points, 0),
     log: rows.filter((r) => r.reason !== CARRIED).map<PointLog>((r) => ({
       id: r.id,
       studentId: r.student_id,

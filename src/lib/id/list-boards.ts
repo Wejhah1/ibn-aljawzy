@@ -1,4 +1,4 @@
-import { asset, circleRef, shamsaSmall } from "./circles";
+import { asset, circleRef, shamsaSmall, circleTitle } from "./circles";
 import { esc, img, logos, page, type Board, type CircleRef } from "./boards";
 import { foot, head, ratePill } from "./report-boards";
 import { fmt, nDays, nStudents } from "./words";
@@ -197,10 +197,10 @@ function cover(o: SeasonSheets): Board {
 export function seasonSheets(o: SeasonSheets): Board[] {
   if (!o.rows.length) return [];
   const C = circlesOf(o.rows);
-  if (C.length === 1) return list(o, o.rows, C[0].ref, C[0].name ? `حلقة ${C[0].ref.name}` : "بلا حلقة", false);
+  if (C.length === 1) return list(o, o.rows, C[0].ref, C[0].name ? circleTitle(C[0].ref.name) : "بلا حلقة", false);
   if (!o.byCircle) return list(o, o.rows, circleRef(null), o.title, true);
   const rank = (i: number) => (i < 0 ? 99 : i);
-  return [cover(o), ...C.sort((a, b) => rank(a.ref.i) - rank(b.ref.i)).flatMap((x) => list(o, x.rows, x.ref, x.name ? `حلقة ${x.ref.name}` : "بلا حلقة", false))];
+  return [cover(o), ...C.sort((a, b) => rank(a.ref.i) - rank(b.ref.i)).flatMap((x) => list(o, x.rows, x.ref, x.name ? circleTitle(x.ref.name) : "بلا حلقة", false))];
 }
 
 /* ---------- حضور يوم لحلقة ---------- */
@@ -266,7 +266,7 @@ export function examBoard(o: { circle: string; period: string; date: string; stu
     W,
     142 + 18 + 74 + 39 + L.length * 44 + 60,
     "background:#fff",
-    `${head(known, `نتائج الاختبار، ${o.period}`, o.circle === "بدون حلقة" ? o.circle : `حلقة ${known.name}`, o.date)}<div style="padding:18px 48px 0;font-size:14px;line-height:1.6">${numbers([[mean, "متوسط الحلقة"], [fmt(done.length), "اختبروا"], [fmt(L.length), "عدد الطلاب"]], known)}${table(
+    `${head(known, `نتائج الاختبار، ${o.period}`, o.circle === "بدون حلقة" ? o.circle : circleTitle(known.name), o.date)}<div style="padding:18px 48px 0;font-size:14px;line-height:1.6">${numbers([[mean, "متوسط الحلقة"], [fmt(done.length), "اختبروا"], [fmt(L.length), "عدد الطلاب"]], known)}${table(
       [["م", "28px", true], ["الاسم", "minmax(0,1fr)"], ["النتيجة", "230px"]],
       L.map((s, i) => [
         String(i + 1),

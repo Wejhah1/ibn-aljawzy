@@ -10,7 +10,8 @@ import { DEFAULT_RULES, tasmeePoints, type PointRules } from "@/lib/points";
 import { putTasmeePoints } from "@/lib/auto-points";
 import { DEFAULT_WHATSAPP_TEMPLATES, buildWaMeLink, fillTemplate } from "@/lib/whatsapp";
 import { getProgramInfo } from "@/lib/settings";
-import { fullCircle } from "@/lib/id/circles";
+import { fullCircle, circleTitle, isMorning } from "@/lib/id/circles";
+import { bothLanguages } from "@/lib/id/english";
 import { hijriDate, hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
 import { sendToMajd } from "@/lib/whatsapp-trial";
 import { MAJD } from "@/lib/trial-id";
@@ -31,12 +32,14 @@ async function guard(studentId?: string, circleId?: string) {
   if (season.ended) throw new Error("انتهى الموسم");
   const mine = await getTeacherCircle(db, auth.user.id);
   if (mine && circleId && mine !== circleId) throw new Error("غير مصرّح");
+  let morning = false;
   if (studentId) {
-    const { data: e } = await db.from("student_season_enrollments").select("circle_id").eq("season_id", season.id).eq("student_id", studentId).maybeSingle();
+    const { data: e } = await db.from("student_season_enrollments").select("circle_id, circles(name)").eq("season_id", season.id).eq("student_id", studentId).maybeSingle();
     if (!e || (mine && e.circle_id !== mine)) throw new Error("غير مصرّح");
+    morning = isMorning((Array.isArray(e.circles) ? e.circles[0] : e.circles)?.name);
   }
   const { data: me } = await db.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
-  return { db, season: season.id, start: season.start_date, uid: auth.user.id, name: me?.full_name ?? "" };
+  return { db, season: season.id, start: season.start_date, uid: auth.user.id, name: me?.full_name ?? "", morning };
 }
 const okDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayRiyadh();
 const okPart = (x: PartIn | null) => x === null || (Number.isInteger(x.r) && x.r >= 0 && x.r < RATES.length && okPages(x.p) && okPos(x.f) && okPos(x.t) && !x.f === !x.t);
@@ -45,7 +48,7 @@ const okPart = (x: PartIn | null) => x === null || (Number.isInteger(x.r) && x.r
 export async function rateAction(date: string, studentId: string, hp: PartIn | null, mp: PartIn | null): Promise<{ error?: string }> {
   try {
     if (!okDate(date) || !okPart(hp) || !okPart(mp)) return { error: "تقدير غير صالح" };
-    const { db, season, start, uid, name } = await guard(studentId);
+    const { db, season, start, uid, name, morning } = await guard(studentId);
     const key = `${date}:${studentId}`;
     const h = hp?.r ?? null;
     const m = mp?.r ?? null;
@@ -72,7 +75,7 @@ export async function rateAction(date: string, studentId: string, hp: PartIn | n
       const doc: Tasmee = { h, m, ...(heard.h && { hx: heard.h }), ...(heard.m && { mx: heard.m }), by: name, at: new Date().toISOString() };
       await putDoc(db, "tasmee", key, doc);
       await putDoc(db, "makeup", studentId, withDay(ledger, date, days));
-      await putTasmeePoints(db, where, tasmeePoints({ ...DEFAULT_RULES, ...rules }, doc));
+      await putTasmeePoints(db, where, morning ? [] : tasmeePoints({ ...DEFAULT_RULES, ...rules }, doc));
     }
     revalidatePath("/admin");
     return {};
@@ -139,21 +142,21 @@ export async function endDayAction(dayId: string, circleId: string): Promise<End
     const before = await getDoc<DayEnd>(db, "day_end", key);
     const away = students.filter((s) => status.get(s.id) === "absent" && s.guardian_phone && !before?.sent.includes(s.id));
     const text = (s: { full_name: string }) =>
-      fillTemplate(tpl?.body ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent, {
+      bothLanguages(circle.name, "absent", s.full_name, day.day_date, fillTemplate(tpl?.body ?? DEFAULT_WHATSAPP_TEMPLATES.attendance_absent, {
         name: s.full_name,
         program: info.program_name,
         mosque: info.mosque_name,
         date: hijriDate(day.day_date),
         day: hijriWeekday(day.day_date).split(" ")[0],
         circle: fullCircle(circle.name),
-      });
+      }));
     let mode: EndResult["mode"] = "trial";
     let sent = away.map((s) => s.id);
     let links: EndResult["links"] = [];
     let note: string | undefined;
     if (isTrial()) {
       if (away.some((s) => s.id === MAJD)) {
-        const r = await sendToMajd("absence", { student: "مجد", date: hijriFull(day.day_date), circle: `حلقة ${fullCircle(circle.name)}` });
+        const r = await sendToMajd("absence", { student: "مجد", date: hijriFull(day.day_date), circle: circleTitle(fullCircle(circle.name)) });
         note = r.error ? `لم تُرسل رسالة مجد: ${r.error}` : `أُرسلت رسالة غياب مجد إلى جوال التجربة. ${r.note ?? "ولم يُرسل شيء لغيره."}`;
         if (r.error) sent = sent.filter((id) => id !== MAJD);
       }

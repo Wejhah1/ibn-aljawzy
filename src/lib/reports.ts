@@ -10,7 +10,9 @@ import { FAIL, rateOfScore, SCORE, type StudentExtra, type Tasmee } from "@/lib/
 import { nPages, PART_NAME, PARTS, rangeText, type Part } from "@/lib/plan";
 import { getPlans } from "@/lib/plan-data";
 import type { Pos } from "@/lib/id/mushaf";
-import { circleRef, sortCircles } from "@/lib/id/circles";
+import { circleRef, sortCircles, isMorning } from "@/lib/id/circles";
+import { rangeEn, shortEn, weekdayEn } from "@/lib/id/english";
+import { surahName } from "@/lib/id/surahs";
 import { count, fmt, nDaysA, nStudents, shortName } from "@/lib/id/words";
 import { allReport, circleReport, circleTasmeeReport, type AllReport, type CirclePart, type CircleRow, type CircleTasmeeRow, type DayMark } from "@/lib/id/report-boards";
 import { examReport, monthReport, weekReport, type Heard1 } from "@/lib/id/student-boards";
@@ -110,6 +112,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
   const past = all.filter((d) => d.date <= todayRiyadh());
   let roster = await getRoster(db, season.id, o.scope === "circle" ? o.id : undefined, season.past);
   if (o.scope === "student") roster = roster.filter((s) => s.id === o.id);
+  // تقرير المجمع لحلقات العصر، والصباحية لها تقريرها
+  if (o.scope === "all") roster = roster.filter((s) => !isMorning(s.circle));
   if (!roster.length || !past.length) return null;
   const ids = roster.map((s) => s.id);
   const circles = await getCircles(db, season.id);
@@ -143,6 +147,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
           total: t,
           grade: gradeOf(t),
           range: rangeText(r.from, r.to),
+          en: isMorning(s.circle),
+          rangeEn: rangeEn(r.from, r.to),
           parts: [["الحفظ", hifzScore(r.q), 50], ["التجويد", r.tajweed, 20], ["السلوك", r.behaviour, 15], ["المواظبة", r.attendance, 15]],
           q: r.q,
         }),
@@ -238,15 +244,16 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     const R = partOf(days, s.id, "m");
     const gained = points.get(s.id) ?? 0;
     const heardText = (p: CirclePart) => (p.pages ? nPages(p.pages) : p.rate === null ? "لم يسمّع" : "سمّع");
-    const numbers = (away: string): [string, string][] => [[known ? `${came} من ${known}` : "لم يُسجّل", away], [heardText(H), "الحفظ"], [heardText(R), "المراجعة"], [fmt(gained), week ? "نقاط الأسبوع" : "نقاط الشهر"]];
-    const shared = { name: s.name, circle: circleRef(s.circle), owed: owe(s.id).h + owe(s.id).m || plans.saved(s.id) ? owe(s.id) : null, points: s.points };
+    const en = isMorning(s.circle);
+    const numbers = (away: string): [string, string, string?][] => en ? [[known ? `${came}/${known}` : "—", away, "Attended"], [String(H.pages), "أوجه الحفظ", "New pages"], [String(R.pages), "أوجه المراجعة", "Revised"]] : [[known ? `${came} من ${known}` : "لم يُسجّل", away], [heardText(H), "الحفظ"], [heardText(R), "المراجعة"], [fmt(gained), week ? "نقاط الأسبوع" : "نقاط الشهر"]];
+    const shared = { name: s.name, circle: circleRef(s.circle), owed: owe(s.id).h + owe(s.id).m || plans.saved(s.id) ? owe(s.id) : null, points: en ? null : s.points, en };
     if (week) {
       const heard = (d: Day, k: Part): Heard1 | null => {
         const t = T.get(`${d.date}:${s.id}`);
         const r = t?.[k] ?? null;
         if (r === null) return null;
         const x = k === "h" ? t?.hx : t?.mx;
-        return { rate: r, pages: x ? x.p : null, plan: x?.n ?? null, range: x?.f && x.t ? rangeText(x.f, x.t) : "" };
+        return { rate: r, pages: x ? x.p : null, plan: x?.n ?? null, range: x?.f && x.t ? rangeText(x.f, x.t) : "", rangeEn: x?.f && x.t ? rangeEn(x.f, x.t) : undefined };
       };
       const today = todayRiyadh();
       // بقية أيام الأسبوع الجاري تظهر، ليعرف الأهل ما بقي منه
@@ -257,7 +264,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
           ...shared,
           period: p.label,
           numbers: numbers("أيام الحضور"),
-          days: all7.map((d) => ({ name: dayName(d.date), date: hijriShort(d.date), mark: mark(d, s.id), coming: d.date > today, h: heard(d, "h"), m: heard(d, "m") })),
+          days: all7.map((d) => ({ name: dayName(d.date), date: hijriShort(d.date), en: `${weekdayEn(d.date).slice(0, 3)} ${shortEn(d.date)}`, mark: mark(d, s.id), coming: d.date > today, h: heard(d, "h"), m: heard(d, "m") })),
         }),
       };
     }
@@ -274,15 +281,16 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
         attendancePct: M.some((m) => m && m !== "excused") ? rate(M) : null,
         days: calendarCells(days, (d) => mark(d, s.id)),
         daysNote: absenceNote(M),
+        ...(en && { periodEn: `${shortEn(from)} – ${shortEn(to)}`, noteEn: absenceEn(M) }),
         numbers: numbers("أيام الحضور"),
         parts: PARTS.map((k) => {
           const L = spots(k);
           const x = k === "h" ? H : R;
-          return { name: PART_NAME[k], ...x, range: L.length ? rangeText(L[0][0], L.at(-1)![1]) : x.rate === null ? (k === "h" ? "لم يسمّع حفظًا" : "لم يراجع") : days.some((d) => { const t = T.get(`${d.date}:${s.id}`); return k === "h" ? t?.hx : t?.mx; }) ? "لم يُتمّ شيئًا بعد" : "سُجّل تقديره دون المواضع" };
+          return { name: PART_NAME[k], ...x, rangeEn: L.length ? rangeEn(L[0][0], L.at(-1)![1]) : x.rate === null ? "Nothing recited" : undefined, range: L.length ? rangeText(L[0][0], L.at(-1)![1]) : x.rate === null ? (k === "h" ? "لم يسمّع حفظًا" : "لم يراجع") : days.some((d) => { const t = T.get(`${d.date}:${s.id}`); return k === "h" ? t?.hx : t?.mx; }) ? "لم يُتمّ شيئًا بعد" : "سُجّل تقديره دون المواضع" };
         }),
         weeks: weeks.map((w, i) => {
           const v = scores(w, s.id);
-          return { name: `الأسبوع ${nth[i]}`, score: v.length ? avg(v) : null, pages: PARTS.reduce((n, k) => n + partOf(w, s.id, k).pages, 0) };
+          return { name: `الأسبوع ${nth[i]}`, en: `Week ${i + 1}`, score: v.length ? avg(v) : null, pages: PARTS.reduce((n, k) => n + partOf(w, s.id, k).pages, 0) };
         }),
         rates,
       }),
@@ -293,6 +301,13 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     const L = roster
       .map((s) => ({ s, mean: avg(scores(days, s.id)), M: days.map((d) => mark(d, s.id)) }))
       .sort((a, b) => b.mean - a.mean || rate(b.M) - rate(a.M) || (points.get(b.s.id) ?? 0) - (points.get(a.s.id) ?? 0));
+    const plain = isMorning(roster[0].circle);
+    const whole = (id: string, k: Part) => {
+      const L = days.flatMap((d) => { const t = T.get(`${d.date}:${id}`); const x = k === "h" ? t?.hx : t?.mx; return x?.f && x.t && t![k] !== FAIL ? [x] : []; });
+      if (!plain || !L.length) return undefined;
+      const [f, t] = [L[0].f!, L.at(-1)!.t!];
+      return `${surahName(f[0])} ${f[1]} إلى ${f[0] === t[0] ? "" : `${surahName(t[0])} `}${t[1]}`;
+    };
     const limit = week ? 2 : 3;
     const rows = L.map<CircleTasmeeRow>(({ s, mean, M }, i) => {
       const away = M.filter((m) => m === "absent").length;
@@ -301,8 +316,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
         name: shortName(s.name),
         days: M,
         pct: M.some((x) => x && x !== "excused") ? `${rate(M)}%` : "",
-        h: partOf(days, s.id, "h"),
-        m: partOf(days, s.id, "m"),
+        h: { ...partOf(days, s.id, "h"), at: whole(s.id, "h") },
+        m: { ...partOf(days, s.id, "m"), at: whole(s.id, "m") },
         owed: h + m,
         points: fmt(points.get(s.id) ?? 0),
         state: away >= limit || (mean > 0 && mean < 70) ? "r" : i < 3 && (mean || rate(M)) >= 85 ? "g" : "o",
@@ -317,7 +332,8 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
         circle: circleRef(roster[0].circle),
         teacher: teacher(roster[0].circleId),
         sub: nStudents(roster.length),
-        numbers: [[`${rate(L.flatMap((x) => x.M))}%`, "الحضور"], [means.length ? String(avg(means)) : "لم يُسجّل", "معدل التسميع"], [fmt(pages), "مجموع الأوجه"], [String(owing), "عليهم تعويض"], [fmt([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"]],
+        numbers: [[`${rate(L.flatMap((x) => x.M))}%`, "الحضور"], [means.length ? String(avg(means)) : "لم يُسجّل", "معدل التسميع"], [fmt(pages), "مجموع الأوجه"], [String(owing), "عليهم تعويض"], ...(plain ? [] : ([[fmt([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"]] as [string, string][]))],
+        plain,
         rows,
         good: names(L.filter((_, i) => rows[i].state === "g").map((x) => x.s)) || "نكرّمهم في الأسبوع القادم بإذن الله",
         bad: names(L.filter((_, i) => rows[i].state === "r").map((x) => x.s)) || "لا أحد، والحمد لله",
@@ -378,6 +394,11 @@ function withTasmee(L: AllReport["cards"], v: AllReport["v"]): AllReport["cards"
   const best = v.filter((x) => x.tasmee != null).sort((a, b) => b.tasmee! - a.tasmee!)[0];
   if (!best) return L;
   return [...L.slice(0, 1), { bg: "#F6E7C4", circle: best.circle, title: "الأعلى تسميعًا", text: `${best.circle.short}، ${best.tasmee} من 100` }, ...L.slice(1)];
+}
+function absenceEn(M: DayMark[]) {
+  const n = (k: DayMark) => M.filter((m) => m === k).length;
+  if (!M.some(Boolean)) return "";
+  return [n("absent") ? `Absent ${n("absent")}` : "", n("late") ? `Late ${n("late")}` : "", n("excused") ? `Excused ${n("excused")}` : ""].filter(Boolean).join(", ") || "Never absent";
 }
 function absenceNote(M: DayMark[]) {
   const a = M.filter((m) => m === "absent").length;

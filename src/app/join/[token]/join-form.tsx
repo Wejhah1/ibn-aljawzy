@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AGES, MEMORIZED } from "@/lib/registration-options";
 import { Arch, circleVars, Icon, Pattern, Shamsa } from "@/components/id/ui";
-import { CIRCLES, circleStyle, shamsa } from "@/lib/id/circles";
+import { CIRCLES, circleStyle, shamsa, circleTitle } from "@/lib/id/circles";
 import { firstName } from "@/lib/id/words";
 import { CodeField, Resend } from "@/components/id/code-field";
 import { applyAction, askCodeAction } from "./actions";
@@ -75,7 +75,7 @@ export function JoinForm({ token, circles, from }: { token: string; /** يختا
       <main className="flex flex-1 flex-col bg-white">
         <div className="min-h-[220px] flex-1" style={{ background: "url(/id/scene.svg) center bottom/cover" }} />
         <div className="mx-auto w-full max-w-[560px] px-6 pt-6 pb-[calc(24px+env(safe-area-inset-bottom))]">
-          <h1 className="text-[36px] leading-[1.35] font-bold">{known ? `سجّل ابنك في حلقة ${circleStyle(known.name).short}` : "سجّل ابنك في حلقات الطرباق"}</h1>
+          <h1 className="text-[36px] leading-[1.35] font-bold">{known ? `سجّل ابنك في ${circleTitle(circleStyle(known.name).short)}` : "سجّل ابنك في حلقات الطرباق"}</h1>
           <p className="mt-1.5">{last === 4 ? "أربعة" : "خمسة"} أسئلة قصيرة، ثم نرد عليك على جوالك.</p>
           <button type="button" className="btn w mt-6" style={{ minHeight: 60 }} onClick={next}>
             لنبدأ

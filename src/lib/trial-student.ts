@@ -6,17 +6,20 @@ import { MAJD } from "@/lib/trial-id";
  * كأنه صف في القاعدة. لا يُكتب منه شيء في جداول الطلاب.
  */
 type Row = Record<string, unknown>;
-export interface MajdRows {
+export interface PersonRows {
   students: Row;
   student_season_enrollments: Row;
 }
 const ENROLLMENT = "00000000-0000-4000-8000-000000000998";
 
-export function majdRows(phone: string, season: Row, circle: Row | null): MajdRows {
+export const majdRows = (phone: string, season: Row, circle: Row | null) =>
+  rowsOf({ id: MAJD, enrollment: ENROLLMENT, code: "999", name: "مجد", guardian: "ولي مجد", phone, notes: "طالب وهمي لتجربة واتساب" }, season, circle);
+
+export function rowsOf(o: { id: string; enrollment: string; code: string; name: string; guardian: string | null; phone: string; notes: string }, season: Row, circle: Row | null): PersonRows {
   const at = "2026-12-25T06:00:00Z";
   const enrollment: Row = {
-    id: ENROLLMENT,
-    student_id: MAJD,
+    id: o.enrollment,
+    student_id: o.id,
     season_id: season.id,
     circle_id: circle?.id ?? null,
     group_id: null,
@@ -30,14 +33,14 @@ export function majdRows(phone: string, season: Row, circle: Row | null): MajdRo
     groups: null,
   };
   const student: Row = {
-    id: MAJD,
-    code: "999",
-    full_name: "مجد",
-    first_name: "مجد",
+    id: o.id,
+    code: o.code,
+    full_name: o.name,
+    first_name: o.name.split(" ")[0],
     father_name: null,
     family_name: null,
-    guardian_name: "ولي مجد",
-    guardian_phone: phone,
+    guardian_name: o.guardian,
+    guardian_phone: o.phone,
     guardian_relation: "الأب",
     status: "active",
     photo_url: null,
@@ -47,7 +50,7 @@ export function majdRows(phone: string, season: Row, circle: Row | null): MajdRo
     nationality: null,
     personal_number: null,
     address: null,
-    notes: "طالب وهمي لتجربة واتساب",
+    notes: o.notes,
     created_at: at,
     updated_at: at,
     student_season_enrollments: [enrollment],
@@ -87,6 +90,7 @@ function test(value: unknown, f: string): boolean {
     const re = arg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*");
     return new RegExp(`^${re}$`, op === "ilike" ? "i" : "").test(v);
   }
+  if (v !== null && (op === "gte" || op === "gt" || op === "lte" || op === "lt")) return op === "gte" ? v >= arg : op === "gt" ? v > arg : op === "lte" ? v <= arg : v < arg;
   return false; // عامل لا نعرفه: لا نضيفه
 }
 
@@ -124,10 +128,12 @@ function pick(row: Row, select: string): Row {
 }
 
 /** صف مجد كما يطلبه الاستعلام، أو null إن لم تنطبق عليه التصفية */
-export function majdFor(rows: MajdRows, table: string, url: URL): Row | null {
-  if (table !== "students" && table !== "student_season_enrollments") return null;
+export function majdFor(rows: PersonRows, table: string, url: URL): Row | null {
+  return table === "students" || table === "student_season_enrollments" ? asked(rows[table], url) : null;
+}
+/** الصف بأعمدته المطلوبة إن وافق التصفية */
+export function asked(row: Row, url: URL): Row | null {
   if (Number(url.searchParams.get("offset") ?? 0) > 0) return null;
-  const row = rows[table];
   return matches(row, url.searchParams) ? pick(row, url.searchParams.get("select") ?? "*") : null;
 }
 

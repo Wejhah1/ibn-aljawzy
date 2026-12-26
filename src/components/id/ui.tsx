@@ -71,12 +71,12 @@ export function Head({
       <div className="hb">
         {back && (
           <Link href={back} className="ib" aria-label="رجوع">
-            <Icon name="رجوع" size={22} />
+            <Icon name="رجوع" size={22} className="turn" />
           </Link>
         )}
         {onBack && (
           <button type="button" onClick={onBack} className="ib" aria-label="رجوع">
-            <Icon name="رجوع" size={22} />
+            <Icon name="رجوع" size={22} className="turn" />
           </button>
         )}
         <h1>{title}</h1>
@@ -147,7 +147,7 @@ export function Row({
     );
   return <div className="li">{body}</div>;
 }
-export const Go = () => <Icon name="دخول" size={18} />;
+export const Go = () => <Icon name="دخول" size={18} className="turn" />;
 
 export const STATUS = {
   present: { label: "حاضر", icon: "حاضر", fg: "var(--grn)", bg: "var(--grnl)" },

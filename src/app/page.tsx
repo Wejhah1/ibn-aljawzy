@@ -7,7 +7,7 @@ import { getProgramInfo, renamed } from "@/lib/settings";
 import { getOpenRegistration } from "@/lib/registration";
 import { hijriDate } from "@/lib/date";
 import { getPublicCircles } from "@/lib/public-circles";
-import { circleStyle, CIRCLES } from "@/lib/id/circles";
+import { circleStyle, CIRCLES, isMorning } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { Arch, Art, Go, Icon, Pattern, Row, Section, Shamsa, Sq } from "@/components/id/ui";
 import { TrialStrip } from "@/components/layout/trial-strip";
@@ -124,11 +124,11 @@ export default async function HomePage() {
             </Section>
           )}
           {circles.length > 0 && (
-            <Section title={circles.length === 7 ? "الحلقات السبع" : "الحلقات"}>
+            <Section title={circles.filter((c) => !isMorning(c.name)).length === 7 ? "الحلقات السبع" : "الحلقات"}>
               <div className="list hq">
                 {circles.map((c) => {
                   const s = circleStyle(c.name);
-                  return <Row key={c.id} href={`/halaqat/${c.slug}`} start={<Shamsa i={s.i} w={44} />} title={s.short} sub={`${nStudents(c.n)}، بعد صلاة العصر`} end={<Go />} />;
+                  return <Row key={c.id} href={`/halaqat/${c.slug}`} start={<Shamsa i={s.i} w={44} />} title={s.short} sub={`${nStudents(c.n)}، ${isMorning(c.name) ? "صباحًا" : "بعد صلاة العصر"}`} end={<Go />} />;
                 })}
               </div>
             </Section>

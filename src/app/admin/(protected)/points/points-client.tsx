@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import type { ManualPoint, PointRules } from "@/lib/points";
 import { pointsBoards } from "@/lib/id/points-board";
 import type { PointLog } from "@/lib/roster";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { circleStyle, sortCircles, circleTitle } from "@/lib/id/circles";
 import { balance, fmt, nPoints, nStudents, nStudentsA } from "@/lib/id/words";
 import { Arch, Art, circleVars, Go, Head, Icon, Row, Shamsa, ShamsaSmall, Sq } from "@/components/id/ui";
 import { BoardActions, BoardView } from "@/components/id/board";
@@ -218,7 +218,7 @@ export function PointsClient({
   return (
     <div className="flex flex-1 flex-col" style={circle ? circleVars(style) : undefined}>
       <Head
-        title={circle ? (circle.id === "all" ? "كل الطلاب" : `حلقة ${style.short}`) : "النقاط"}
+        title={circle ? (circle.id === "all" ? "كل الطلاب" : circleTitle(style.short)) : "النقاط"}
         sub={picking ? "من يستحق النقاط؟" : "اختر الحلقة"}
         i={circle ? style.i : -1}
         onBack={circle ? back : undefined}

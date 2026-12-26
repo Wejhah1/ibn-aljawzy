@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isMorning } from "@/lib/id/circles";
 import { seasonClosed } from "@/lib/roster";
 import { MAJD } from "@/lib/trial-id";
 import { replyToMajd } from "@/lib/whatsapp-trial";
@@ -58,11 +59,10 @@ export async function createStudentAction(_prev: FormState, formData: FormData):
   const groupId = String(formData.get("group_id") ?? "");
   const seasonId = String(formData.get("season_id") ?? "");
 
-  if (!fullName || !guardianPhone) {
-    return { error: "اسم الطالب وجوال ولي الأمر مطلوبان." };
-  }
-
   const supabase = await createClient();
+  // قد لا يكون لأهل طالب الصباحية جوال مسجّل
+  const optional = !guardianPhone && circleId ? isMorning((await supabase.from("circles").select("name").eq("id", circleId).maybeSingle()).data?.name) : false;
+  if (!fullName || (!guardianPhone && !optional)) return { error: optional ? "اسم الطالب مطلوب." : "اسم الطالب وجوال ولي الأمر مطلوبان." };
   const { data: codeData, error: codeError } = await supabase.rpc("next_student_code");
   if (codeError || !codeData) {
     return { error: "تعذّر توليد كود الطالب: " + (codeError?.message ?? "") };
@@ -120,11 +120,9 @@ export async function updateStudentAction(_prev: FormState, formData: FormData):
   const address = String(formData.get("address") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim();
 
-  if (!id || !fullName || !guardianPhone) {
-    return { error: "اسم الطالب وجوال ولي الأمر مطلوبان." };
-  }
-
   const supabase = await createClient();
+  const had = guardianPhone ? true : !!(await supabase.from("students").select("guardian_phone").eq("id", id).maybeSingle()).data?.guardian_phone;
+  if (!id || !fullName || (!guardianPhone && had)) return { error: "اسم الطالب وجوال ولي الأمر مطلوبان." };
   const { error } = await supabase
     .from("students")
     .update({

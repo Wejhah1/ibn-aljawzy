@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { circleStyle } from "@/lib/id/circles";
+import { circleStyle, isMorning } from "@/lib/id/circles";
 import { Shamsa } from "@/components/id/ui";
 import { createCircleAction, createGroupAction, updateCircleAction, updateGroupAction, type FormState } from "./actions";
 import type { Circle, Group } from "./circles-page-client";
@@ -50,7 +50,7 @@ export function CircleForm({ circle, seasonId, onDone, onDelete }: { circle?: Ci
         <Shamsa i={s.i} w={56} />
         <span>
           <h2>{circle ? "تعديل الحلقة" : "حلقة جديدة"}</h2>
-          <small className="block">{s.i < 0 ? "شعارها شعار المجمع" : `شعار حلقة ${s.short} ولونها`}</small>
+          <small className="block">{s.i < 0 ? "شعارها شعار المجمع" : isMorning(name) ? "لها قسمها وتقاريرها، ولا نقاط فيها" : `شعار حلقة ${s.short} ولونها`}</small>
         </span>
       </div>
       {circle ? <input type="hidden" name="id" value={circle.id} /> : <input type="hidden" name="season_id" value={seasonId ?? ""} />}

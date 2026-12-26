@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
+import { isMorning } from "@/lib/id/circles";
 import { publicName } from "@/lib/id/words";
 
 interface PublicLeaderboard {
@@ -15,6 +16,7 @@ export async function getLeaders(db: SupabaseClient<Database>, { full = false } 
   const { data } = await db.rpc("public_leaderboard");
   const d = (data ?? { season_name: null, students: [] }) as unknown as PublicLeaderboard;
   const all = d.students
+    .filter((s) => !isMorning(s.circle_name))
     .map((s) => ({ id: s.id, name: full ? s.full_name : publicName(s.full_name), circle: s.circle_name, points: s.points }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "ar"));
   const by = new Map<string, number[]>();

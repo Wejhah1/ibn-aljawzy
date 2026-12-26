@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { cardSheets, certificate, circlePlaque, juzCertificate, studentCard, teacherCard, type Board, type CardFace, type CircleRef } from "@/lib/id/boards";
-import { circleRef } from "@/lib/id/circles";
+import { circleRef, circleTitle } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { Icon, ShamsaSmall } from "@/components/id/ui";
 import { Chips, Seg, Sheet } from "@/components/id/controls";
@@ -72,7 +72,7 @@ export function PrintingClient({
     if (!student) return [];
     if (kind === 0) return [juzCertificate({ name: student.name, circle: ref.name, juz: JUZ[juz], grade })];
     if (kind === 1)
-      return [certificate({ title: "شهادة ختم القرآن الكريم", intro: "يشهد مجمع الطرباق القرآني بأن الطالب", name: student.name, body: `من حلقة ${ref.name}، قد أتمّ حفظ القرآن الكريم كاملًا بتقدير ${grade}.\nجعله الله من أهل القرآن الذين هم أهل الله وخاصته.`, date })];
+      return [certificate({ title: "شهادة ختم القرآن الكريم", intro: "يشهد مجمع الطرباق القرآني بأن الطالب", name: student.name, body: `من ${circleTitle(ref.name)}، قد أتمّ حفظ القرآن الكريم كاملًا بتقدير ${grade}.\nجعله الله من أهل القرآن الذين هم أهل الله وخاصته.`, date })];
     return [certificate({ title: "شهادة شكر وتقدير", intro: "يتقدم مجمع الطرباق القرآني بالشكر والتقدير للطالب", name: student.name, body: words, date })];
   }, [tab, circles, circle, only, student, ref, face, phone, students, kind, juz, grade, words, date]);
 
@@ -97,7 +97,7 @@ export function PrintingClient({
         <ShamsaSmall i={ref.i} w={32} />
         <span className="flex-1">
           {student?.name ?? "اختر الطالب"}
-          <small>حلقة {ref.short}</small>
+          <small>{circleTitle(ref.short)}</small>
         </span>
         <span className="lnk">غيّره</span>
       </button>

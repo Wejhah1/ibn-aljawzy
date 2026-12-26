@@ -1,4 +1,4 @@
-import { asset, shamsa, shamsaSmall, tile } from "./circles";
+import { asset, shamsa, shamsaSmall, tile, circleTitle } from "./circles";
 import { esc, img, logos, page, type Board, type CircleRef } from "./boards";
 import { ICONS, type IconName } from "./icons";
 import { nStudents } from "./words";
@@ -66,7 +66,7 @@ export function circleReport(o: CircleReport): Board {
     794,
     1123,
     "background:#fff",
-    `${head(c, o.kind, `حلقة ${c.name}`, o.teacher ? `المعلم: ${o.teacher}` : "")}<div style="padding:22px 48px 0;font-size:14px;line-height:1.6"><div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px"><div>${h2(o.title, 28)}<p style="margin:2px 0 0;font-size:16px">${esc(o.text)}</p></div><div style="display:flex;gap:30px;text-align:center;line-height:1.3;white-space:nowrap">${o.numbers.map(([n, t]) => `<div><b style="font-size:32px;color:${c.color}">${esc(n)}</b><br>${esc(t)}</div>`).join("")}</div></div>
+    `${head(c, o.kind, circleTitle(c.name), o.teacher ? `المعلم: ${o.teacher}` : "")}<div style="padding:22px 48px 0;font-size:14px;line-height:1.6"><div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px"><div>${h2(o.title, 28)}<p style="margin:2px 0 0;font-size:16px">${esc(o.text)}</p></div><div style="display:flex;gap:30px;text-align:center;line-height:1.3;white-space:nowrap">${o.numbers.map(([n, t]) => `<div><b style="font-size:32px;color:${c.color}">${esc(n)}</b><br>${esc(t)}</div>`).join("")}</div></div>
 <div style="display:grid;grid-template-columns:${G};font-weight:700;border-bottom:2.5px solid ${D};margin-top:18px;padding-bottom:6px;font-size:13px"><span></span>${[...o.cols, "الحالة"].map((x) => `<span>${esc(x)}</span>`).join("")}</div>${o.rows
       .map((r, i) => {
         const p = PILL[r.state];
@@ -88,6 +88,8 @@ export function circleReport(o: CircleReport): Board {
 export interface CirclePart {
   pages: number;
   rate: number | null;
+  /** من أين إلى أين، سطر صغير تحت التقدير */
+  at?: string;
 }
 export interface CircleTasmeeRow {
   name: string;
@@ -106,6 +108,8 @@ export interface CircleTasmee {
   sub: string;
   numbers: [string, string][];
   rows: CircleTasmeeRow[];
+  /** حلقة بلا نقاط: مكان عمود النقاط لمواضع التسميع */
+  plain?: boolean;
   good: string;
   bad: string;
   note: string;
@@ -114,20 +118,20 @@ const halves = (v: number) => (Number.isInteger(v) ? String(v) : Math.floor(v) ?
 export function circleTasmeeReport(o: CircleTasmee): Board {
   const c = o.circle;
   const month = (o.rows[0]?.days.length ?? 0) > 7;
-  const G = `26px minmax(0,1fr) ${month ? 142 : 124}px 122px 122px 62px 46px`;
+  const G = `26px minmax(0,1fr) ${month ? 142 : 124}px ${o.plain ? "164px 164px 50px" : "122px 122px 62px 46px"}`;
   const hh = Math.min(50, Math.floor(690 / Math.max(1, o.rows.length)));
   const small = hh < 30;
   const dot = month ? 6.5 : 11;
-  const part = (p: CirclePart) => `<div style="display:flex;align-items:center;gap:6px;white-space:nowrap">${p.rate === null ? `<span style="font-size:12.5px;color:#6B7D70">لم يسمّع</span>` : `${ratePill(p.rate, small ? 11.5 : 12.5)}<b style="font-size:${small ? 12 : 13}px">${p.pages ? halves(p.pages) : ""}</b>`}</div>`;
+  const part = (p: CirclePart) => `<div style="min-width:0;overflow:hidden"><div style="display:flex;align-items:center;gap:6px;white-space:nowrap">${p.rate === null ? `<span style="font-size:12.5px;color:#6B7D70">لم يسمّع</span>` : `${ratePill(p.rate, small ? 11.5 : 12.5)}<b style="font-size:${small ? 12 : 13}px">${p.pages ? halves(p.pages) : ""}</b>`}</div>${p.at && !small ? `<span style="display:block;font-size:11px;line-height:1.35;white-space:nowrap">${esc(p.at)}</span>` : ""}</div>`;
   return page(
     794,
     1123,
     "background:#fff",
-    `${head(c, o.kind, `حلقة ${c.name}`, o.teacher ? `المعلم: ${o.teacher}` : o.sub)}<div style="padding:18px 44px 0;font-size:14px;line-height:1.6"><div style="display:grid;grid-template-columns:repeat(${o.numbers.length},minmax(0,1fr));gap:12px">${o.numbers.map(([n, t]) => `<div style="background:${c.tint};border-radius:18px;padding:8px 4px;text-align:center;line-height:1.35;white-space:nowrap"><b style="display:block;font-size:${n.length > 7 ? 19 : 26}px;color:${c.color}">${esc(n)}</b>${esc(t)}</div>`).join("")}</div>
-<div style="display:grid;grid-template-columns:${G};gap:0 8px;font-weight:700;border-bottom:2.5px solid ${D};margin-top:16px;padding-bottom:6px;font-size:13px">${["", "الطالب", "الحضور", "الحفظ", "المراجعة", "التعويض", "النقاط"].map((x) => `<span>${x}</span>`).join("")}</div>${o.rows
+    `${head(c, o.kind, circleTitle(c.name), o.teacher ? `المعلم: ${o.teacher}` : o.sub)}<div style="padding:18px 44px 0;font-size:14px;line-height:1.6"><div style="display:grid;grid-template-columns:repeat(${o.numbers.length},minmax(0,1fr));gap:12px">${o.numbers.map(([n, t]) => `<div style="background:${c.tint};border-radius:18px;padding:8px 4px;text-align:center;line-height:1.35;white-space:nowrap"><b style="display:block;font-size:${n.length > 7 ? 19 : 26}px;color:${c.color}">${esc(n)}</b>${esc(t)}</div>`).join("")}</div>
+<div style="display:grid;grid-template-columns:${G};gap:0 8px;font-weight:700;border-bottom:2.5px solid ${D};margin-top:16px;padding-bottom:6px;font-size:13px">${["", "الطالب", "الحضور", "الحفظ", "المراجعة", "التعويض", ...(o.plain ? [] : ["النقاط"])].map((x) => `<span>${x}</span>`).join("")}</div>${o.rows
       .map((r, i) => {
         const no = r.state === "o" ? "" : `border-radius:50%;background:${r.state === "g" ? "#DDB465" : "#F2C9BE"};`;
-        return `<div style="display:grid;grid-template-columns:${G};gap:0 8px;align-items:center;height:${hh}px;border-bottom:1px solid #D5DFD6;font-size:${small ? 12.5 : 14}px;line-height:1.3"><b style="width:24px;height:${small ? 18 : 24}px;display:flex;align-items:center;justify-content:center;font-size:12.5px;${no}">${i + 1}</b><b style="white-space:nowrap;overflow:hidden">${esc(r.name)}</b><div style="display:flex;align-items:center;gap:6px"><div style="display:grid;grid-template-columns:repeat(${month ? Math.max(8, Math.ceil(r.days.length / 2)) : Math.max(5, r.days.length)},${dot}px);gap:2px">${r.days.map((k) => `<span style="width:${dot}px;height:${dot}px;border-radius:3px;background:${k === "present" ? GRN : k === "late" ? "#DDB465" : k === "excused" ? "#8FA9CF" : k === "absent" ? "#D9775F" : "#E6ECE4"}"></span>`).join("")}</div><b style="font-size:12px;margin-right:auto">${esc(r.pct)}</b></div>${part(r.h)}${part(r.m)}<b style="font-size:12.5px;white-space:nowrap;color:${r.owed ? "#8A5A0A" : "#8A9B8F"}">${halves(r.owed)}</b><b>${esc(r.points)}</b></div>`;
+        return `<div style="display:grid;grid-template-columns:${G};gap:0 8px;align-items:center;height:${hh}px;border-bottom:1px solid #D5DFD6;font-size:${small ? 12.5 : 14}px;line-height:1.3"><b style="width:24px;height:${small ? 18 : 24}px;display:flex;align-items:center;justify-content:center;font-size:12.5px;${no}">${i + 1}</b><b style="white-space:nowrap;overflow:hidden">${esc(r.name)}</b><div style="display:flex;align-items:center;gap:6px"><div style="display:grid;grid-template-columns:repeat(${month ? Math.max(8, Math.ceil(r.days.length / 2)) : Math.max(5, r.days.length)},${dot}px);gap:2px">${r.days.map((k) => `<span style="width:${dot}px;height:${dot}px;border-radius:3px;background:${k === "present" ? GRN : k === "late" ? "#DDB465" : k === "excused" ? "#8FA9CF" : k === "absent" ? "#D9775F" : "#E6ECE4"}"></span>`).join("")}</div><b style="font-size:12px;margin-right:auto">${esc(r.pct)}</b></div>${part(r.h)}${part(r.m)}<b style="font-size:12.5px;white-space:nowrap;color:${r.owed ? "#8A5A0A" : "#8A9B8F"}">${halves(r.owed)}</b>${o.plain ? "" : `<b>${esc(r.points)}</b>`}</div>`;
       })
       .join("")}
 <div style="display:flex;gap:16px;margin-top:9px;font-size:12.5px;white-space:nowrap">${([[GRN, "حاضر"], ["#DDB465", "متأخر"], ["#8FA9CF", "مستأذن"], ["#D9775F", "غائب"]] as const).map(([k, t]) => `<span style="display:flex;align-items:center;gap:5px"><span style="width:11px;height:11px;border-radius:3px;background:${k}"></span>${t}</span>`).join("")}<span style="margin-right:auto">الحفظ والمراجعة والتعويض بالأوجه</span></div></div>

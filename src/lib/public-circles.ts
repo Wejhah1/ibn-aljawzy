@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 
 /** روابط الحلقات ثابتة بين المواسم، فلا ينكسر رابط نُشر في مجموعة الأهالي */
-const SLUGS = ["shanqiti", "jibrin", "baz", "ghudayyan", "albani", "humaid", "quud"];
+const SLUGS = ["shanqiti", "jibrin", "baz", "ghudayyan", "albani", "humaid", "quud", "morning"];
 
 /** حلقات الموسم الحالي التي فيها طلاب، بالعدد فقط دون أي اسم */
 export const getPublicCircles = cache(async () => {

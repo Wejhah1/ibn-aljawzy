@@ -315,3 +315,8 @@ a {
     opacity: 0;
   }
 }
+
+/* الأسهم في الصفحات الإنجليزية */
+[dir="ltr"] .turn {
+  transform: scaleX(-1);
+}

@@ -17,10 +17,18 @@ export const CIRCLES: CircleStyle[] = [
   { i: 6, short: "ابن قعود", color: "#9A4A22", tint: "#F4E0D4" },
 ];
 
+/**
+ * الحلقة الصباحية: للجاليات، وقتها غير وقت العصر. تُعرف من اسمها كبقية الحلقات، فتنتقل معه بين المواسم.
+ * لا نقاط فيها ولا صدارة، وتُعرض وحدها حتى لا تختلط أرقامها بحلقات العصر، وأوراق أهلها بلغتين.
+ */
+const MORNING: CircleStyle = { i: 7, short: "الصباحية", color: "#94620E", tint: "#FAEBCB" };
+export const isMorning = (name?: string | null) => !!name?.includes("صباح");
+
 const MATCH = ["شنقيطي", "جبرين", "باز", "غديان", "لباني", "حميد", "قعود"];
 
 /** نمط الحلقة من اسمها، أو نمط المجمع العام إن لم تكن من السبع. */
 export function circleStyle(name?: string | null): CircleStyle {
+  if (isMorning(name)) return MORNING;
   const k = name ? MATCH.findIndex((m) => name.includes(m)) : -1;
   if (k >= 0) return CIRCLES[k];
   return { i: -1, short: shortCircle(name), color: "#12392B", tint: "#E3EDE2" };
@@ -28,8 +36,10 @@ export function circleStyle(name?: string | null): CircleStyle {
 
 /** «حلقة الشيخ محمد الشنقيطي» ← «الشيخ محمد الشنقيطي» */
 export function fullCircle(name?: string | null) {
-  return (name ?? "").replace(/^\s*حلقة\s+/, "").trim();
+  return (name ?? "").replace(/^\s*(?:ال)?حلقة\s+/, "").trim();
 }
+/** «حلقة ابن باز»، و«الحلقة الصباحية» */
+export const circleTitle = (name: string) => `${isMorning(name) ? "الحلقة" : "حلقة"} ${name}`;
 
 function shortCircle(name?: string | null) {
   return fullCircle(name).replace(/^الشيخ\s+/, "") || "بلا حلقة";

@@ -4,7 +4,7 @@ import { getRoster, getSeason } from "@/lib/roster";
 import { buildReport } from "@/lib/reports";
 import { getDoc } from "@/lib/docs";
 import type { Exam } from "@/lib/exam";
-import { circleStyle, fullCircle, sortCircles } from "@/lib/id/circles";
+import { circleStyle, circleTitle, fullCircle, isMorning, sortCircles } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { Go, Row, Section, ShamsaSmall, Sq } from "@/components/id/ui";
 import { BoardView } from "@/components/id/board";
@@ -46,9 +46,25 @@ export default async function ReportsPage() {
           </Section>
         </div>
         <div className="grid gap-[26px]">
+          {circles
+            .filter((c) => isMorning(c.name))
+            .map((c) => (
+              <Section key={c.id} title={circleTitle(circleStyle(c.name).short)}>
+                <div className="list">
+                  {(
+                    [
+                      ["week", "تقرير الأسبوع"],
+                      ["month", "تقرير الشهر"],
+                    ] as const
+                  ).map(([kind, title]) => (
+                    <Row key={kind} start={<ShamsaSmall i={circleStyle(c.name).i} w={42} />} title={title} sub="الحضور، والتسميع من أين إلى أين، والتعويض" href={`/admin/reports/view?scope=circle&id=${c.id}&kind=${kind}`} end={<Go />} />
+                  ))}
+                </div>
+              </Section>
+            ))}
           <Section title="تقرير كل حلقة">
             <div className="list">
-              {circles.map((c) => (
+              {circles.filter((c) => !isMorning(c.name)).map((c) => (
                 <Row key={c.id} start={<ShamsaSmall i={circleStyle(c.name).i} w={42} />} title={fullCircle(c.name)} sub={nStudents(roster.filter((s) => s.circleId === c.id).length)} href={`/admin/reports/view?scope=circle&id=${c.id}&kind=week`} end={<Go />} />
               ))}
             </div>

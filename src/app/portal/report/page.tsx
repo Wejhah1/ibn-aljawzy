@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PARENT_COOKIE_NAME, verifyParentToken } from "@/lib/parent-session";
@@ -7,7 +7,8 @@ import { Head } from "@/components/id/ui";
 import { ReportScreen } from "@/components/id/report-screen";
 import { TrialStrip } from "@/components/layout/trial-strip";
 import { Toaster } from "@/components/ui/toaster";
-import { circleStyle } from "@/lib/id/circles";
+import { LANG_COOKIE, langOf } from "@/lib/lang";
+import { circleStyle, isMorning } from "@/lib/id/circles";
 import { firstName } from "@/lib/id/words";
 
 export default async function ParentReportPage({ searchParams }: PageProps<"/portal/report">) {
@@ -26,11 +27,12 @@ export default async function ParentReportPage({ searchParams }: PageProps<"/por
   const circle = Array.isArray(e?.circles) ? e.circles[0] : e?.circles;
   const st = circleStyle(circle?.name);
   const report = await buildReport(db, { scope: "student", kind, id, at, onlyPublished: true });
+  const en = isMorning(circle?.name) && langOf((await cookies()).get(LANG_COOKIE)?.value, (await headers()).get("accept-language")) === "en";
   return (
-    <div className="id-page min-h-dvh" style={{ "--c": st.color, "--l": st.tint } as React.CSSProperties}>
+    <div dir={en ? "ltr" : undefined} lang={en ? "en" : undefined} className="id-page min-h-dvh" style={{ "--c": st.color, "--l": st.tint } as React.CSSProperties}>
       <TrialStrip />
-      <Head title={`تقرير ${firstName(son.full_name)}`} sub={report?.title} i={st.i} back="/portal" />
-      <ReportScreen report={report} kind={kind} href={(n) => `/portal/report?${new URLSearchParams({ student: id, ...n } as Record<string, string>)}`} />
+      <Head title={en ? "Report" : `تقرير ${firstName(son.full_name)}`} sub={en ? firstName(son.full_name) : report?.title} i={st.i} back="/portal" />
+      <ReportScreen en={en} report={report} kind={kind} href={(n) => `/portal/report?${new URLSearchParams({ student: id, ...n } as Record<string, string>)}`} />
       <Toaster />
     </div>
   );

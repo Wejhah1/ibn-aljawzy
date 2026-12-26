@@ -7,7 +7,8 @@ import { getDoc, listDocs } from "@/lib/docs";
 import type { Application } from "@/lib/registration";
 import type { Exam } from "@/lib/exam";
 import { hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { circleStyle, circleTitle, isMorning, sortCircles } from "@/lib/id/circles";
+import { makeupBoth } from "@/lib/id/english";
 import { buildWaMeLink } from "@/lib/whatsapp";
 import { getProgramInfo } from "@/lib/settings";
 import { nPages, owedText } from "@/lib/plan";
@@ -36,19 +37,20 @@ export default async function DashboardPage() {
       </>
     );
 
-  const [roster, days, { today: points }, exam, apps, { data: teachers }, { data: notes }, marks, { data: later }, plans, info] = await Promise.all([
+  const [roster, days, log, exam, apps, { data: teachers }, { data: notes }, marks, { data: later }, plans, info] = await Promise.all([
     getRoster(db, season.id),
     getOpenDays(db, season.id),
     getPointsLog(db, season.id, 1),
     getDoc<Exam>(db, "exam", "current"),
     listDocs<Application>(db, "application"),
-    db.from("circles").select("id, teacher_name, teacher_phone"),
+    db.from("circles").select("id, teacher_name, teacher_phone, created_at"),
     db.from("parent_notes").select("id, student_id, message, created_at").eq("sender", "parent").eq("is_read_by_admin", false).order("created_at", { ascending: false }).limit(50),
     listDocs<SeasonMark>(db, "season"),
     db.from("seasons").select("id").eq("status", "archived").gt("start_date", iso).limit(1),
     getPlans(db, season, iso),
     getProgramInfo(db),
   ]);
+  const points = log.today(new Set(roster.filter((s) => isMorning(s.circle)).map((s) => s.id)));
   // أكثر من عليهم تعويض، ومع كل واحد رسالة جاهزة لأهله
   const owing = roster
     .map((s) => ({ s, ...plans.owe(s.id) }))
@@ -77,7 +79,10 @@ export default async function DashboardPage() {
     if (st === "present" || st === "late") c.in++;
     byCircle.set(s.circleId, c);
   }
-  const circles = sortCircles([...byCircle.values()]);
+  const every = sortCircles([...byCircle.values()]);
+  // الصباحية لها بطاقتها، فلا تختلط بأرقام العصر
+  const circles = every.filter((c) => !isMorning(c.name));
+  const dawn = every.filter((c) => isMorning(c.name));
   const total = circles.reduce((a, c) => a + c.n, 0);
   const inNow = circles.reduce((a, c) => a + c.in, 0);
   const newApps = apps.filter((a) => a.value.status === "new").length;
@@ -99,15 +104,19 @@ export default async function DashboardPage() {
   const need: ReactNode[] = [];
   const amber = { fg: "var(--amb)", bg: "var(--ambl)" };
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Riyadh" }));
-  if (days.today && (started || hour >= 16)) {
-    const late = open.length ? open : hour >= 19 ? waiting : [];
+  // الصباحية تُعدّ متأخرة من الظهر
+  const lateDawn = days.today && hour >= 12 ? dawn.filter((c) => c.marked < c.n || !ended.some((e) => e.key.endsWith(c.id))) : [];
+  const lateNow = started || hour >= 16 ? (open.length ? open : hour >= 19 ? waiting : []) : [];
+  if (days.today && (lateNow.length || lateDawn.length)) {
+    const late = [...lateDawn, ...lateNow];
     // سطر «وحلقات أخرى» لا يستحق مكانه إن بقيت حلقة واحدة
     const shown = late.length > 5 ? 4 : late.length;
     for (const c of late.slice(0, shown)) {
       const t = teachers?.find((x) => x.id === c.id);
       const name = circleStyle(c.name).short;
-      const what = !open.length ? "لم يُنهِ اليوم" : c.marked ? `باقي ${nStudents(c.n - c.marked)}` : "لم يحضّر حتى الآن";
-      const ask = !open.length ? "نأمل إنهاء اليوم من شاشة المعلم حتى تُرسل رسائل الغياب" : c.marked ? "نأمل إكمال تحضير الطلاب من شاشة المعلم" : "نأمل تحضير الطلاب من شاشة المعلم";
+      const full = c.marked >= c.n;
+      const what = full ? "لم يُنهِ اليوم" : c.marked ? `باقي ${nStudents(c.n - c.marked)}` : "لم يحضّر حتى الآن";
+      const ask = full ? "نأمل إنهاء اليوم من شاشة المعلم حتى تُرسل رسائل الغياب" : c.marked ? "نأمل إكمال تحضير الطلاب من شاشة المعلم" : "نأمل تحضير الطلاب من شاشة المعلم";
       need.push(
         <Row
           key={c.id}
@@ -117,11 +126,11 @@ export default async function DashboardPage() {
               <Shamsa i={circleStyle(c.name).i} w={30} />
             </span>
           }
-          title={`حلقة ${name}`}
+          title={circleTitle(name)}
           sub={t?.teacher_name ? `${t.teacher_name}، ${what}` : what}
           end={
             t?.teacher_phone ? (
-              <a href={buildWaMeLink(t.teacher_phone, `السلام عليكم ورحمة الله وبركاته\n${ask}، حلقة ${name}.\nجزاكم الله خيرًا`)} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`ذكّر معلم حلقة ${name} في واتساب`}>
+              <a href={buildWaMeLink(t.teacher_phone, `السلام عليكم ورحمة الله وبركاته\n${ask}، ${circleTitle(name)}.\nجزاكم الله خيرًا`)} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`ذكّر معلم ${circleTitle(name)} في واتساب`}>
                 <Icon name="رسالة" size={18} />
                 ذكّره
               </a>
@@ -136,15 +145,17 @@ export default async function DashboardPage() {
   }
   if (prev && !season.ended) {
     const seen = new Set((prevAtt ?? []).map((a) => a.student_id));
-    const short = circles.filter((c) => roster.some((s) => s.circleId === c.id && !seen.has(s.id)));
-    const unsent = circles.filter((c) => !prevEnded.some((e) => e.key.endsWith(c.id)));
+    // حلقة أُنشئت بعد ذلك اليوم لا يُطلب لها تحضيره
+    const then = every.filter((c) => (teachers?.find((t) => t.id === c.id)?.created_at ?? "").slice(0, 10) <= prev.date);
+    const short = then.filter((c) => roster.some((s) => s.circleId === c.id && !seen.has(s.id)));
+    const unsent = then.filter((c) => !prevEnded.some((e) => e.key.endsWith(c.id)));
     const L = short.length ? short : unsent;
-    const n = L.length === 1 ? `حلقة ${circleStyle(L[0].name).short}` : L.length === 2 ? "حلقتان" : `${L.length} ${L.length > 10 ? "حلقة" : "حلقات"}`;
+    const n = L.length === 1 ? circleTitle(circleStyle(L[0].name).short) : L.length === 2 ? "حلقتان" : `${L.length} ${L.length > 10 ? "حلقة" : "حلقات"}`;
     if (L.length)
       need.push(
         <Row
           key="prev"
-          href={`/admin/attendance?day=${prev.id}${L.length === 1 && short.length ? `&circle=${L[0].id}` : ""}${short.length ? "" : "&end=1"}`}
+          href={`/admin/attendance?day=${prev.id}${L.length === 1 && (short.length || isMorning(L[0].name)) ? `&circle=${L[0].id}` : ""}${short.length ? "" : "&end=1"}`}
           start={<Sq icon="جدول" {...amber} />}
           title={short.length ? `تحضير ${hijriWeekday(prev.date)} ناقص` : `لم ينتهِ ${hijriWeekday(prev.date)}`}
           sub={short.length ? n : `${n}، ورسائل الغياب لم تُرسل`}
@@ -245,6 +256,23 @@ export default async function DashboardPage() {
             </section>
           )}
 
+          {!over &&
+            days.today &&
+            dawn.map((c) => {
+              const s = circleStyle(c.name);
+              const done = ended.some((e) => e.key.endsWith(c.id));
+              return (
+                <Link key={c.id} href={`/admin/attendance?circle=${c.id}`} className="wcard flex items-center gap-3.5" style={{ background: s.tint }}>
+                  <Shamsa i={s.i} w={52} />
+                  <span className="flex-1 leading-snug">
+                    <b className="block text-[18px]">{circleTitle(s.short)}</b>
+                    {!c.marked ? "لم تُحضَّر بعد" : `حضر ${c.in} من ${c.n}${done ? "، وانتهى يومها" : c.marked < c.n ? `، وباقي ${nStudents(c.n - c.marked)}` : ""}`}
+                  </span>
+                  <Go />
+                </Link>
+              );
+            })}
+
           {need.length > 0 && (
             <Section title="مطلوب الآن" className="my-3">
               <div className="list">{need}</div>
@@ -274,7 +302,7 @@ export default async function DashboardPage() {
                     sub={h && m ? `${nPages(h + m)}: ${owedText(h, m)}` : owedText(h, m)}
                     end={
                       s.phone && (
-                        <a href={buildWaMeLink(s.phone, makeupMessage(firstName(s.name), owedText(h, m), info.program_name))} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`راسل ولي أمر ${s.name}`}>
+                        <a href={buildWaMeLink(s.phone, makeupBoth(s.circle, firstName(s.name), h, m, makeupMessage(firstName(s.name), owedText(h, m), info.program_name)))} target="_blank" rel="noopener noreferrer" className="btn t s flex-none" aria-label={`راسل ولي أمر ${s.name}`}>
                           <Icon name="رسالة" size={18} />
                           راسله
                         </a>

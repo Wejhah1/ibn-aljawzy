@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { parentLogoutAction, sendParentNoteAction, deleteParentNoteAction, setLeaveAction } from "./actions";
 import { PushNotificationToggleCompact } from "@/components/push-notification-toggle";
 import { hijriDateTime, hijriWeekday } from "@/lib/date";
-import { circleRef, circleStyle } from "@/lib/id/circles";
+import { circleRef, circleStyle, isMorning } from "@/lib/id/circles";
 import { cardBack, studentCard } from "@/lib/id/boards";
 import { levelOf } from "@/lib/id/levels";
 import { firstName, fmt, nJuz } from "@/lib/id/words";
@@ -14,6 +14,8 @@ import { Art, circleVars, Go, Head, Icon, JuzRing, Medal, Row, Section, Shamsa, 
 import { LeaderView, type CircleAvg, type LeaderRow } from "@/components/id/leader-view";
 import { BoardView } from "@/components/id/board";
 import { Attachment, useWaPulse } from "@/components/wa-chat";
+import type { Lang } from "@/lib/lang";
+import { MorningPortal } from "./morning-portal";
 
 interface Note {
   id: string;
@@ -23,7 +25,7 @@ interface Note {
   wa?: boolean;
   mime?: string;
 }
-interface Student {
+export interface Student {
   id: string;
   code: string;
   fullName: string;
@@ -36,9 +38,10 @@ interface Student {
   juz: number | null;
   examScore: number | null;
   onLeave: boolean;
-  tasmee: { date: string; h: number | null; m: number | null; by: string; hr: string; mr: string }[];
+  tasmee: { date: string; h: number | null; m: number | null; by: string; hr: string; mr: string; hrEn: string; mrEn: string }[];
   /** ما عليه من تعويض، أو فارغ */
   owed: string;
+  owe: { h: number; m: number };
   attendance: Record<Status, number>;
   attendanceRate: number | null;
   recentDays: { date: string; status: Status | null }[];
@@ -47,7 +50,7 @@ interface Student {
   monthlyResults: { periodLabel: string; percentage: number | null; statusText: string | null }[];
   notes: Note[];
 }
-interface Day {
+export interface Day {
   id: string;
   date: string;
 }
@@ -63,7 +66,7 @@ const DID: Record<Status, string> = { present: "حضر", late: "حضر متأخ�
 const rating = (t?: { h: number | null; m: number | null }) =>
   t && [t.h != null ? `الحفظ ${RATES[t.h]}` : "", t.m != null ? `المراجعة ${RATES[t.m]}` : ""].filter(Boolean).join("، و");
 
-export function PortalClient({ students, live, today, next, leaders, circles, contactPhone }: { students: Student[]; live: boolean; today: Day | null; next: Day | null; leaders: LeaderRow[]; circles: CircleAvg[]; contactPhone: string }) {
+export function PortalClient({ students, live, today, next, leaders, circles, contactPhone, lang }: { lang: Lang; students: Student[]; live: boolean; today: Day | null; next: Day | null; leaders: LeaderRow[]; circles: CircleAvg[]; contactPhone: string }) {
   useWaPulse(live);
   const [id, setId] = useState(students[0].id);
   const [tab, setTab] = useState(0);
@@ -74,6 +77,15 @@ export function PortalClient({ students, live, today, next, leaders, circles, co
     window.scrollTo(0, 0);
   };
   const name = firstName(s.fullName);
+
+  if (isMorning(s.circleName))
+    return tab === 3 ? (
+      <div dir={lang === "en" ? "ltr" : "rtl"} lang={lang} className="flex flex-1 flex-col" style={circleVars(st)}>
+        <Messages key={s.id} s={s} students={students} en={lang === "en"} onBack={() => go(0)} />
+      </div>
+    ) : (
+      <MorningPortal s={s} students={students} today={today} next={next} lang={lang} pick={setId} openMessages={() => go(3)} />
+    );
 
   return (
     <div className="flex flex-1 flex-col pb-[calc(70px+env(safe-area-inset-bottom))]" style={circleVars(st)}>
@@ -345,7 +357,8 @@ function Progress({ s }: { s: Student }) {
 /** محادثة واحدة لولي الأمر مهما كثر أبناؤه، فرسالة واتساب تأتي من جواله لا من ابن بعينه */
 const chatOf = (students: Student[]) => students.flatMap((x) => x.notes.map((n) => ({ ...n, of: x }))).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
-function Messages({ s, students }: { s: Student; students: Student[] }) {
+function Messages({ s, students, en, onBack }: { s: Student; students: Student[]; en?: boolean; onBack?: () => void }) {
+  const t = (ar: string, e: string) => (en ? e : ar);
   const many = students.length > 1;
   // رسالته الجديدة تظهر فورًا، ثم تحل محلها النسخة المحفوظة حين تصل من الخادم
   const [fresh, setFresh] = useState<{ on: Note[]; list: Note[] }>({ on: s.notes, list: [] });
@@ -364,7 +377,7 @@ function Messages({ s, students }: { s: Student; students: Student[] }) {
     if (!message || pending) return;
     start(async () => {
       const r = await sendParentNoteAction(s.id, message).catch(() => ({ error: "تعذّر الإرسال، تأكد من الاتصال" }));
-      setError(r.error ?? "");
+      setError(r.error ? t(r.error, "Could not send. Check your connection and try again.") : "");
       if (r.error) return;
       setFresh((f) => {
         const list = f.on === s.notes ? f.list : [];
@@ -375,15 +388,26 @@ function Messages({ s, students }: { s: Student; students: Student[] }) {
   };
   const remove = async (id: string, of: string) => {
     const r = await deleteParentNoteAction(of, id).catch(() => ({ error: "تعذّر الحذف" }));
-    if (r.error) setError(r.error);
+    if (r.error) setError(t(r.error, "Could not delete. Try again."));
     else setGone((g) => [...g, id]);
   };
   return (
     <>
-      <Head title="الرسائل" sub="بينك وبين إدارة الحلقات" i={circleStyle(s.circleName).i} />
+      <Head
+        title={t("الرسائل", "Messages")}
+        sub={t("بينك وبين إدارة الحلقات", "You and the school")}
+        i={circleStyle(s.circleName).i}
+        actions={
+          onBack && (
+            <button type="button" className="ib px-3.5! w-auto! font-bold" onClick={onBack}>
+              {t("رجوع", "Back")}
+            </button>
+          )
+        }
+      />
       <div className="pad flex flex-1 flex-col" style={{ maxWidth: 760 }}>
         <div className="grid flex-1 content-start gap-3">
-          {!notes.length && <p className="wcard text-center">اكتب رسالتك في الأسفل، وتصل إلى الإدارة مباشرة.</p>}
+          {!notes.length && <p className="wcard text-center">{t("اكتب رسالتك في الأسفل، وتصل إلى الإدارة مباشرة.", "Write your message below, in any language. It goes straight to the school.")}</p>}
           {notes.map((n) => {
             const mine = n.sender === "parent";
             return (
@@ -392,11 +416,11 @@ function Messages({ s, students }: { s: Student; students: Student[] }) {
                 <p className="whitespace-pre-line [overflow-wrap:anywhere]">{n.message}</p>
                 <small className="flex items-center gap-3 opacity-80">
                   <span>
-                    {[!mine && "الإدارة", many && `عن ${firstName(n.of.fullName)}`, n.wa && "في واتساب", hijriDateTime(n.createdAt)].filter(Boolean).join("، ")}
+                    {[!mine && t("الإدارة", "School"), many && t(`عن ${firstName(n.of.fullName)}`, `About ${firstName(n.of.fullName)}`), n.wa && t("في واتساب", "on WhatsApp"), en ? new Date(n.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Riyadh" }) : hijriDateTime(n.createdAt)].filter(Boolean).join(t("، ", ", "))}
                   </span>
                   {mine && !n.wa && !n.id.startsWith("temp-") && (
                     <button type="button" className="min-h-8 underline" onClick={() => remove(n.id, n.of.id)}>
-                      احذفها
+                      {t("احذفها", "Delete")}
                     </button>
                   )}
                 </small>
@@ -412,8 +436,8 @@ function Messages({ s, students }: { s: Student; students: Student[] }) {
             send();
           }}
         >
-          <input className="inp m-0! flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={many ? `اكتب رسالتك عن ${firstName(s.fullName)}` : "اكتب رسالتك"} aria-label="رسالتك" maxLength={1000} />
-          <button type="submit" className="btn w-[54px] shrink-0 p-0!" disabled={!text.trim() || pending} aria-label="إرسال">
+          <input className="inp m-0! flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={many ? t(`اكتب رسالتك عن ${firstName(s.fullName)}`, `Message about ${firstName(s.fullName)}`) : t("اكتب رسالتك", "Your message")} aria-label={t("رسالتك", "Your message")} maxLength={1000} />
+          <button type="submit" className="btn w-[54px] shrink-0 p-0!" disabled={!text.trim() || pending} aria-label={t("إرسال", "Send")}>
             <Icon name="إرسال" size={22} />
           </button>
         </form>

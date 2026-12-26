@@ -37,9 +37,10 @@ import {
 } from "lucide-react";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Chips } from "@/components/id/controls";
+import { bothLanguages } from "@/lib/id/english";
 import { circleVars, Head, Icon, ShamsaSmall, STATUS, STATUS_KEYS } from "@/components/id/ui";
 import { HeadTools } from "@/components/layout/head-tools";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { circleStyle, sortCircles, isMorning, circleTitle, fullCircle } from "@/lib/id/circles";
 import { hijriDate, hijriFull, hijriWeekday } from "@/lib/date";
 import { LottieLoader } from "@/components/ui/lottie-loader";
 
@@ -126,7 +127,7 @@ export function AttendanceClient({
   };
   const [allRows, setRows] = useState(initialRows);
   const rows = useMemo(
-    () => allRows.filter((r) => (!circleFilter || r.circleId === circleFilter) && (!groupFilter || r.groupId === groupFilter)),
+    () => allRows.filter((r) => (circleFilter ? r.circleId === circleFilter : !isMorning(r.circleName)) && (!groupFilter || r.groupId === groupFilter)),
     [allRows, circleFilter, groupFilter]
   );
 
@@ -459,7 +460,7 @@ export function AttendanceClient({
           value={circleFilter}
           onChange={(v) => applyLocalFilter(v, groupFilter)}
           items={[
-            ["", "كل الحلقات"] as const,
+            ["", circles.some((c) => isMorning(c.name)) ? "حلقات العصر" : "كل الحلقات"] as const,
             ...sortCircles(circles).map((c) => {
               const s = circleStyle(c.name);
               return [
@@ -475,9 +476,11 @@ export function AttendanceClient({
         <div className="wcard my-3">
           <div className="flex items-center justify-between gap-3">
             <b>{marked === rows.length && rows.length ? "اكتمل التحضير" : `حضّرت ${marked} من ${rows.length}`}</b>
-            <Link href="/admin/points?tab=rules" className="lnk">
-              نقاط الحضور
-            </Link>
+            {!isMorning(circles.find((c) => c.id === circleFilter)?.name) && (
+              <Link href="/admin/points?tab=rules" className="lnk">
+                نقاط الحضور
+              </Link>
+            )}
           </div>
           <div className="pbar mt-2">
             {STATUS_KEYS.map((k) => (stats[k] > 0 ? <i key={k} style={{ width: `${(stats[k] / Math.max(rows.length, 1)) * 100}%`, background: STATUS[k].fg }} /> : null))}
@@ -574,7 +577,8 @@ export function AttendanceClient({
 
       {live && summaryOpen && (
         <EndDayModal
-          rows={rows}
+          rows={rows.filter((r) => isMorning(r.circleName) === isMorning(circles.find((c) => c.id === circleFilter)?.name))}
+          morning={isMorning(circles.find((c) => c.id === circleFilter)?.name)}
           seasonId={seasonId}
           dayId={selectedDay?.id ?? null}
           onClose={() => setSummaryOpen(false)}
@@ -658,8 +662,11 @@ function EndDayModal({
   lateTemplate,
   dayLabel,
   dayDate,
+  morning,
 }: {
   rows: Row[];
+  /** الكشف المفتوح للحلقة الصباحية، فلا ينتهي معه يوم العصر */
+  morning: boolean;
   seasonId: string;
   dayId: string | null;
   onClose: () => void;
@@ -680,7 +687,7 @@ function EndDayModal({
   const end = async () => {
     if (!dayId) return;
     setEnding(true);
-    const r = await endDayForAllAction(dayId, [...sent]).catch(() => ({ error: "تعذّر إنهاء اليوم، تأكد من الاتصال", ended: 0, left: 0 }));
+    const r = await endDayForAllAction(dayId, [...sent], morning).catch(() => ({ error: "تعذّر إنهاء اليوم، تأكد من الاتصال", ended: 0, left: 0 }));
     setEnding(false);
     if (r.error) return void toast.error(r.error);
     if (!r.ended) return void toast.error("لم يكتمل تحضير أي حلقة بعد");
@@ -690,7 +697,7 @@ function EndDayModal({
   };
 
   const buildMessage = (r: Row, template: string) =>
-    fillTemplate(template, {
+    bothLanguages(r.circleName, r.status === "late" ? "late" : "absent", r.fullName, dayDate, fillTemplate(template, {
       name: r.fullName,
       program: programInfo.program_name,
       mosque: programInfo.mosque_name,
@@ -698,7 +705,7 @@ function EndDayModal({
       date: hijriDate(dayDate),
       day: dayLabel.split(" ")[0],
       circle: r.circleName ?? "",
-    } as WhatsappVariables);
+    } as WhatsappVariables));
 
   const targets = [...absentRows, ...lateRows];
 
@@ -708,7 +715,7 @@ function EndDayModal({
       studentId: r.studentId,
       phone: r.guardianPhone,
       message: buildMessage(r, r.status === "absent" ? absentTemplate : lateTemplate),
-      absence: r.status === "absent" ? { date: hijriFull(dayDate), circle: `حلقة ${(r.circleName ?? "").replace(/^\s*حلقة\s+/, "")}` } : undefined,
+      absence: r.status === "absent" ? { date: hijriFull(dayDate), circle: circleTitle(fullCircle(r.circleName)) } : undefined,
     }));
     const result = await bulkSendWhatsappAction(items);
     if (result.fallback) {

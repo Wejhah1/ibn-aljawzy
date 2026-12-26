@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { circleStyle, sortCircles } from "@/lib/id/circles";
+import { useActionState, useState } from "react";
+import { circleStyle, sortCircles, isMorning } from "@/lib/id/circles";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { StudentIdFields, StudentNameFields, convertDigitsOnInput } from "@/components/students/student-identity-fields";
 import { createStudentAction, type FormState } from "../actions";
@@ -14,22 +14,24 @@ interface Named {
 /** ما لا بد منه أولًا، والباقي مطوي */
 export function NewStudentForm({ currentSeason, circles, groups }: { currentSeason: Named | null; circles: Named[]; groups: Named[] }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createStudentAction, null);
+  const [circle, setCircle] = useState("");
+  const morning = isMorning(circles.find((c) => c.id === circle)?.name);
   return (
     <form action={formAction} className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <div className="wcard space-y-(--space-4)">
         <StudentNameFields autoFocus />
         <div>
           <Label htmlFor="guardian_phone">جوال ولي الأمر</Label>
-          <Input id="guardian_phone" name="guardian_phone" required dir="ltr" inputMode="tel" placeholder="05xxxxxxxx" onInput={convertDigitsOnInput} />
+          <Input id="guardian_phone" name="guardian_phone" required={!morning} dir="ltr" inputMode="tel" placeholder="05xxxxxxxx" onInput={convertDigitsOnInput} />
           <p className="mt-1 text-[13px]" style={{ color: "var(--soft)" }}>
-            به يدخل والده إلى البوابة.
+            {morning ? "اختياري في الحلقة الصباحية. إن كتبته دخل والده إلى البوابة، وهي بالعربية والإنجليزية." : "به يدخل والده إلى البوابة."}
           </p>
         </div>
         {currentSeason && (
           <div>
             <input type="hidden" name="season_id" value={currentSeason.id} />
             <Label htmlFor="circle_id">الحلقة</Label>
-            <Select id="circle_id" name="circle_id">
+            <Select id="circle_id" name="circle_id" value={circle} onChange={(e) => setCircle(e.target.value)}>
               <option value="">بلا حلقة الآن</option>
               {sortCircles(circles).map((c) => (
                 <option key={c.id} value={c.id}>

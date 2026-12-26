@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { circleStyle, fullCircle } from "@/lib/id/circles";
+import { circleStyle, fullCircle, circleTitle } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { buildWaMeLink } from "@/lib/whatsapp";
 import { Arch, circleVars, Go, Icon, Pattern, Row, Shamsa, Sq } from "@/components/id/ui";
@@ -196,7 +196,7 @@ export function CirclesPageClient({
               ))}
             {view === "remote" && circle && (
               <Ask
-                title={`فتح الدراسة عن بعد لحلقة ${s.short}؟`}
+                title={`فتح الدراسة عن بعد في ${circleTitle(s.short)}؟`}
                 text="يظهر رابط الاجتماع لأولياء أمور طلابها، ويصلهم إشعار الآن."
                 yes="افتحها"
                 pending={pending}

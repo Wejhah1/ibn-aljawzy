@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
 import { randomUUID } from "node:crypto";
-import { insertMajd, majdFor, majdRows } from "@/lib/trial-student";
+import { asked, insertMajd, majdFor, majdRows, type PersonRows } from "@/lib/trial-student";
+import { morningAttendance, morningDocs, morningPeople } from "@/lib/trial-morning";
+import { isMorning } from "@/lib/id/circles";
 import { MAJD } from "@/lib/trial-id";
 
 /**
@@ -80,17 +82,36 @@ const raw = async (query: string): Promise<Row[]> => {
   const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/${query}`, { cache: "no-store", headers: { apikey: key, Authorization: `Bearer ${key}` } });
   return r.ok ? r.json() : [];
 };
-/** الطالب الوهمي، ويظهر بعد كتابة جوال التجربة */
-const getMajd = cache(async () => {
+/** الطلاب الوهميون: مجد، ويظهر بعد كتابة جوال التجربة، وحلقة الصباح ما دام المجمع لم ينشئ حلقته */
+const getPeople = cache(async () => {
   // في القسم نفسه صف آخر لمفتاح الرسائل النصية، بلا جوال
   const phone = (await readStore(TRIAL_WA)).find((r) => r.phone)?.phone;
-  if (typeof phone !== "string") return null;
   const [season, circles] = await Promise.all([raw("seasons?status=eq.current&select=*&limit=1"), raw("circles?is_active=eq.true&select=*")]);
-  if (!season[0]) return null;
+  if (!season[0]) return { majd: null, morning: [] as PersonRows[], season: null };
   const mine = circles.filter((c) => !c.season_id || c.season_id === season[0].id);
   const circle = mine.find((c) => String(c.name).includes("باز")) ?? mine[0] ?? null;
-  return majdRows(phone, season[0], circle);
+  return {
+    majd: typeof phone === "string" ? majdRows(phone, season[0], circle) : null,
+    morning: mine.some((c) => isMorning(String(c.name))) ? [] : morningPeople(typeof phone === "string" ? phone : "", season[0], mine[0] ?? {}),
+    season: season[0],
+  };
 });
+/** أيام الدراسة الماضية، لحضور حلقة الصباح الوهمية وتسميعها */
+const pastDays = cache(async (season: string) =>
+  (await raw(`program_days?season_id=eq.${season}&is_holiday=eq.false&day_date=lt.${new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)}&select=id,day_date&order=day_date.desc&limit=30`)).reverse() as { id: string; day_date: string }[]
+);
+/** سجلات الطلاب الوهميين التي يطلبها الاستعلام */
+async function morningRows(table: string, url: URL): Promise<Row[]> {
+  const category = url.searchParams.get("category") ?? "";
+  const kind = category.match(/^eq\.trial:site:(tasmee|plan|makeup|student_extra)$/)?.[1];
+  if (table !== "attendance_records" && table !== "circles" && !kind) return [];
+  const { morning, season } = await getPeople();
+  if (!morning.length || !season) return [];
+  if (table === "circles") return [morning[0].student_season_enrollments.circles as Row];
+  const days = await pastDays(String(season.id));
+  if (!kind) return morningAttendance(days, season);
+  return morningDocs(kind, days).map((d) => ({ ...d, category: category.slice(3), updated_at: `${days.at(-1)?.day_date}T05:00:00Z` }));
+}
 
 /** نقاط أولية للتجربة فقط: ثابتة لكل طالب، حتى تظهر الصدارة والمستويات قبل أن تُمنح أول نقطة */
 function sample(id: string) {
@@ -201,13 +222,17 @@ async function overlay(url: URL, res: Response, accept = ""): Promise<Response> 
   const table = url.pathname.split("/rest/v1/")[1];
   const enrolled = table === "student_season_enrollments";
   const people = table === "students" || enrolled;
-  const majd = people || table === "rpc/public_leaderboard" ? await getMajd() : null;
-  const extra = majd && people ? majdFor(majd, table, url) : null;
-  if (extra && accept.includes("pgrst.object") && res.status === 406) res = json(extra);
+  const who = people || table === "rpc/public_leaderboard" ? await getPeople() : null;
+  const majd = who?.majd;
+  const docs = table === "app_settings" || table === "circles";
+  const extras = (docs ? (await morningRows(table, url)).map((r) => asked(r, url)) : people ? [majd, ...who!.morning].map((p) => p && majdFor(p, table, url)) : []).filter((r) => r !== null && r !== undefined);
+  if (extras.length && accept.includes("pgrst.object") && res.status === 406) res = json(extras[0]);
   else if (!res.ok) return res;
-  else if (extra) {
+  else if (extras.length) {
     const list = await res.json();
-    res = json(Array.isArray(list) ? insertMajd(list, extra, url) : list, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
+    // ما كتبه المجرّب يغلب المثال
+    const add = Array.isArray(list) && docs ? extras.filter((x) => !("key" in x ? list.some((r: Row) => r.key === x.key) : list.length && url.searchParams.has("key"))) : extras;
+    res = json(Array.isArray(list) ? add.reduce((l: Row[], x) => insertMajd(l, x, url), list) : list, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
   }
   if (table === "parent_notes") {
     const rows = await res.json();
@@ -239,7 +264,9 @@ async function overlay(url: URL, res: Response, accept = ""): Promise<Response> 
   if (table === "attendance_records") {
     const rows = data as Row[];
     if (!Array.isArray(rows)) return json(data, 200, keep);
-    const mine = (await readStore(ATT)).filter((r) => allows(url, "student_id", r.student_id) && allows(url, "program_day_id", r.program_day_id));
+    const stored = await readStore(ATT);
+    const marked = new Set(stored.map((r) => `${r.program_day_id}:${r.student_id}`));
+    const mine = [...stored, ...(await morningRows(table, url)).filter((r) => !marked.has(String(r.id)) && allows(url, "season_id", r.season_id))].filter((r) => allows(url, "student_id", r.student_id) && allows(url, "program_day_id", r.program_day_id));
     const select = url.searchParams.get("select") ?? "*";
     // استعلام لا يذكر اليوم والطالب لا يمكن تركيب التجربة عليه
     if (!mine.length || (select !== "*" && !(select.includes("student_id") || url.searchParams.get("student_id")?.startsWith("eq."))) ) return json(rows, 200, keep);

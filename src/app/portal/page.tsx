@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { todayRiyadh } from "@/lib/date";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,6 +10,8 @@ import { owedText, rangeText, type Heard } from "@/lib/plan";
 import { getPlans } from "@/lib/plan-data";
 
 import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
+import { rangeEn } from "@/lib/id/english";
+import { LANG_COOKIE, langOf } from "@/lib/lang";
 import { getLeaders } from "@/lib/leaders";
 import { getOpenDays } from "@/lib/days";
 import { getProgramInfo } from "@/lib/settings";
@@ -19,6 +21,7 @@ import { listWaNotes } from "@/lib/whatsapp-inbox";
 import { TrialStrip } from "@/components/layout/trial-strip";
 import { PortalClient } from "./portal-client";
 
+const rangeE = (x?: Heard) => (x?.f && x.t ? rangeEn(x.f, x.t) : "");
 const range = (x?: Heard) => (x?.f && x.t ? rangeText(x.f, x.t) : "");
 
 export default async function ParentPortalPage() {
@@ -147,9 +150,10 @@ export default async function ParentPortalPage() {
       attendanceRate,
       rank: leaders.all.findIndex((l) => l.id === s.id) + 1,
       juz: extras[k]?.juz ?? null,
+      owe: { h: owes[k]?.h ?? 0, m: owes[k]?.m ?? 0 },
       owed: owedText(owes[k]?.h ?? 0, owes[k]?.m ?? 0),
       examScore: results[k] ? totalScore(results[k]) : null,
-      tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by, hr: range(d.value.hx), mr: range(d.value.mx) })).reverse(),
+      tasmee: tasmee[k].map((d) => ({ date: d.key.slice(0, 10), h: d.value.h, m: d.value.m, by: d.value.by, hr: range(d.value.hx), mr: range(d.value.mx), hrEn: rangeE(d.value.hx), mrEn: rangeE(d.value.mx) })).reverse(),
       onLeave: leaves.some((l) => l.key.endsWith(s.id)),
       recentDays: lastDays.map((d) => ({ date: d.day_date, status: statusByDay.get(d.id) ?? null })),
       achievements: (achievements ?? [])
@@ -178,6 +182,7 @@ export default async function ParentPortalPage() {
       <TrialStrip />
       <PortalClient
         students={studentsData}
+        lang={langOf(cookieStore.get(LANG_COOKIE)?.value, (await headers()).get("accept-language"))}
         live={live}
         today={days?.today ?? null}
         next={days?.next ?? null}

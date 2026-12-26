@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { circleStyle } from "@/lib/id/circles";
+import { circleStyle, circleTitle } from "@/lib/id/circles";
 import { nStudents } from "@/lib/id/words";
 import { Arch, Go, Head, Icon, Row, Section, Shamsa, ShamsaSmall, Sq } from "@/components/id/ui";
 import { Chips, Sheet } from "@/components/id/controls";
@@ -172,7 +172,7 @@ export function ExamClient({ exam, days, circles, results: initial }: Props) {
                 {circles
                   .filter((c) => c.done)
                   .map((c) => (
-                    <Row key={c.id} start={<ShamsaSmall i={circleStyle(c.name).i} w={42} />} title={`حلقة ${circleStyle(c.name).short}`} sub={`اختُبر ${c.done}`} href={`/admin/reports/view?scope=circle&id=${c.id}&kind=exam`} end={<Go />} />
+                    <Row key={c.id} start={<ShamsaSmall i={circleStyle(c.name).i} w={42} />} title={circleTitle(circleStyle(c.name).short)} sub={`اختُبر ${c.done}`} href={`/admin/reports/view?scope=circle&id=${c.id}&kind=exam`} end={<Go />} />
                   ))}
               </div>
             </Section>

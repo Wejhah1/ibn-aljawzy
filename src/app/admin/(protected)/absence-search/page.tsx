@@ -5,7 +5,7 @@ import { getAbsences } from "@/lib/days";
 import { hijriFull } from "@/lib/date";
 import { nDays } from "@/lib/id/words";
 import { getRoster, getSeason, type RosterStudent } from "@/lib/roster";
-import { circleStyle } from "@/lib/id/circles";
+import { circleStyle, circleTitle } from "@/lib/id/circles";
 
 export default async function AbsenceSearchPage({
   searchParams,
@@ -98,7 +98,7 @@ export default async function AbsenceSearchPage({
             {often.length ? (
               <div className="list">
                 {often.map((s) => (
-                  <Row key={s.id} href={`/admin/absence-search?id=${s.id}`} start={<Sq icon="غائب" fg="var(--red)" bg="var(--redl)" />} title={s.name} sub={s.circle ? `حلقة ${circleStyle(s.circle).short}` : "بلا حلقة"} end={<b style={{ color: "var(--red)" }}>{nDays(s.missed)}</b>} />
+                  <Row key={s.id} href={`/admin/absence-search?id=${s.id}`} start={<Sq icon="غائب" fg="var(--red)" bg="var(--redl)" />} title={s.name} sub={s.circle ? circleTitle(circleStyle(s.circle).short) : "بلا حلقة"} end={<b style={{ color: "var(--red)" }}>{nDays(s.missed)}</b>} />
                 ))}
               </div>
             ) : (

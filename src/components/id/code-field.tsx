@@ -23,7 +23,7 @@ export function CodeField({ value, onChange }: { value: string; onChange: (v: st
 }
 
 /** يعمل بعد دقيقة من آخر إرسال، أو فورًا إن لم يُرسل شيء (wait=false). يُعاد تركيبه بمفتاح جديد بعد كل إرسال ليبدأ العد. */
-export function Resend({ busy, wait = true, onClick }: { busy: boolean; wait?: boolean; onClick: () => void }) {
+export function Resend({ busy, wait = true, onClick, en }: { en?: boolean; busy: boolean; wait?: boolean; onClick: () => void }) {
   const [left, setLeft] = useState(wait ? 60 : 0);
   useEffect(() => {
     const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
@@ -31,7 +31,7 @@ export function Resend({ busy, wait = true, onClick }: { busy: boolean; wait?: b
   }, []);
   return (
     <button type="button" className="lnk min-h-11" disabled={busy || left > 0} onClick={onClick}>
-      {left ? `أعد الإرسال بعد ${left} ثانية` : wait ? "أعد إرسال الرمز" : "أرسل الرمز"}
+      {en ? (left ? `Send again in ${left}s` : wait ? "Send the code again" : "Send the code") : left ? `أعد الإرسال بعد ${left} ثانية` : wait ? "أعد إرسال الرمز" : "أرسل الرمز"}
     </button>
   );
 }

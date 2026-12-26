@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { Application } from "@/lib/registration";
 import { CLOSE } from "@/lib/registration-options";
-import { circleStyle, fullCircle } from "@/lib/id/circles";
+import { circleStyle, fullCircle, circleTitle } from "@/lib/id/circles";
 import { count, firstName, shortName } from "@/lib/id/words";
 import { hijriDateTime } from "@/lib/date";
 import { buildWaMeLink } from "@/lib/whatsapp";
@@ -171,7 +171,7 @@ export function RegistrationClient({ circles, open, apps, trial }: Props) {
                       {a.wants && (
                         <span className="mt-2 flex items-center gap-2 font-bold" style={{ color: circleStyle(a.wants.name).color }}>
                           <ShamsaSmall i={circleStyle(a.wants.name).i} w={28} />
-                          يريد حلقة {circleStyle(a.wants.name).short}
+                          يريد {circleTitle(circleStyle(a.wants.name).short)}
                         </span>
                       )}
                       <div className="mt-3 flex gap-2.5">
@@ -206,7 +206,7 @@ export function RegistrationClient({ circles, open, apps, trial }: Props) {
                           href={buildWaMeLink(
                             a.phone,
                             a.status === "accepted"
-                              ? `السلام عليكم. قُبل ${firstName(a.name)} في حلقة ${fullCircle(a.circle)} بمجمع الطرباق القرآني. ننتظره بعد صلاة العصر بإذن الله.`
+                              ? `السلام عليكم. قُبل ${firstName(a.name)} في ${circleTitle(fullCircle(a.circle))} بمجمع الطرباق القرآني. ننتظره بعد صلاة العصر بإذن الله.`
                               : `السلام عليكم. نشكر لكم رغبتكم في تسجيل ${firstName(a.name)} في مجمع الطرباق القرآني. اكتمل العدد هذه المرة، ونسعد به في التسجيل القادم بإذن الله.`
                           )}
                         >
@@ -231,7 +231,7 @@ export function RegistrationClient({ circles, open, apps, trial }: Props) {
       {accept && (
         <Sheet label="قبول الطالب" onClose={() => setAccept(null)}>
           <b className="text-[22px]">في أي حلقة {firstName(accept.name)}؟</b>
-          {accept.wants && <p className="mt-1">اختار ولي أمره حلقة {circleStyle(accept.wants.name).short}.</p>}
+          {accept.wants && <p className="mt-1">اختار ولي أمره {circleTitle(circleStyle(accept.wants.name).short)}.</p>}
           <div className="tiles mt-3">
             {circles.map((c) => (
               <button key={c.id} type="button" className="tile" disabled={pending} style={wanted(accept, c) ? { background: circleStyle(c.name).tint, boxShadow: `inset 0 0 0 2.5px ${circleStyle(c.name).color}` } : undefined} onClick={() => run(() => acceptApplicationAction(accept.key, c.id), trial ? "قُبل في التجربة، ولم يُضف طالب حقيقي" : `أُضيف ${firstName(accept.name)} إلى الحلقة`, () => setAccept(null))}>

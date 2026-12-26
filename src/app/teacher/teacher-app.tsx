@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { circleStyle, fullCircle } from "@/lib/id/circles";
+import { circleStyle, fullCircle, circleTitle, isMorning } from "@/lib/id/circles";
 import { count, firstName, nPoints, nStudents, shortName } from "@/lib/id/words";
 import { FAIL, RATES } from "@/lib/tasmee";
 import { effect, nPages, PARTS, rangeText, type Heard, type Part, type PartIn, type Plan } from "@/lib/plan";
@@ -29,6 +29,7 @@ interface Student {
   exam: ExamResult | null;
   /** المواظبة من 15 كما في سجل الحضور */
   mwz: number;
+  /** فارغة لمن لا جوال لأهله */
   message: string;
 }
 type View = "home" | "att" | "tas" | "rate" | "saved" | "end" | "wait" | "fin" | "tests" | "t" | "tres";
@@ -246,7 +247,7 @@ export function TeacherApp({
   };
 
   /* ---------- إنهاء اليوم ---------- */
-  const away = S.filter((s) => s.status === "absent" && !ended?.sent.includes(s.id));
+  const away = S.filter((s) => s.status === "absent" && s.message && !ended?.sent.includes(s.id));
   const finish = useCallback(async () => {
     setBusy(true);
     const res = await endDayAction(day.id, circle.id).catch(() => ({ error: "network", mode: "manual" as const, n: 0, links: [] }));
@@ -318,7 +319,7 @@ export function TeacherApp({
         const tested = here.filter((s) => s.exam).length;
         return (
           <>
-            <Head title={circle.teacher ? `أهلًا ${first(circle.teacher)}` : "أهلًا بك"} sub={`حلقة ${fullCircle(circle.name)}، ${day.label}`} i={style.i} round back={back ?? undefined} actions={exit} />
+            <Head title={circle.teacher ? `أهلًا ${first(circle.teacher)}` : "أهلًا بك"} sub={`${circleTitle(fullCircle(circle.name))}، ${day.label}`} i={style.i} round back={back ?? undefined} actions={exit} />
             <main className="pad mx-auto grid w-full max-w-[640px] content-start gap-3">
               {day.past && <p className="note">أنت تفتح يومًا سابقًا، وما تسجّله يُحفظ عليه.</p>}
               {ended && (
@@ -460,7 +461,7 @@ export function TeacherApp({
       }
       case "saved": {
         const r = x.rate ?? { h: null, m: null };
-        const won = tasmeePoints(rules, r).reduce((a, p) => a + p.points, 0);
+        const won = isMorning(circle.name) ? 0 : tasmeePoints(rules, r).reduce((a, p) => a + p.points, 0);
         const next = PARTS.filter((k) => after(k) > 0);
         return full(
           <Icon name="صح" size={84} />,
@@ -545,8 +546,9 @@ export function TeacherApp({
                       {away.map((s) => (
                         <div key={s.id} className="wcard">
                           <b>إلى والد {first(s.name)}</b>
-                          <br />
-                          {s.message}
+                          <span className="block whitespace-pre-line" style={{ unicodeBidi: "plaintext" }}>
+                            {s.message}
+                          </span>
                         </div>
                       ))}
                     </>
@@ -554,7 +556,7 @@ export function TeacherApp({
                     <div className="big sg">
                       <Icon name="تكريم" size={42} />
                       <span>
-                        <b>لم يغب أحد بلا عذر</b>لا رسائل اليوم
+                        <b>{S.some((s) => s.status === "absent") ? "لا جوال لأهل من غاب" : "لم يغب أحد بلا عذر"}</b>لا رسائل اليوم
                       </span>
                     </div>
                   )}

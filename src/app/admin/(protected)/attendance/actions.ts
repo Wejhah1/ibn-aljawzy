@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
 import { listDocs, putDocs } from "@/lib/docs";
 import { getRoster, getSeason, seasonClosed } from "@/lib/roster";
+import { isMorning } from "@/lib/id/circles";
 import { cleanPoints } from "@/lib/points";
 import { getTeacherCircle, supervisorsOnly } from "@/lib/teacher";
 import type { DayEnd } from "@/app/teacher/actions";
@@ -200,7 +201,7 @@ export async function bulkSendWhatsappAction(items: BulkWhatsappItem[]): Promise
 }
 
 /** إنهاء اليوم من الإدارة: تنتهي كل حلقة اكتمل تحضيرها، ويُحفظ من أُرسلت رسالته حتى لا تتكرر من شاشة المعلم */
-export async function endDayForAllAction(dayId: string, sentIds: string[]): Promise<{ error?: string; ended: number; left: number }> {
+export async function endDayForAllAction(dayId: string, sentIds: string[], morning = false): Promise<{ error?: string; ended: number; left: number }> {
   const none = { ended: 0, left: 0 };
   try {
     const db = await createClient();
@@ -215,11 +216,12 @@ export async function endDayForAllAction(dayId: string, sentIds: string[]): Prom
     ]);
     if (season?.ended) return { ...none, error: "انتهى الموسم" };
     if (!day || !season || day.day_date > todayRiyadh()) return { ...none, error: "اليوم غير صالح" };
-    const [roster, { data: att }, before] = await Promise.all([
+    const [everyone, { data: att }, before] = await Promise.all([
       getRoster(db, season.id, mine ?? undefined),
       db.from("attendance_records").select("student_id, program_day_id, status").eq("program_day_id", dayId),
       listDocs<DayEnd>(db, "day_end", { prefix: `${day.day_date}:` }),
     ]);
+    const roster = everyone.filter((s) => isMorning(s.circle) === morning);
     const status = new Map((att ?? []).map((a) => [a.student_id, a.status]));
     const circles = [...new Set(roster.flatMap((s) => (s.circleId ? [s.circleId] : [])))];
     const done = circles.filter((c) => roster.every((s) => s.circleId !== c || status.has(s.id)));
