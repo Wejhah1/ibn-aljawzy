@@ -60,7 +60,7 @@ export async function saveSmsKey(key: string) {
     // مفتاح صحيح ينتظر اعتماد التطبيق يُحفظ، وتبقى الصفحة تذكّر بالسبب
     if (p.text && p.code !== "account_not_active") throw new Error(p.text);
   } else await call(key, "balance").catch((e) => {
-    throw e instanceof SmsError && e.message.includes("مفتاح") ? e : new Error("تعذّر الاتصال بـ Authentica، جرّب مرة أخرى");
+    throw e instanceof SmsError && e.message.includes("مفتاح") ? new Error("هذا ليس مفتاحًا صحيحًا. مفتاح توكيد يبدأ بـ tk_") : new Error("تعذّر الاتصال بـ Authentica، جرّب مرة أخرى");
   });
   await putDoc(createAdminClient(), "whatsapp", "sms", { key: seal(key) });
 }
