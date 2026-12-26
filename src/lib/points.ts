@@ -13,17 +13,27 @@ export interface PointRules {
   on: boolean;
   /** أتمّ ما عليه من الحفظ في منهجه */
   hifz: number;
-  /** كل وجه حفظ زاده على منهجه وتعويضه */
-  hifzMore: number;
+  /** كل نصف وجه حفظ زاده على منهجه وتعويضه، بحسب منهجه: دون الوجه، ومن وجه إلى أقل من وجهين، ووجهان فأكثر */
+  more0: number;
+  more1: number;
+  more2: number;
+  /** أكثر ما يُحسب من أنصاف الأوجه الزائدة في اليوم */
+  moreMax: number;
   /** «لم يحفظ» في الحفظ */
   hifzFail: number;
   /** زيادة لمن أخذ «ممتاز» في الحفظ */
   best: number;
   murajaa: number;
-  murajaaMore: number;
+  /** كل وجه مراجعة كامل زاده، وأكثر ما يُحسب منه في اليوم */
+  mMore: number;
+  mMoreMax: number;
   murajaaFail: number;
 }
-export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, hifzMore: 0, hifzFail: 0, best: 5, murajaa: 5, murajaaMore: 0, murajaaFail: 0 };
+export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, more0: 1, more1: 2, more2: 3, moreMax: 3, hifzFail: 0, best: 5, murajaa: 5, mMore: 1, mMoreMax: 3, murajaaFail: 0 };
+/** قيم الزائد وحدوده لا تكون خصمًا */
+export const NOT_MINUS: readonly (keyof PointRules)[] = ["more0", "more1", "more2", "moreMax", "mMore", "mMoreMax"];
+/** قيمة نصف الوجه الزائد ترتفع مع منهج الطالب، فالزيادة أصعب على صاحب المنهج الكبير */
+export const moreValue = (r: PointRules, plan: number) => (plan < 1 ? r.more0 : plan < 2 ? r.more1 : r.more2);
 
 /** بند يمنحه المشرفون بأيديهم، للقائمة المعلّقة: النص وقيمته */
 export interface ManualPoint {
@@ -60,7 +70,7 @@ export function tasmeePoints(rules: PointRules, t: Pick<Tasmee, "h" | "m" | "hx"
   for (const k of ["h", "m"] as const) {
     const r = t[k];
     if (r == null) continue;
-    const [name, full, more, fail] = k === "h" ? ["الحفظ", rules.hifz, rules.hifzMore, rules.hifzFail] as const : ["المراجعة", rules.murajaa, rules.murajaaMore, rules.murajaaFail] as const;
+    const [name, full, fail] = k === "h" ? (["الحفظ", rules.hifz, rules.hifzFail] as const) : (["المراجعة", rules.murajaa, rules.murajaaFail] as const);
     if (r === FAIL) {
       add(`${k}f`, fail, k === "h" ? "لم يحفظ درسه" : "لم يحفظ مراجعته");
       continue;
@@ -70,8 +80,7 @@ export function tasmeePoints(rules: PointRules, t: Pick<Tasmee, "h" | "m" | "hx"
     if (e && n !== null && e.p < n) continue;
     if (!e || n !== 0) add(k, full, `أتمّ ${name}`);
     const extra = e && n !== null ? Math.max(0, e.p - n - e.o) : 0;
-    // نصف الوجه بنصف نقاطه، والكسر يُسقط
-    if (extra) add(`${k}x`, Math.trunc(extra * more), `زاد ${nPages(extra)} في ${name}`);
+    if (extra) add(`${k}x`, k === "h" ? Math.min(extra * 2, rules.moreMax) * moreValue(rules, n!) : Math.min(Math.floor(extra), rules.mMoreMax) * rules.mMore, `زاد ${nPages(extra)} في ${name}`);
     if (k === "h" && r === 0) add("b", rules.best, "تسميع ممتاز");
   }
   return out;

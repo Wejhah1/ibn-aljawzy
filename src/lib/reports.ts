@@ -4,16 +4,16 @@ import type { Database } from "@/lib/supabase/types";
 import { getDoc, listDocs } from "@/lib/docs";
 import { getAttendance, getStudyDays, type Day } from "@/lib/days";
 import { getCircles, getRoster, getSeason, type RosterStudent } from "@/lib/roster";
-import { hijriShort, todayRiyadh } from "@/lib/date";
-import { hifzScore, totalScore, type Exam, type ExamResult } from "@/lib/exam";
-import { FAIL, rateOfScore, RATES, SCORE, type StudentExtra, type Tasmee } from "@/lib/tasmee";
+import { hijriFull, hijriShort, todayRiyadh } from "@/lib/date";
+import { gradeOf, hifzScore, totalScore, type Exam, type ExamResult } from "@/lib/exam";
+import { FAIL, rateOfScore, SCORE, type StudentExtra, type Tasmee } from "@/lib/tasmee";
 import { nPages, PART_NAME, PARTS, rangeText, type Part } from "@/lib/plan";
 import { getPlans } from "@/lib/plan-data";
 import type { Pos } from "@/lib/id/mushaf";
-import { surahName } from "@/lib/id/surahs";
 import { circleRef, sortCircles } from "@/lib/id/circles";
-import { count, fmt, nDays, nDaysA, nStudents, shortName } from "@/lib/id/words";
-import { allReport, circleReport, studentReport, type Recite, type AllReport, type CircleRow, type DayMark, type Point } from "@/lib/id/report-boards";
+import { count, fmt, nDaysA, nStudents, shortName } from "@/lib/id/words";
+import { allReport, circleReport, circleTasmeeReport, type AllReport, type CirclePart, type CircleRow, type CircleTasmeeRow, type DayMark } from "@/lib/id/report-boards";
+import { examReport, monthReport, weekReport, type Heard1 } from "@/lib/id/student-boards";
 import type { Board } from "@/lib/id/boards";
 
 type Db = SupabaseClient<Database>;
@@ -126,43 +126,25 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     const upto = past.filter((d) => d.date <= exam.date).slice(-20);
     const att = await attendanceOf(db, upto, ids);
     const marks = (s: string) => upto.map((d) => att.get(`${d.date}:${s}`) ?? null);
-    const label = `الاختبار الشهري، ${monthName(exam.date)}`;
+    const label = `${o.scope === "student" ? "نتيجة الاختبار" : "الاختبار الشهري"}، ${monthName(exam.date)}`;
     const base = { prev: null, next: null, title: label };
     if (o.scope === "student") {
       const s = roster[0];
       const r = res.get(s.id);
       if (!r) return null;
-      const extra = await getDoc<StudentExtra>(db, "student_extra", s.id);
       const t = totalScore(r);
-      const q = r.q.map(([a, b]) => Math.max(0, 10 - a - b * 0.5));
-      const m = marks(s.id);
       return {
         ...base,
-        board: studentReport({
-          kind: label,
+        board: examReport({
           name: s.name,
           circle: circleRef(s.circle),
-          teacher: teacher(s.circleId),
-          juz: extra?.juz ?? null,
-          attendancePct: rate(m),
-          pctLabel: "حضوره قبل الاختبار",
-          title: `درجته ${t} من 100`,
-          text: `اختُبر من ${surahName(r.from[0])} ${r.from[1]} إلى ${surahName(r.to[0])} ${r.to[1]}.`,
-          bar: t,
-          barsTitle: "درجاته في كل جانب",
-          bars: ([["الحفظ", hifzScore(r.q), 50], ["التجويد", r.tajweed, 20], ["السلوك", r.behaviour, 15], ["المواظبة", r.attendance, 15]] as const).map(([n, v, x]) => [String(v), v / x, `${n} من ${x}`]),
-          calTitle: `حضر ${nDaysA(m.filter(attended).length)} من ${m.filter(Boolean).length}`,
-          days: calendarCells(upto, (d) => att.get(`${d.date}:${s.id}`) ?? null),
-          calNote: absenceNote(m),
-          lineTitle: "أسئلة الحفظ، كل سؤال من 10",
-          line: q.map((v, i) => [String(v), `السؤال ${i + 1}`, v]),
-          lo: Math.min(...q, 9),
-          hi: 10,
-          points: s.points,
-          gained: 0,
-          gainedLabel: "",
-          summary: t >= 90 ? "درجة ممتازة، ما شاء الله. بارك الله فيه ونفع به." : t >= 75 ? "درجة طيبة. قليل من المراجعة كل يوم يرفعها في الاختبار القادم بإذن الله." : "يحتاج إلى مراجعة ما حفظ قبل أن يزيد. خمس دقائق كل يوم تصنع فرقًا كبيرًا.",
-          note: `يوم الاختبار ${hijriShort(exam.date)}`,
+          month: `شهر ${monthName(exam.date)}`,
+          date: hijriFull(exam.date),
+          total: t,
+          grade: gradeOf(t),
+          range: rangeText(r.from, r.to),
+          parts: [["الحفظ", hifzScore(r.q), 50], ["التجويد", r.tajweed, 20], ["السلوك", r.behaviour, 15], ["المواظبة", r.attendance, 15]],
+          q: r.q,
         }),
       };
     }
@@ -240,103 +222,106 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
   const nav = { prev: p.prev, next: p.next, title };
   const weeks = weeksOf(days);
 
+  const owe = (id: string) => plans.owe(id);
+  /** ما سمّعه في أيام: أوجهه، ومعدل تقديره. ما لم يحفظه لا يُحسب مما سمّعه، فهو في التعويض. */
+  const partOf = (L: Day[], id: string, k: Part): CirclePart => {
+    const v = L.flatMap((d) => T.get(`${d.date}:${id}`) ?? []).filter((t) => t[k] !== null);
+    return { pages: v.reduce((n, t) => n + (t[k] === FAIL ? 0 : ((k === "h" ? t.hx : t.mx)?.p ?? 0)), 0), rate: v.length ? rateOfScore(avg(v.map((t) => SCORE[t[k]!]))) : null };
+  };
+
   if (o.scope === "student") {
     const s = roster[0];
-    const extra = await getDoc<StudentExtra>(db, "student_extra", s.id);
     const M = days.map((d) => mark(d, s.id));
-    const seasonMarks = past.map((d) => mark(d, s.id));
     const came = M.filter(attended).length;
     const known = M.filter(Boolean).length;
-    const best = days.filter((d) => hOf(d, s.id) === 0).length;
-    const heard = days.filter((d) => hOf(d, s.id) !== null).length;
-    const line: Point[] = week
-      ? days.flatMap((d) => {
-          const v = mOf(d, s.id);
-          return v === null ? [] : [[RATES[v], dayName(d.date), SCORE[v]] as Point];
-        })
-      : weeks.flatMap((w, i) => {
-          const v = scores(w, s.id);
-          return v.length ? [[String(avg(v)), nth[i], avg(v)] as Point] : [];
-        });
-    const mean = avg(scores(days, s.id));
-    const recite = reciteOf(days, weeks, week, (d) => T.get(`${d.date}:${s.id}`), plans.owe(s.id));
+    const H = partOf(days, s.id, "h");
+    const R = partOf(days, s.id, "m");
+    const gained = points.get(s.id) ?? 0;
+    const heardText = (p: CirclePart) => (p.pages ? nPages(p.pages) : p.rate === null ? "لم يسمّع" : "سمّع");
+    const numbers = (away: string): [string, string][] => [[known ? `${came} من ${known}` : "لم يُسجّل", away], [heardText(H), "الحفظ"], [heardText(R), "المراجعة"], [fmt(gained), week ? "نقاط الأسبوع" : "نقاط الشهر"]];
+    const shared = { name: s.name, circle: circleRef(s.circle), owed: owe(s.id).h + owe(s.id).m || plans.saved(s.id) ? owe(s.id) : null, points: s.points };
+    if (week) {
+      const heard = (d: Day, k: Part): Heard1 | null => {
+        const t = T.get(`${d.date}:${s.id}`);
+        const r = t?.[k] ?? null;
+        if (r === null) return null;
+        const x = k === "h" ? t?.hx : t?.mx;
+        return { rate: r, pages: x ? x.p : null, plan: x?.n ?? null, range: x?.f && x.t ? rangeText(x.f, x.t) : "" };
+      };
+      const today = todayRiyadh();
+      // بقية أيام الأسبوع الجاري تظهر، ليعرف الأهل ما بقي منه
+      const all7 = all.filter((d) => weekStart(d.date) === weekStart(from));
+      return {
+        ...nav,
+        board: weekReport({
+          ...shared,
+          period: p.label,
+          numbers: numbers("أيام الحضور"),
+          days: all7.map((d) => ({ name: dayName(d.date), date: hijriShort(d.date), mark: mark(d, s.id), coming: d.date > today, h: heard(d, "h"), m: heard(d, "m") })),
+        }),
+      };
+    }
+    const extra = await getDoc<StudentExtra>(db, "student_extra", s.id);
+    const spots = (k: Part) => days.flatMap((d) => { const t = T.get(`${d.date}:${s.id}`); const x = k === "h" ? t?.hx : t?.mx; return x?.f && x.t && t![k] !== FAIL ? [[x.f, x.t] as [Pos, Pos]] : []; });
+    const rates = Array<number>(SCORE.length).fill(0);
+    for (const d of days) for (const r of [hOf(d, s.id), mOf(d, s.id)]) if (r !== null) rates[r]++;
     return {
       ...nav,
-      board: studentReport({
-        kind: title,
-        name: s.name,
-        circle: circleRef(s.circle),
-        teacher: teacher(s.circleId),
+      board: monthReport({
+        ...shared,
+        period: p.label,
         juz: extra?.juz ?? null,
-        attendancePct: rate(seasonMarks),
-        title: known ? `حضر ${nDaysA(came)} من ${known}` : "لم يُسجَّل حضور بعد",
-        text: heard ? (best ? `أخذ «ممتاز» في الحفظ ${count(best, "مرة واحدة", "مرتين", "مرات", "مرة")}.` : `سمّع حفظه ${count(heard, "مرة واحدة", "مرتين", "مرات", "مرة")}.`) : "لم يُسجَّل تسميع في هذه الفترة.",
-        bar: known ? (came / known) * 100 : 0,
-        barsTitle: week ? "حفظه كل يوم" : "كم مرة أخذ «ممتاز» في كل أسبوع؟",
-        bars: week
-          ? days.map((d) => {
-              const h = hOf(d, s.id);
-              const m = mark(d, s.id);
-              return [h !== null ? RATES[h] : m === "absent" ? "غائب" : m === "excused" ? "مستأذن" : "لم يسمّع", h === null ? 0 : (SCORE[h] - 40) / 60, dayName(d.date)];
-            })
-          : weeks.map((w, i) => {
-              const n = w.filter((d) => hOf(d, s.id) === 0).length;
-              return [String(n), n / 5, `الأسبوع ${nth[i]}`];
-            }),
-        recite,
-        calTitle: `${week ? "حضوره هذا الأسبوع" : "حضوره هذا الشهر"}${recite && known ? `، ${came} من ${known}` : ""}`,
+        attendancePct: M.some((m) => m && m !== "excused") ? rate(M) : null,
         days: calendarCells(days, (d) => mark(d, s.id)),
-        calNote: absenceNote(M),
-        lineTitle: week ? "مراجعته كل يوم" : mean ? `معدله في التسميع ${mean} من 100` : "معدله في التسميع",
-        line,
-        lo: week ? 60 : Math.min(60, ...line.map((x) => x[2])),
-        hi: 100,
-        points: s.points,
-        gained: points.get(s.id) ?? 0,
-        gainedLabel: week ? "هذا الأسبوع" : "هذا الشهر",
-        summary: summary(M, days.map((d) => hOf(d, s.id)), week),
-        note: p.label,
+        daysNote: absenceNote(M),
+        numbers: numbers("أيام الحضور"),
+        parts: PARTS.map((k) => {
+          const L = spots(k);
+          const x = k === "h" ? H : R;
+          return { name: PART_NAME[k], ...x, range: L.length ? rangeText(L[0][0], L.at(-1)![1]) : x.rate === null ? (k === "h" ? "لم يسمّع حفظًا" : "لم يراجع") : days.some((d) => { const t = T.get(`${d.date}:${s.id}`); return k === "h" ? t?.hx : t?.mx; }) ? "لم يُتمّ شيئًا بعد" : "سُجّل تقديره دون المواضع" };
+        }),
+        weeks: weeks.map((w, i) => {
+          const v = scores(w, s.id);
+          return { name: `الأسبوع ${nth[i]}`, score: v.length ? avg(v) : null, pages: PARTS.reduce((n, k) => n + partOf(w, s.id, k).pages, 0) };
+        }),
+        rates,
       }),
     };
   }
 
   if (o.scope === "circle") {
-    // نعرض معدل التسميع إذا سُمّع لنصف الحلقة على الأقل، وإلا فالحضور أصدق
-    const rated = new Set(tas.map((d) => d.key.slice(11)).filter((x) => ids.includes(x))).size * 2 >= roster.length;
     const L = roster
       .map((s) => ({ s, mean: avg(scores(days, s.id)), M: days.map((d) => mark(d, s.id)) }))
       .sort((a, b) => b.mean - a.mean || rate(b.M) - rate(a.M) || (points.get(b.s.id) ?? 0) - (points.get(a.s.id) ?? 0));
     const limit = week ? 2 : 3;
-    const rows = L.map<CircleRow>(({ s, mean, M }, i) => {
+    const rows = L.map<CircleTasmeeRow>(({ s, mean, M }, i) => {
       const away = M.filter((m) => m === "absent").length;
-      const spark = week ? days.map((d) => [d]) : weeks;
+      const { h, m } = owe(s.id);
       return {
         name: shortName(s.name),
-        spark: spark.map((w) => (rated ? avg(scores(w, s.id)) / 100 : rate(w.map((d) => mark(d, s.id))) / 100)),
-        bar: (rated ? mean : rate(M)) / 100,
-        value: rated ? (mean ? String(mean) : "") : `${rate(M)}%`,
         days: M,
-        last: fmt(points.get(s.id) ?? 0),
+        pct: M.some((x) => x && x !== "excused") ? `${rate(M)}%` : "",
+        h: partOf(days, s.id, "h"),
+        m: partOf(days, s.id, "m"),
+        owed: h + m,
+        points: fmt(points.get(s.id) ?? 0),
         state: away >= limit || (mean > 0 && mean < 70) ? "r" : i < 3 && (mean || rate(M)) >= 85 ? "g" : "o",
       };
     });
     const means = L.flatMap((x) => (x.mean ? [x.mean] : []));
-    const pct = rate(L.flatMap((x) => x.M));
+    const pages = rows.reduce((n, r) => n + r.h.pages + r.m.pages, 0);
     return {
       ...nav,
-      board: circleReport({
+      board: circleTasmeeReport({
         kind: `${week ? "تقرير الأسبوع" : "تقرير الشهر"}، ${p.label}`,
         circle: circleRef(roster[0].circle),
         teacher: teacher(roster[0].circleId),
-        title: rated ? `معدل التسميع ${avg(means)} من 100` : `نسبة الحضور ${pct}%`,
-        text: `${nStudents(roster.length)}، في ${nDaysA(days.length)}`,
-        numbers: [[`${pct}%`, "الحضور"], [fmt([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"], ...(owing ? ([[String(owing), "عليهم تعويض"]] as [string, string][]) : [])],
-        cols: ["الطالب", week ? "كل يوم" : "كل أسبوع", rated ? "معدل التسميع" : "نسبة الحضور", "الحضور", "النقاط"],
+        sub: nStudents(roster.length),
+        numbers: [[`${rate(L.flatMap((x) => x.M))}%`, "الحضور"], [means.length ? String(avg(means)) : "لم يُسجّل", "معدل التسميع"], [fmt(pages), "مجموع الأوجه"], [String(owing), "عليهم تعويض"], [fmt([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"]],
         rows,
         good: names(L.filter((_, i) => rows[i].state === "g").map((x) => x.s)) || "نكرّمهم في الأسبوع القادم بإذن الله",
-        badTitle: "نتواصل مع أهلهم",
         bad: names(L.filter((_, i) => rows[i].state === "r").map((x) => x.s)) || "لا أحد، والحمد لله",
-        note: p.label,
+        note: `${nStudents(roster.length)}، في ${nDaysA(days.length)}`,
       }),
     };
   }
@@ -347,7 +332,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     const value = pctOf(g.students, days);
     const old = p.prevDays.length ? pctOf(g.students, p.prevDays) : null;
     const heard = g.students.flatMap((s) => scores(days, s.id));
-    return { circle: g.ref, value, students: g.students.length, attendance: value, tasmee: heard.length ? avg(heard) : undefined, diff: old ? value - old : null };
+    return { circle: g.ref, value, students: g.students.length, attendance: value, tasmee: heard.length ? avg(heard) : null, diff: old ? value - old : null };
   });
   const allScores = tas.flatMap((d) => [d.value.h, d.value.m]).flatMap((x) => (x === null ? [] : [SCORE[x]]));
   return {
@@ -356,40 +341,13 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
     board: allReport({
       title: "تقرير حلقات العصر",
       sub: `${week ? "الأسبوع " : ""}${p.label}`,
-      numbers: [[String(roster.length), "طالبًا"], allScores.length ? [String(avg(allScores)), "معدل التسميع"] : [String(v.length), "حلقات"], [`${pctOf(roster, days)}%`, "حضور"], ...(owing ? ([[String(owing), "عليهم تعويض"]] as [string, string][]) : [])],
-      question: "كم نسبة الحضور في كل حلقة؟",
+      numbers: [[String(roster.length), "طالبًا"], [allScores.length ? String(avg(allScores)) : "لم يُسجّل", "معدل التسميع"], [`${pctOf(roster, days)}%`, "حضور"], ...(owing ? ([[String(owing), "عليهم تعويض"]] as [string, string][]) : [])],
+      question: "الحضور والتسميع في كل حلقة",
       prev: v.some((x) => x.diff !== null) ? (week ? "الأسبوع الماضي" : "الشهر الماضي") : null,
       unit: "%",
       v,
-      cards: cards(v, "الأعلى حضورًا", "يحتاج متابعة الحضور", "%"),
+      cards: withTasmee(cards(v, "الأعلى حضورًا", "يحتاج متابعة الحضور", "%"), v),
     }),
-  };
-}
-
-/** ما سمّعه في الفترة. لا شيء للسجلات القديمة التي فيها التقدير وحده. */
-function reciteOf(days: Day[], weeks: Day[][], week: boolean, of: (d: Day) => Tasmee | undefined, owed: { h: number; m: number }): Recite | undefined {
-  const x = (d: Day, k: Part) => (k === "h" ? of(d)?.hx : of(d)?.mx);
-  const r = (d: Day, k: Part) => of(d)?.[k] ?? null;
-  // من غاب ولم يسمّع شيئًا يبقى تعويضه ظاهرًا لأهله
-  if (!(owed.h + owed.m) && !days.some((d) => PARTS.some((k) => x(d, k)))) return undefined;
-  const mean = (L: Day[], k: Part) => {
-    const v = L.flatMap((d) => (r(d, k) === null ? [] : [SCORE[r(d, k)!]]));
-    return v.length ? rateOfScore(avg(v)) : null;
-  };
-  const parts = PARTS.map((k) => {
-    // ما لم يحفظه لا يُحسب مما سمّعه، فهو في التعويض
-    const done = days.filter((d) => x(d, k) && r(d, k) !== FAIL);
-    const spots = done.flatMap((d) => (x(d, k)!.f && x(d, k)!.t ? [[x(d, k)!.f!, x(d, k)!.t!] as [Pos, Pos]] : []));
-    const heard = days.some((d) => r(d, k) !== null);
-    return { name: PART_NAME[k], pages: done.reduce((n, d) => n + x(d, k)!.p, 0), rate: mean(days, k), range: spots.length ? rangeText(spots[0][0], spots.at(-1)![1]) : heard ? "لم يُتمّ شيئًا بعد" : k === "h" ? "لم يسمّع حفظًا" : "لم يراجع" };
-  });
-  const total = parts[0].pages + parts[1].pages;
-  return {
-    title: total ? `سمّع ${nPages(total).replace(/^وجهان/, "وجهين").replace(/^وجه(?= |$)/, "وجهًا")} ${week ? "هذا الأسبوع" : "هذا الشهر"}` : `لم يسمّع ${week ? "هذا الأسبوع" : "هذا الشهر"}`,
-    parts,
-    cols: week ? days.map((d) => dayName(d.date)) : weeks.map((_, i) => nth[i]),
-    rates: PARTS.map((k) => (week ? days.map((d) => r(d, k)) : weeks.map((w) => mean(w, k)))),
-    owed,
   };
 }
 
@@ -415,24 +373,16 @@ function cards(v: AllReport["v"], top: string, low: string, unit: string): AllRe
     { bg: "#F8E3DD", circle: last.circle, title: low, text: `${last.circle.short}، ${last.value}${unit}` },
   ];
 }
+/** الأعلى تسميعًا بعد الأعلى حضورًا */
+function withTasmee(L: AllReport["cards"], v: AllReport["v"]): AllReport["cards"] {
+  const best = v.filter((x) => x.tasmee != null).sort((a, b) => b.tasmee! - a.tasmee!)[0];
+  if (!best) return L;
+  return [...L.slice(0, 1), { bg: "#F6E7C4", circle: best.circle, title: "الأعلى تسميعًا", text: `${best.circle.short}، ${best.tasmee} من 100` }, ...L.slice(1)];
+}
 function absenceNote(M: DayMark[]) {
   const a = M.filter((m) => m === "absent").length;
   const e = M.filter((m) => m === "excused").length;
   if (!M.some(Boolean)) return "";
   if (!a && !e) return "لم يغب يومًا واحدًا، ما شاء الله.";
   return [a ? `غاب ${nDaysA(a)}` : "لا غياب بلا عذر", e ? `استأذن ${nDaysA(e)}` : ""].filter(Boolean).join("، ") + ".";
-}
-function summary(M: DayMark[], H: (number | null)[], week: boolean) {
-  const when = week ? "هذا الأسبوع" : "هذا الشهر";
-  const a = M.filter((m) => m === "absent").length;
-  const late = M.filter((m) => m === "late").length;
-  const best = H.filter((h) => h === 0).length;
-  const redo = H.filter((h) => h === FAIL).length;
-  const out: string[] = [];
-  if (!M.some(Boolean)) return `لم يُسجَّل له شيء ${when}.`;
-  out.push(a ? `فاته ${nDays(a)} بلا عذر ${when}.` : `انتظم في الحضور ${when}، ما شاء الله.`);
-  if (late) out.push(`تأخر ${count(late, "مرة واحدة", "مرتين", "مرات", "مرة")}.`);
-  if (best) out.push(`${best > 1 && best * 2 >= H.filter((h) => h !== null).length ? "حفظه متقن، فقد أخذ" : "أخذ"} «ممتاز» في الحفظ ${count(best, "مرة", "مرتين", "مرات", "مرة")}.`);
-  if (redo) out.push(`لم يحفظ درسه ${count(redo, "مرة", "مرتين", "مرات", "مرة")}، ويحتاج إلى عناية أكثر.`);
-  return out.join(" ");
 }

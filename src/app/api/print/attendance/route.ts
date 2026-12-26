@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { renderHtmlToPdf } from "@/lib/pdf/render";
 import { daySheets } from "@/lib/id/list-boards";
 import { hijriFull } from "@/lib/date";
+import { getTasmee } from "@/lib/days";
 
 export async function GET(request: NextRequest) {
   const dayId = request.nextUrl.searchParams.get("dayId");
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
 
   let enrollQuery = supabase
     .from("student_season_enrollments")
-    .select("student_id, groups(name), students(code, full_name, status)")
+    .select("student_id, students(code, full_name, status)")
     .eq("season_id", day.season_id)
     .eq("status", "active");
   enrollQuery = circleId === "none" ? enrollQuery.is("circle_id", null) : enrollQuery.eq("circle_id", circleId);
@@ -36,12 +37,13 @@ export async function GET(request: NextRequest) {
   const { data: records } = await supabase.from("attendance_records").select("student_id, status").eq("program_day_id", dayId);
   const statusByStudent = new Map((records ?? []).map((r) => [r.student_id, r.status as string]));
 
+  const heard = new Map((await getTasmee(supabase, [{ id: dayId, date: day.day_date }])).map((t) => [t.student, t]));
+
   const students = (enrollments ?? [])
     .map((e) => {
       const s = Array.isArray(e.students) ? e.students[0] : e.students;
-      const g = Array.isArray(e.groups) ? e.groups[0] : e.groups;
       if (!s || s.status !== "active") return null;
-      return { id: e.student_id, code: s.code, name: s.full_name, group: g?.name ?? "", status: statusByStudent.get(e.student_id) ?? null };
+      return { id: e.student_id, code: s.code, name: s.full_name, status: statusByStudent.get(e.student_id) ?? null, h: heard.get(e.student_id)?.h ?? null, m: heard.get(e.student_id)?.m ?? null };
     })
     .filter((s): s is NonNullable<typeof s> => !!s)
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));

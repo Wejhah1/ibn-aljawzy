@@ -53,8 +53,20 @@ const pattern = (o: number, w: number, k = "pattern-b") =>
   `<div aria-hidden="true" style="position:absolute;inset:0;opacity:${o};background:url(${asset(k)}) 0 0/${w}px ${w * 0.5263}px"></div>`;
 export const img = (src: string, w: number, st = "", h: number | "auto" = w) =>
   `<img src="${src.startsWith("/") ? src : asset(src)}" alt="" style="width:${w}px;height:${h === "auto" ? h : `${h}px`};display:block;flex:none;max-width:none;${st}">`;
-const logo = (k: string, x: number, y: number, w: number, h: number) =>
-  img(`horizontal-${k}`, w, `position:absolute;left:${x}px;top:${y}px`, h);
+const logo = (k: Tone, x: number, y: number, w: number) => logosRow(k, w, `position:absolute;left:${x}px;top:${y}px`);
+export type Tone = "green" | "white" | "sage" | "x";
+/** شعار المجمع وشعار مكنون معًا، بلون يناسب الأرضية. h ارتفاع شعار المجمع، والعرض 2.2 منه. */
+export const logos = (k: Tone, h: number, st = "") => {
+  const m = Math.round(h * 0.68);
+  return `<div style="display:flex;align-items:center;gap:${Math.round(h * 0.14)}px;flex:none;${st}">${img(`primary-${k}`, h)}<span style="width:${h > 150 ? 2 : 1.5}px;height:${Math.round(h * 0.6)}px;background:${LINE[k]};flex:none"></span>${img(`maknoon-${k}`, Math.round(m * 1.296), "", m)}</div>`;
+};
+const LINE: Record<Tone, string> = { green: "#B9C6BC", white: "rgba(255,255,255,.5)", sage: "rgba(195,218,198,.45)", x: "rgba(221,180,101,.5)" };
+/** الشعاران في سطر واحد، للبطاقات واللوحات العريضة. w العرض كله. */
+export const logosRow = (k: Tone, w: number, st = "") => {
+  const lw = Math.round(w * 0.71);
+  const h = Math.round(w * 0.17);
+  return `<div style="display:flex;align-items:center;justify-content:space-between;width:${w}px;flex:none;${st}">${img(`horizontal-${k}`, lw, "", Math.round(lw * 0.1925))}<span style="width:${w > 250 ? 2 : 1}px;height:${Math.round(h * 0.85)}px;background:${LINE[k]};flex:none"></span>${img(`maknoon-${k}`, Math.round(h * 1.296), "", h)}</div>`;
+};
 export const archSvg = (w: number, h: number, c: string) => {
   const s = Math.min(w * 0.62, h * 0.8);
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true" style="display:block"><path d="M0 ${h}V${s}C0 ${s * 0.42} ${w * 0.3} ${s * 0.2} ${w / 2} 0C${w * 0.7} ${s * 0.2} ${w} ${s * 0.42} ${w} ${s}V${h}Z" fill="${c}"/></svg>`;
@@ -87,22 +99,22 @@ export function studentCard({ name, no, circle: c, photoUrl }: CardData, withPho
   const n = esc(name);
   if (withPhoto)
     return shell(
-      `<div style="position:absolute;right:0;top:0;width:118px;height:204px;background:${c.color}">${weave(c.i, 0.2)}</div>${photo(photoUrl, c.tint, img(shamsa(c.i), 62))}<div style="position:absolute;right:34px;top:143px">${img(shamsa(c.i, "w"), 50)}</div>${logo("green", 14, 14, 122, 23)}<div style="position:absolute;right:132px;left:10px;top:51px"><b style="font-size:${nameSize(name, 19)}px;line-height:1.4">${n}</b><div style="color:${c.color};font-weight:700">حلقة ${esc(c.name)}</div></div><div style="position:absolute;left:8px;bottom:10px">${barcode(no, 194, 40)}</div>`,
+      `<div style="position:absolute;right:0;top:0;width:118px;height:204px;background:${c.color}">${weave(c.i, 0.2)}</div>${photo(photoUrl, c.tint, img(shamsa(c.i), 62))}<div style="position:absolute;right:34px;top:143px">${img(shamsa(c.i, "w"), 50)}</div>${logo("green", 14, 13, 158)}<div style="position:absolute;right:132px;left:10px;top:51px"><b style="font-size:${nameSize(name, 19)}px;line-height:1.4">${n}</b><div style="color:${c.color};font-weight:700">حلقة ${esc(c.name)}</div></div><div style="position:absolute;left:8px;bottom:10px">${barcode(no, 194, 40)}</div>`,
       `background:#fff;color:${D}`
     );
   return shell(
-    `${weave(c.i, 0.17)}<div style="position:absolute;right:-46px;top:60px;width:184px;height:184px;border-radius:50%;background:${c.color}"></div><div style="position:absolute;right:-42px;top:64px">${img(shamsa(c.i, "w"), 176)}</div>${logo("white", 14, 14, 122, 23)}<div style="position:absolute;right:16px;top:11px;font-weight:700;border:1.5px solid #fff;border-radius:99px;padding:1px 11px">طالب</div><div style="position:absolute;left:14px;width:190px;top:52px"><b style="font-size:${nameSize(name, 21)}px;line-height:1.4">${n}</b><div>حلقة ${esc(c.name)}</div></div><div style="position:absolute;left:14px;bottom:14px">${barcode(no, 182, 42)}</div>`,
+    `${weave(c.i, 0.17)}<div style="position:absolute;right:-46px;top:60px;width:184px;height:184px;border-radius:50%;background:${c.color}"></div><div style="position:absolute;right:-42px;top:64px">${img(shamsa(c.i, "w"), 176)}</div>${logo("white", 14, 13, 158)}<div style="position:absolute;right:16px;top:11px;font-weight:700;border:1.5px solid #fff;border-radius:99px;padding:1px 11px">طالب</div><div style="position:absolute;left:14px;width:190px;top:52px"><b style="font-size:${nameSize(name, 21)}px;line-height:1.4">${n}</b><div>حلقة ${esc(c.name)}</div></div><div style="position:absolute;left:14px;bottom:14px">${barcode(no, 182, 42)}</div>`,
     `background:${c.color};color:#fff`
   );
 }
 export const teacherCard = (name: string, c: CircleRef): Board =>
   shell(
-    `${pattern(0.13, 60)}<div style="position:absolute;right:-42px;top:64px">${img("SH2", 176)}</div><b style="position:absolute;right:16px;top:11px;color:${GOLD};font-size:16px">معلّم</b>${logo("x", 14, 14, 122, 23)}<div style="position:absolute;left:14px;width:190px;top:70px"><b style="font-size:${nameSize(name, 21)}px;line-height:1.4;color:${GOLD}">${esc(name)}</b><div style="font-size:13px">معلّم حلقة ${esc(c.name)}</div></div>`,
+    `${pattern(0.13, 60)}<div style="position:absolute;right:-42px;top:64px">${img("SH2", 176)}</div><b style="position:absolute;right:16px;top:11px;color:${GOLD};font-size:16px">معلّم</b>${logo("x", 14, 13, 158)}<div style="position:absolute;left:14px;width:190px;top:70px"><b style="font-size:${nameSize(name, 21)}px;line-height:1.4;color:${GOLD}">${esc(name)}</b><div style="font-size:13px">معلّم حلقة ${esc(c.name)}</div></div>`,
     `background:${D};color:${SAND}`
   );
 export const cardBack = (c: CircleRef, phone: string): Board =>
   shell(
-    `<div style="position:absolute;left:0;top:0;width:324px;height:46px;background:${c.color}">${weave(c.i, 0.2)}<b style="position:absolute;right:16px;top:9px;color:#fff;font-size:16px">البطاقة أمانة</b>${logo("white", 14, 12, 118, 23)}</div><div style="position:absolute;right:16px;left:96px;top:58px">أحضرها كل يوم، ومرّرها عند دخولك لتسجيل الحضور وكسب نقاطك.</div><div style="position:absolute;left:14px;top:60px">${img(shamsa(c.i), 70)}</div><div style="position:absolute;right:16px;left:14px;bottom:14px;display:grid;gap:5px"><div style="background:#fff;border-radius:7px;padding:3px 10px">جوال ولي الأمر:</div><div style="background:#fff;border-radius:7px;padding:3px 10px">من وجدها فليتصل بالمجمع: <b dir="ltr">${esc(phone)}</b></div></div>`,
+    `<div style="position:absolute;left:0;top:0;width:324px;height:46px;background:${c.color}">${weave(c.i, 0.2)}<b style="position:absolute;right:16px;top:9px;color:#fff;font-size:16px">البطاقة أمانة</b>${logo("white", 14, 11, 150)}</div><div style="position:absolute;right:16px;left:96px;top:58px">أحضرها كل يوم، ومرّرها عند دخولك لتسجيل الحضور وكسب نقاطك.</div><div style="position:absolute;left:14px;top:60px">${img(shamsa(c.i), 70)}</div><div style="position:absolute;right:16px;left:14px;bottom:14px;display:grid;gap:5px"><div style="background:#fff;border-radius:7px;padding:3px 10px">جوال ولي الأمر:</div><div style="background:#fff;border-radius:7px;padding:3px 10px">من وجدها فليتصل بالمجمع: <b dir="ltr">${esc(phone)}</b></div></div>`,
     `background:${c.tint};color:${D};line-height:1.7`
   );
 export type CardFace = "photo" | "plain" | "back";
@@ -132,14 +144,14 @@ export const certificate = (o: { title: string; intro: string; name: string; bod
     1600,
     1131,
     `background:${D}`,
-    `${pattern(1, 114)}<div style="position:absolute;left:56px;top:56px;width:1488px;height:1019px;background:${SAND};overflow:hidden">${img("ring", 1100, "position:absolute;left:-740px;top:60px;opacity:.08")}<div style="position:absolute;inset:22px;border:3px solid #B98B35"></div><div style="position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:52px">${img("primary-green", 270)}<b style="margin:10px 0 0;font-size:64px;line-height:1.4">${esc(o.title)}</b><p style="margin:18px 0 0;font-size:28px">${esc(o.intro)}</p><p style="margin:16px 0 0;font-size:${o.name.length > 32 ? 44 : 52}px;line-height:1.5;font-weight:700;color:#307036;border-bottom:3px solid #B98B35;padding:0 70px 6px">${esc(o.name)}</p><p style="margin:26px 0 0;font-size:28px;max-width:1080px">${lines(o.body)}</p></div><div style="position:absolute;left:110px;right:110px;bottom:74px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:90px;text-align:center;font-size:22px">${sign("معلّم الحلقة")}${sign(o.date ? `التاريخ: ${esc(o.date)}` : "التاريخ")}${sign("مدير المجمع")}</div></div>`
+    `${pattern(1, 114)}<div style="position:absolute;left:56px;top:56px;width:1488px;height:1019px;background:${SAND};overflow:hidden">${img("ring", 1100, "position:absolute;left:-740px;top:60px;opacity:.08")}<div style="position:absolute;inset:22px;border:3px solid #B98B35"></div><div style="position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:52px">${logos("green", 250)}<b style="margin:10px 0 0;font-size:64px;line-height:1.4">${esc(o.title)}</b><p style="margin:18px 0 0;font-size:28px">${esc(o.intro)}</p><p style="margin:16px 0 0;font-size:${o.name.length > 32 ? 44 : 52}px;line-height:1.5;font-weight:700;color:#307036;border-bottom:3px solid #B98B35;padding:0 70px 6px">${esc(o.name)}</p><p style="margin:26px 0 0;font-size:28px;max-width:1080px">${lines(o.body)}</p></div><div style="position:absolute;left:110px;right:110px;bottom:74px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:90px;text-align:center;font-size:22px">${sign("معلّم الحلقة")}${sign(o.date ? `التاريخ: ${esc(o.date)}` : "التاريخ")}${sign("مدير المجمع")}</div></div>`
   );
 export const juzCertificate = (o: { name: string; circle: string; juz: string; grade: string }): Board =>
   page(
     1123,
     794,
     `background:${SAND}`,
-    `<div style="position:absolute;right:0;top:0;width:300px;height:794px;background:${D};overflow:hidden">${pattern(0.5, 152)}<div style="position:absolute;left:40px;top:287px;width:220px;height:220px;border-radius:50%;background:${SAND};display:flex;align-items:center;justify-content:center">${img("primary-green", 200)}</div></div><div style="position:absolute;left:0;top:0;width:823px;height:794px;box-sizing:border-box;padding:74px 70px 0;font-size:21px;line-height:1.8"><svg viewBox="0 0 48 48" width="68" height="68" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M38 42H14A4 4 0 0 1 14 34H38V6H14A4 4 0 0 0 10 10V38" stroke="${D}"/><path d="M23 6H32V22L27.5 18L23 22Z" fill="#C48A2A"/></svg><b style="display:block;margin:12px 0 0;font-size:54px;line-height:1.4">شهادة إتمام جزء</b><p style="margin:16px 0 0">يشهد مجمع الطرباق القرآني بأن الطالب</p><p style="margin:6px 0 0;font-size:${o.name.length > 30 ? 33 : 40}px;font-weight:700;line-height:1.6;color:#307036;border-bottom:2.5px solid #B98B35">${esc(o.name)}</p><p style="margin:18px 0 0">من حلقة ${esc(o.circle)}، قد أتمّ حفظ الجزء ${esc(o.juz)}<br>واجتاز اختباره بتقدير ${esc(o.grade)}. بارك الله فيه ونفع به.</p><div style="display:flex;gap:60px;margin-top:82px;text-align:center;font-size:18px">${["معلم الحلقة", "مدير المجمع"].map((l) => `<div style="flex:1;border-top:2px solid ${D};padding-top:6px">${l}</div>`).join("")}</div></div>`
+    `<div style="position:absolute;right:0;top:0;width:300px;height:794px;background:${D};overflow:hidden">${pattern(0.5, 152)}<div style="position:absolute;left:40px;top:287px;width:220px;height:220px;border-radius:50%;background:${SAND};display:flex;align-items:center;justify-content:center">${img("primary-green", 200)}</div>${img("maknoon-sage", 150, "position:absolute;left:75px;top:560px", 116)}</div><div style="position:absolute;left:0;top:0;width:823px;height:794px;box-sizing:border-box;padding:74px 70px 0;font-size:21px;line-height:1.8"><svg viewBox="0 0 48 48" width="68" height="68" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M38 42H14A4 4 0 0 1 14 34H38V6H14A4 4 0 0 0 10 10V38" stroke="${D}"/><path d="M23 6H32V22L27.5 18L23 22Z" fill="#C48A2A"/></svg><b style="display:block;margin:12px 0 0;font-size:54px;line-height:1.4">شهادة إتمام جزء</b><p style="margin:16px 0 0">يشهد مجمع الطرباق القرآني بأن الطالب</p><p style="margin:6px 0 0;font-size:${o.name.length > 30 ? 33 : 40}px;font-weight:700;line-height:1.6;color:#307036;border-bottom:2.5px solid #B98B35">${esc(o.name)}</p><p style="margin:18px 0 0">من حلقة ${esc(o.circle)}، قد أتمّ حفظ الجزء ${esc(o.juz)}<br>واجتاز اختباره بتقدير ${esc(o.grade)}. بارك الله فيه ونفع به.</p><div style="display:flex;gap:60px;margin-top:82px;text-align:center;font-size:18px">${["معلم الحلقة", "مدير المجمع"].map((l) => `<div style="flex:1;border-top:2px solid ${D};padding-top:6px">${l}</div>`).join("")}</div></div>`
   );
 
 /* ---------- الصدارة ---------- */
@@ -153,7 +165,7 @@ export const tvBoard = (L: Ranked[], sub: string): Board =>
     1920,
     1080,
     `background:${D};color:${SAND}`,
-    `<div style="position:absolute;left:-190px;top:-120px;opacity:.1">${img("SH3", 1500)}</div><div style="position:absolute;right:80px;top:54px;left:80px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:66px;line-height:1.3;color:${GOLD}">لوحة الصدارة</b><span style="font-size:26px">${esc(sub)}</span></div>${img("horizontal-sage", 330, "", 64)}</div>
+    `<div style="position:absolute;left:-190px;top:-120px;opacity:.1">${img("SH3", 1500)}</div><div style="position:absolute;right:80px;top:54px;left:80px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:66px;line-height:1.3;color:${GOLD}">لوحة الصدارة</b><span style="font-size:26px">${esc(sub)}</span></div>${logosRow("sage", 440)}</div>
 <div style="position:absolute;left:80px;bottom:0;width:900px;height:850px">${(
       [
         [1, 620, 280, 610, "#C3DAC6", D, 76, 145.6, 42, 34, 71],
@@ -183,7 +195,7 @@ export function raceBoard(v: { circle: CircleRef; avg: number }[]): Board {
     1920,
     1080,
     "background:#C3DAC6",
-    `<div style="position:absolute;right:80px;left:80px;top:50px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:62px;line-height:1.3">سباق الحلقات</b><span style="font-size:26px">بمتوسط نقاط الطالب، حتى تتساوى الحلقة الصغيرة والكبيرة</span></div>${img("horizontal-green", 330, "", 64)}</div><div style="position:absolute;left:0;bottom:0;width:1920px;height:58px;background:${D}"></div><div style="position:absolute;left:80px;right:80px;bottom:58px;display:flex;justify-content:space-between">${V.map(({ circle: c, avg }, k) => {
+    `<div style="position:absolute;right:80px;left:80px;top:50px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:62px;line-height:1.3">سباق الحلقات</b><span style="font-size:26px">بمتوسط نقاط الطالب، حتى تتساوى الحلقة الصغيرة والكبيرة</span></div>${logosRow("green", 440)}</div><div style="position:absolute;left:0;bottom:0;width:1920px;height:58px;background:${D}"></div><div style="position:absolute;left:80px;right:80px;bottom:58px;display:flex;justify-content:space-between">${V.map(({ circle: c, avg }, k) => {
       const h = Math.round(492 + ((avg - mn) / (mx - mn || 1)) * 108);
       return `<div style="position:relative;width:222px;height:720px"><div style="position:absolute;bottom:0;left:0">${archSvg(222, h, c.color)}</div><div style="position:absolute;bottom:0;left:0;width:222px;height:${h - 150}px;overflow:hidden">${weave(c.i, 0.16, 86)}</div><div style="position:absolute;left:0;right:0;bottom:${h - 222}px;display:flex;justify-content:center">${img(shamsa(c.i, "w"), 138)}</div><div style="position:absolute;left:0;right:0;bottom:${h + 4}px;text-align:center"><b style="font-size:38px;line-height:1.3;${k ? "" : `color:${GOLD};background:${D};border-radius:99px;padding:2px 26px 6px`}">${k + 1}</b></div><div style="position:absolute;left:0;right:0;bottom:34px;text-align:center;color:#fff;line-height:1.4"><b style="font-size:31px">${esc(c.short)}</b><br><b style="font-size:54px;line-height:1.25">${fm(avg)}</b><br><span style="font-size:19px">نقطة لكل طالب</span></div></div>`;
     }).join("")}</div>`
@@ -195,7 +207,7 @@ export const paperBoard = (L: Ranked[], sub: string, title = "أبطال الح�
     1123,
     1587,
     "background:#fff",
-    `<div style="position:absolute;left:0;top:0;width:1123px;height:860px;background:#C3DAC6;overflow:hidden"><div style="position:absolute;left:60px;top:40px;opacity:.13">${img("SHg", 1000)}</div></div><div style="position:absolute;right:60px;left:60px;top:50px;display:flex;justify-content:space-between;align-items:flex-start"><div><b style="display:block;font-size:88px;line-height:1.25">${esc(title)}</b><div style="font-size:26px">${esc(sub)}</div></div>${img("primary-green", 190)}</div><div style="position:absolute;left:90px;right:90px;top:340px;height:520px;display:flex;align-items:flex-end;justify-content:space-between">${(
+    `<div style="position:absolute;left:0;top:0;width:1123px;height:860px;background:#C3DAC6;overflow:hidden"><div style="position:absolute;left:60px;top:40px;opacity:.13">${img("SHg", 1000)}</div></div><div style="position:absolute;right:60px;left:60px;top:50px;display:flex;justify-content:space-between;align-items:flex-start"><div><b style="display:block;font-size:88px;line-height:1.25">${esc(title)}</b><div style="font-size:26px">${esc(sub)}</div></div>${logos("green", 180)}</div><div style="position:absolute;left:90px;right:90px;top:340px;height:520px;display:flex;align-items:flex-end;justify-content:space-between">${(
       [
         [1, 290, 420, "#fff"],
         [0, 320, 510, GOLD],
@@ -221,5 +233,5 @@ export const circlePlaque = (c: CircleRef): Board =>
     1123,
     794,
     `background:${c.color};color:#fff`,
-    `${weave(c.i, 0.12, 170)}<div style="position:absolute;left:-150px;bottom:-190px;opacity:.22">${img(shamsa(c.i, "w"), 700)}</div><div style="position:absolute;right:70px;top:64px">${img(shamsa(c.i, "w"), 270)}</div><div style="position:absolute;right:74px;left:40px;top:370px;line-height:1.4"><span style="font-size:44px">حلقة</span><br><b style="font-size:${c.name.length > 24 ? 70 : 82}px">${esc(c.name)}</b></div><div style="position:absolute;right:76px;bottom:54px;font-size:36px">بعد صلاة العصر</div>${img("primary-x", 170, "position:absolute;left:60px;top:60px")}`
+    `${weave(c.i, 0.12, 170)}<div style="position:absolute;left:-150px;bottom:-190px;opacity:.22">${img(shamsa(c.i, "w"), 700)}</div><div style="position:absolute;right:70px;top:64px">${img(shamsa(c.i, "w"), 270)}</div><div style="position:absolute;right:74px;left:40px;top:370px;line-height:1.4"><span style="font-size:44px">حلقة</span><br><b style="font-size:${c.name.length > 24 ? 70 : 82}px">${esc(c.name)}</b></div><div style="position:absolute;right:76px;bottom:54px;font-size:36px">بعد صلاة العصر</div>${logos("x", 160, "position:absolute;left:56px;top:60px")}`
   );

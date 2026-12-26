@@ -1,8 +1,9 @@
 import { asset } from "./circles";
-import { esc, img, page, type Board } from "./boards";
+import { esc, img, logos, page, type Board } from "./boards";
 import { foot, icon } from "./report-boards";
 import { LEVELS } from "./levels";
 import { fmt } from "./words";
+import { nPages } from "@/lib/plan";
 import type { IconName } from "./icons";
 import type { ManualPoint, PointRules } from "@/lib/points";
 
@@ -22,6 +23,11 @@ interface Item {
   text: string;
   points: number;
 }
+const more = (r: PointRules): Item[] => {
+  const it = (text: string, v: number): Item => ({ icon: "وجه", text, points: r.moreMax ? v : 0 });
+  if (r.more0 === r.more1 && r.more1 === r.more2) return [it("كل نصف وجه تزيده", r.more0)];
+  return [it("كل نصف وجه تزيده، ومنهجك أقل من وجه", r.more0), it("كل نصف وجه تزيده، ومنهجك وجه أو وجه ونصف", r.more1), it("كل نصف وجه تزيده، ومنهجك وجهان فأكثر", r.more2)];
+};
 export interface PointsBoardData {
   season: string;
   rules: PointRules;
@@ -39,24 +45,26 @@ function sections({ rules: r, attendance: a, manual }: PointsBoardData) {
     ]],
     ["الحفظ", [
       { icon: "حفظ", text: "أتممت حفظ يومك", points: r.hifz },
-      { icon: "وجه", text: "كل وجه تزيده في الحفظ", points: r.hifzMore },
       { icon: "تسميع", text: "سمّعت بتقدير ممتاز", points: r.best },
       { icon: "تراجع", text: "لم تحفظ درسك", points: r.hifzFail },
+      ...more(r),
     ]],
     ["المراجعة", [
       { icon: "مراجعة", text: "أتممت مراجعة يومك", points: r.murajaa },
-      { icon: "وجه", text: "كل وجه تزيده في المراجعة", points: r.murajaaMore },
+      { icon: "وجه", text: "كل وجه تزيده في المراجعة", points: r.mMoreMax ? r.mMore : 0 },
       { icon: "تراجع", text: "لم تراجع", points: r.murajaaFail },
     ]],
     ["يمنحها المشرفون", manual.map((m) => ({ icon: "تكريم", text: m.t, points: m.p }))],
   ];
-  const plus = all.map(([t, L]) => ({ title: t, minus: false, items: L.filter((x) => x.points > 0) }));
-  const minus = { title: "ما يُنقص نقاطك", minus: true, items: all.flatMap(([, L]) => L.filter((x) => x.points < 0)) };
+  const upTo = (v: number, on: number) => (v && on ? `تُحسب الزيادة حتى ${nPages(v).replace(/^وجهان/, "وجهين")} في اليوم` : "");
+  const note: Record<string, string> = { الحفظ: upTo(r.moreMax / 2, r.more0 + r.more1 + r.more2), المراجعة: upTo(r.mMoreMax, r.mMore) };
+  const plus = all.map(([t, L]) => ({ title: t, note: note[t] ?? "", minus: false, items: L.filter((x) => x.points > 0) }));
+  const minus = { title: "ما يُنقص نقاطك", note: "", minus: true, items: all.flatMap(([, L]) => L.filter((x) => x.points < 0)) };
   return [...plus, minus].filter((s) => s.items.length);
 }
 
 /** عنوان، أو سطر فيه بندان */
-type Line = { title: string; minus: boolean } | { items: Item[]; minus: boolean };
+type Line = { title: string; note: string; minus: boolean } | { items: Item[]; minus: boolean };
 /** أقل ارتفاع للسطر، ويكبر حتى يملأ الورقة */
 const TITLE = 42;
 const ROW = 44;
@@ -65,7 +73,7 @@ const GAP = 8;
 
 export function pointsBoards(o: PointsBoardData): Board[] {
   const lines: Line[] = sections(o).flatMap((s) => [
-    { title: s.title, minus: s.minus },
+    { title: s.title, note: s.note, minus: s.minus },
     ...Array.from({ length: Math.ceil(s.items.length / 2) }, (_, k) => ({ items: s.items.slice(k * 2, k * 2 + 2), minus: s.minus })),
   ]);
   if (!lines.length) return [];
@@ -98,7 +106,7 @@ export function pointsBoards(o: PointsBoardData): Board[] {
     };
     const body = L.map((l) =>
       "title" in l
-        ? `<div style="height:${TITLE}px;display:flex;align-items:center;gap:12px;box-sizing:border-box;padding-top:2px"><b style="font-size:21px;color:${l.minus ? RED : D}">${esc(l.title)}</b><span style="flex:1;height:2px;border-radius:9px;background:${l.minus ? "#EBC6BB" : "#D5DFD6"}"></span></div>`
+        ? `<div style="height:${TITLE}px;display:flex;align-items:center;gap:12px;box-sizing:border-box;padding-top:2px"><b style="font-size:21px;color:${l.minus ? RED : D}">${esc(l.title)}</b><span style="flex:1;height:2px;border-radius:9px;background:${l.minus ? "#EBC6BB" : "#D5DFD6"}"></span>${l.note ? `<span style="font-size:13px">${esc(l.note)}</span>` : ""}</div>`
         : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:${GAP}px">${l.items.map((x) => cell(x, l.items.length === 1)).join("")}</div>`
     ).join("");
     const foots = `<div style="position:absolute;right:48px;left:48px;bottom:50px;height:${LEVEL_BOX - 14}px;border-radius:24px;background:${GRN};color:#fff;box-sizing:border-box;padding:9px 20px;line-height:1.35"><b style="display:block;font-size:18px;text-align:center">كل مستوى تتفتح بتلات أكثر</b><div style="display:grid;grid-template-columns:repeat(${LEVELS.length},minmax(0,1fr));gap:8px;margin-top:5px;text-align:center;font-size:13px">${LEVELS.map(
@@ -108,7 +116,7 @@ export function pointsBoards(o: PointsBoardData): Board[] {
       W,
       H,
       "background:#fff",
-      `<div style="position:relative;height:${HEAD}px;background:${D};color:${SAND};overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.07;background:url(${asset("pattern-sage")}) 0 0/130px 68.4px"></div><div style="position:absolute;left:-80px;top:-70px;opacity:.13">${img("SH3", 340)}</div>${img("primary-sage", 146, "position:absolute;right:46px;top:25px")}<div style="position:absolute;right:220px;left:48px;top:0;height:${HEAD}px;display:flex;flex-direction:column;justify-content:center"><b style="font-size:46px;line-height:1.3;color:${GOLD}">كيف تجمع نقاطك؟</b><span style="font-size:19px;line-height:1.6">${esc(o.season)}</span></div></div><div style="padding:18px 48px 0">${body}</div>${last && levels ? foots : ""}${foot(pages.length > 1 ? `صفحة ${p + 1} من ${pages.length}` : "بارك الله في جهدك")}`
+      `<div style="position:relative;height:${HEAD}px;background:${D};color:${SAND};overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.07;background:url(${asset("pattern-sage")}) 0 0/130px 68.4px"></div><div style="position:absolute;left:-80px;top:-70px;opacity:.13">${img("SH3", 340)}</div>${logos("sage", 122, "position:absolute;right:40px;top:37px")}<div style="position:absolute;right:332px;left:48px;top:0;height:${HEAD}px;display:flex;flex-direction:column;justify-content:center"><b style="font-size:42px;line-height:1.3;color:${GOLD}">كيف تجمع نقاطك؟</b><span style="font-size:19px;line-height:1.6">${esc(o.season)}</span></div></div><div style="padding:18px 48px 0">${body}</div>${last && levels ? foots : ""}${foot(pages.length > 1 ? `صفحة ${p + 1} من ${pages.length}` : "بارك الله في جهدك")}`
     );
   });
 }

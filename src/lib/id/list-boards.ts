@@ -1,6 +1,6 @@
 import { asset, circleRef, shamsaSmall } from "./circles";
-import { esc, img, page, type Board, type CircleRef } from "./boards";
-import { foot, head } from "./report-boards";
+import { esc, img, logos, page, type Board, type CircleRef } from "./boards";
+import { foot, head, ratePill } from "./report-boards";
 import { fmt, nDays, nStudents } from "./words";
 
 /** كشوف الأسماء على ورق A4: كشف الموسم، وحضور اليوم، وأسماء الحلقة، ونتائج الاختبار. */
@@ -110,21 +110,22 @@ export interface SeasonSheets {
 }
 const flagText = (r: SeasonRow) => (r.flags.length ? ` <span style="font-size:11px;color:${RED}">${esc(r.flags.join("، "))}</span>` : "");
 function list(o: SeasonSheets, rows: SeasonRow[], c: CircleRef, title: string, withCircle: boolean): Board[] {
-  // عمودا التسميع يظهران متى سُجّل تسميع في الفترة، فلا تُطبع أعمدة فارغة
-  const tas = o.rows.some((r) => r.heard);
+  const any = o.rows.some((r) => r.heard);
+  const none = any ? "لم يسمّع" : "لم يُسجّل";
   // قائمة الكل ضيقة بعمود الحلقة، فيُكتفى فيها بما يهم
-  const lean = tas && withCircle;
+  const lean = withCircle;
   const cols: Col[] = [
     ["م", "24px", true],
     ["الاسم", "minmax(0,1fr)"],
-    ...(withCircle ? ([["الحلقة", tas ? "92px" : "104px"]] as Col[]) : []),
+    ...(withCircle ? ([["الحلقة", "92px"]] as Col[]) : []),
     ...(lean ? [] : ([["حاضر", "38px", true]] as Col[])),
     ["متأخر", "40px", true],
     ...(lean ? [] : ([["بعذر", "36px", true]] as Col[])),
     ["غائب", "36px", true],
-    withCircle || tas ? ["الحضور", "48px", true] : ["نسبة الحضور", "104px"],
-    ...(tas ? ([["سمّع", "38px", true], ["التسميع", "82px"]] as Col[]) : []),
-    ["النقاط", tas ? "46px" : "54px", true],
+    ["الحضور", "48px", true],
+    ["سمّع", "38px", true],
+    ["التسميع", "82px"],
+    ["النقاط", "46px", true],
   ];
   const score = scoreOf(rows);
   const sum = (k: "present" | "late" | "excused" | "absent") => rows.reduce((n, r) => n + r[k], 0);
@@ -134,7 +135,7 @@ function list(o: SeasonSheets, rows: SeasonRow[], c: CircleRef, title: string, w
       `كشف الموسم، ${o.season}`,
       title,
       `${o.period}، ${nDays(o.days)}`,
-      `${numbers([[pct(rateOf(rows)), "الحضور"], ...(tas ? ([[score === null ? "لا يوجد" : String(score), "التسميع"]] as [string, string][]) : []), [fmt(rows.length), tas ? "طالب" : "عدد الطلاب"], [fmt(sum("late")), "تأخر", AMB], [fmt(sum("excused")), "بعذر", BLU], [fmt(sum("absent")), "غياب", RED]], c)}${table(
+      `${numbers([[pct(rateOf(rows)), "الحضور"], [score === null ? none : String(score), "التسميع"], [fmt(rows.length), "طالب"], [fmt(sum("late")), "تأخر", AMB], [fmt(sum("excused")), "بعذر", BLU], [fmt(sum("absent")), "غياب", RED]], c)}${table(
         cols,
         p.rows.map((r, i) => {
           const rc = circleRef(r.circle);
@@ -142,14 +143,15 @@ function list(o: SeasonSheets, rows: SeasonRow[], c: CircleRef, title: string, w
           const z = (v: number, color: string) => (v ? `<b style="color:${color}">${v}</b>` : `<span style="color:#8A9B8F">0</span>`);
           return [
             `<span style="font-size:12px;color:${SOFT}">${p.from + i + 1}</span>`,
-            `<b${(withCircle || tas) && r.name.length > 25 ? ` style="font-size:${r.name.length > 36 ? 10.5 : 12.5}px"` : ""}>${esc(r.name)}</b>${flagText(r)}`,
+            `<b${r.name.length > 25 ? ` style="font-size:${r.name.length > 36 ? 10.5 : 12.5}px"` : ""}>${esc(r.name)}</b>${flagText(r)}`,
             ...(withCircle ? [`<div style="display:flex;align-items:center;gap:6px;font-size:13px">${img(shamsaSmall(rc.i), 18)}${esc(rc.short)}</div>`] : []),
             ...(lean ? [] : [z(r.present, GRN)]),
             z(r.late, AMB),
             ...(lean ? [] : [z(r.excused, BLU)]),
             z(r.absent, RED),
-            r.rate === null ? `<span style="font-size:12px;color:${SOFT}">لم يُسجّل</span>` : withCircle || tas ? `<b>${r.rate}%</b>` : `<div style="display:flex;align-items:center;gap:7px">${bar(r.rate, c.color, c.tint, "56px")}<b style="font-size:13px">${r.rate}%</b></div>`,
-            ...(tas ? [z(r.heard, GRN), own === null ? `<span style="font-size:12px;color:${SOFT}">لم يسمّع</span>` : `<div style="display:flex;align-items:center;gap:7px">${bar(own, own < 70 ? RED : c.color, c.tint, "44px")}<b style="font-size:13px${own < 70 ? `;color:${RED}` : ""}">${own}</b></div>`] : []),
+            r.rate === null ? `<span style="font-size:12px;color:${SOFT}">لم يُسجّل</span>` : `<b>${r.rate}%</b>`,
+            z(r.heard, GRN),
+            own === null ? `<span style="font-size:12px;color:${SOFT}">${none}</span>` : `<div style="display:flex;align-items:center;gap:7px">${bar(own, own < 70 ? RED : c.color, c.tint, "44px")}<b style="font-size:13px${own < 70 ? `;color:${RED}` : ""}">${own}</b></div>`,
             `<b>${fmt(r.points)}</b>`,
           ];
         }),
@@ -167,7 +169,7 @@ function cover(o: SeasonSheets): Board {
   const h2 = (t: string) => `<b style="display:block;font-size:20px;line-height:1.4;margin:0 0 10px">${t}</b>`;
   const rh = Math.min(47, Math.floor(400 / Math.max(1, C.length)));
   const rated = o.rows.filter((r) => r.rate !== null).length;
-  const tas = o.rows.some((r) => r.heard);
+  const all100 = scoreOf(o.rows);
   const bands = BANDS.map((b) => ({ ...b, n: o.rows.filter((r) => inBand(r, b.key)).length }));
   const box = (bg: string, title: string, L: [string, string][], none: string) =>
     `<div style="background:${bg};border-radius:18px;padding:14px 20px;height:158px;box-sizing:border-box">${h2(title)}<div style="display:grid;gap:5px;font-size:15px;line-height:1.5">${L.map(([n, v]) => `<div style="display:flex;justify-content:space-between;gap:10px"><span style="min-width:0;${ELL}">${esc(n)}</span><b style="flex:none">${esc(v)}</b></div>`).join("") || none}</div></div>`;
@@ -178,18 +180,18 @@ function cover(o: SeasonSheets): Board {
     W,
     H,
     "background:#fff",
-    `<div style="position:relative;height:250px;background:${D};color:${SAND};overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.07;background:url(${asset("pattern-sage")}) 0 0/130px 68.4px"></div><div style="position:absolute;left:-90px;top:-60px;opacity:.12">${img("SH3", 380)}</div>${img("primary-sage", 186, "position:absolute;right:44px;top:32px")}<div style="position:absolute;right:256px;left:48px;top:0;height:250px;display:flex;flex-direction:column;justify-content:center"><b style="font-size:46px;line-height:1.3;color:${GOLD}">كشف الموسم</b><b style="font-size:24px;line-height:1.5">${esc(o.season)}</b><span style="font-size:17px">${esc(o.period)}</span></div></div>
-<div style="padding:22px 48px 0;font-size:14px;line-height:1.6">${numbers([[pct(rateOf(o.rows)), "الحضور"], tas ? [String(scoreOf(o.rows)), "معدل التسميع"] : [fmt(o.rows.reduce((n, r) => n + r.points, 0)), "مجموع النقاط"], [fmt(o.rows.length), "عدد الطلاب"], [fmt(o.days), "أيام الدراسة"]], all)}
-<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:20px">${h2(tas ? "حضور الحلقات وتسميعها" : "حضور الحلقات")}<div style="display:flex;font-size:13px;gap:12px">${tas ? `<span style="width:74px;text-align:left">التسميع</span>` : ""}<span style="width:74px;text-align:left;white-space:nowrap">متوسط النقاط</span></div></div>${C.map(
+    `<div style="position:relative;height:250px;background:${D};color:${SAND};overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.07;background:url(${asset("pattern-sage")}) 0 0/130px 68.4px"></div><div style="position:absolute;left:-90px;top:-60px;opacity:.12">${img("SH3", 380)}</div>${logos("sage", 136, "position:absolute;right:40px;top:57px")}<div style="position:absolute;right:366px;left:48px;top:0;height:250px;display:flex;flex-direction:column;justify-content:center"><b style="font-size:46px;line-height:1.3;color:${GOLD}">كشف الموسم</b><b style="font-size:24px;line-height:1.5">${esc(o.season)}</b><span style="font-size:17px">${esc(o.period)}</span></div></div>
+<div style="padding:22px 48px 0;font-size:14px;line-height:1.6">${numbers([[pct(rateOf(o.rows)), "الحضور"], [all100 === null ? "لم يُسجّل" : String(all100), "معدل التسميع"], [fmt(o.rows.length), "عدد الطلاب"], [fmt(o.days), "أيام الدراسة"]], all)}
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:20px">${h2("حضور الحلقات وتسميعها")}<div style="display:flex;font-size:13px;gap:12px"><span style="width:74px;text-align:left">التسميع</span><span style="width:74px;text-align:left;white-space:nowrap">متوسط النقاط</span></div></div>${C.map(
       (x) =>
-        `<div style="display:grid;grid-template-columns:34px 176px minmax(0,1fr) 62px ${tas ? "74px " : ""}74px;gap:0 12px;align-items:center;height:${rh}px;line-height:1.3">${img(shamsaSmall(x.ref.i), Math.min(34, rh - 6))}<div style="${ELL}"><b style="font-size:16px">${esc(x.ref.short)}</b> <span style="font-size:12.5px">${nStudents(x.rows.length)}</span></div><div style="height:16px;border-radius:99px;background:${x.ref.tint};overflow:hidden"><div style="width:${x.rate ?? 0}%;height:16px;border-radius:99px;background:${x.ref.color}"></div></div><b style="font-size:${x.rate === null ? 12 : 18}px;color:${x.ref.color}">${pct(x.rate)}</b>${tas ? `<b style="font-size:${x.score === null ? 12 : 18}px;text-align:left;color:${x.ref.color}">${x.score ?? "لم يُسجّل"}</b>` : ""}<b style="font-size:16px;text-align:left">${fmt(x.avg)}</b></div>`
+        `<div style="display:grid;grid-template-columns:34px 176px minmax(0,1fr) 62px 74px 74px;gap:0 12px;align-items:center;height:${rh}px;line-height:1.3">${img(shamsaSmall(x.ref.i), Math.min(34, rh - 6))}<div style="${ELL}"><b style="font-size:16px">${esc(x.ref.short)}</b> <span style="font-size:12.5px">${nStudents(x.rows.length)}</span></div><div style="height:16px;border-radius:99px;background:${x.ref.tint};overflow:hidden"><div style="width:${x.rate ?? 0}%;height:16px;border-radius:99px;background:${x.ref.color}"></div></div><b style="font-size:${x.rate === null ? 12 : 18}px;color:${x.ref.color}">${pct(x.rate)}</b><b style="font-size:${x.score === null ? 12 : 18}px;text-align:left;color:${x.ref.color}">${x.score ?? "لم يُسجّل"}</b><b style="font-size:16px;text-align:left">${fmt(x.avg)}</b></div>`
     ).join("")}
 <div style="margin-top:20px">${h2("كم حضر كل طالب؟")}</div>${
       rated
         ? `<div style="display:flex;gap:3px;height:22px;border-radius:99px;overflow:hidden">${bands.filter((b) => b.n).map((b) => `<div style="flex:${b.n} 1 0;background:${b.color}"></div>`).join("")}</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:9px;font-size:13.5px;line-height:1.45">${bands.map((b) => `<div style="display:flex;gap:7px"><span style="width:11px;height:11px;border-radius:50%;margin-top:4px;flex:none;background:${b.color}"></span><div>${b.label}<br><b>${nStudents(b.n)}</b></div></div>`).join("")}</div>`
         : "لم يُسجّل حضور في هذه الفترة."
     }
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px">${tas ? box("#E1EFDD", "الأعلى تسميعًا", top.map((r) => [r.name, String(scoreOf([r]))]), "") : box("#F5E6C8", "الأعلى نقاطًا", best.map((r) => [r.name, fmt(r.points)]), "لا نقاط بعد.")}${box("#F8E3DD", "الأكثر غيابًا", away.map((r) => [r.name, nDays(r.absent)]), "لم يغب أحد.")}</div></div>${foot(o.note)}`
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px">${top.length ? box("#E1EFDD", "الأعلى تسميعًا", top.map((r) => [r.name, String(scoreOf([r]))]), "") : box("#F5E6C8", "الأعلى نقاطًا", best.map((r) => [r.name, fmt(r.points)]), "لا نقاط بعد.")}${box("#F8E3DD", "الأكثر غيابًا", away.map((r) => [r.name, nDays(r.absent)]), "لم يغب أحد.")}</div></div>${foot(o.note)}`
   );
 }
 export function seasonSheets(o: SeasonSheets): Board[] {
@@ -208,22 +210,23 @@ const STATE: Record<string, [string, string, string]> = {
   excused: ["بعذر", BLU, "#D3E1F0"],
   absent: ["غائب", RED, "#F8E3DD"],
 };
-export function daySheets(o: { circle: string | null; date: string; rows: { name: string; code: string; group: string; status: string | null }[] }): Board[] {
+export function daySheets(o: { circle: string | null; date: string; rows: { name: string; code: string; status: string | null; h: number | null; m: number | null }[] }): Board[] {
   const c = circleRef(o.circle);
   const n = (s: string | null) => fmt(o.rows.filter((r) => r.status === s).length);
-  const grouped = o.rows.some((r) => r.group);
+  const heard = o.rows.some((r) => r.h !== null || r.m !== null);
+  const rated = (v: number | null, s: string | null) => (v !== null ? ratePill(v, 12.5) : `<span style="font-size:13px;color:${SOFT}">${s === "absent" || s === "excused" ? "" : heard ? "لم يسمّع" : "لم يُسجّل"}</span>`);
   const rest = o.rows.filter((r) => !r.status).length;
   return split(o.rows, 808).map((p) =>
     sheet(
       c,
-      "كشف الحضور",
+      "كشف الحضور والتسميع",
       o.circle ? `حلقة ${c.name}` : "بلا حلقة",
       o.date,
       `${numbers([[n("present"), "حاضر", GRN], [n("late"), "متأخر", AMB], [n("excused"), "بعذر", BLU], [n("absent"), "غائب", RED], ...(rest ? ([[fmt(rest), "لم يُسجّل", SOFT]] as [string, string, string][]) : [])], c)}${table(
-        [["م", "28px", true], ["الاسم", "minmax(0,1fr)"], ["الرقم", "70px", true], ...(grouped ? ([["المجموعة", "150px"]] as Col[]) : []), ["الحالة", "96px", true]],
+        [["م", "28px", true], ["الاسم", "minmax(0,1fr)"], ["الرقم", "54px", true], ["الحالة", "92px", true], ["الحفظ", "92px", true], ["المراجعة", "92px", true]],
         p.rows.map((r, i) => {
           const s = r.status ? STATE[r.status] : null;
-          return [String(p.from + i + 1), `<b>${esc(r.name)}</b>`, esc(r.code), ...(grouped ? [esc(r.group.replace(/^مجموعة\s+/, ""))] : []), s ? `<b style="display:inline-block;min-width:66px;border-radius:99px;padding:1px 10px;font-size:13px;background:${s[2]};color:${s[1]}">${s[0]}</b>` : `<span style="font-size:13px;color:${SOFT}">لم يُسجّل</span>`];
+          return [String(p.from + i + 1), `<b>${esc(r.name)}</b>`, esc(r.code), s ? `<b style="display:inline-block;min-width:66px;border-radius:99px;padding:1px 10px;font-size:13px;background:${s[2]};color:${s[1]}">${s[0]}</b>` : `<span style="font-size:13px;color:${SOFT}">لم يُسجّل</span>`, rated(r.h, r.status), rated(r.m, r.status)];
         }),
         p.hh,
         c,

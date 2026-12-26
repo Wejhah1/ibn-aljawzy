@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { putDoc } from "@/lib/docs";
 import { supervisorsOnly } from "@/lib/teacher";
 import { getSeason, seasonClosed } from "@/lib/roster";
-import { cleanManual, cleanPoints, DEFAULT_RULES, type ManualPoint, type PointRules } from "@/lib/points";
+import { cleanManual, cleanPoints, DEFAULT_RULES, NOT_MINUS, type ManualPoint, type PointRules } from "@/lib/points";
 import { notifyPointsChanged } from "@/app/admin/notifications-actions";
 
 export interface PointsResult {
@@ -101,7 +101,7 @@ export async function savePointRulesAction(rules: PointRules, manual?: ManualPoi
   const denied = await supervisorsOnly(db);
   if (denied) return { error: denied };
   const { on, ...values } = { ...DEFAULT_RULES, ...rules };
-  await putDoc(db, "rules", "points", { on: !!on, ...Object.fromEntries((Object.keys(DEFAULT_RULES) as (keyof PointRules)[]).flatMap((k) => (k === "on" ? [] : [[k, cleanPoints(values[k])]]))) });
+  await putDoc(db, "rules", "points", { on: !!on, ...Object.fromEntries((Object.keys(DEFAULT_RULES) as (keyof PointRules)[]).flatMap((k) => (k === "on" ? [] : [[k, NOT_MINUS.includes(k) ? Math.max(0, cleanPoints(values[k])) : cleanPoints(values[k])]]))) });
   if (manual) await putDoc(db, "rules", "manual", { items: cleanManual(manual) });
   revalidatePath("/admin/points");
   return { error: undefined };

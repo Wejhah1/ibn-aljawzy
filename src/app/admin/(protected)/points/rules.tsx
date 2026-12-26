@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { MANUAL_MAX, type ManualPoint, type PointRules } from "@/lib/points";
 import type { IconName } from "@/lib/id/icons";
+import { nPages } from "@/lib/plan";
 import { LEVELS } from "@/lib/id/levels";
 import { fmt } from "@/lib/id/words";
 import { Art, Icon, Sq } from "@/components/id/ui";
@@ -40,19 +41,26 @@ export function Rules({ seasonId, rules: r0, attendance: a0, manual: m0, onPaper
     ]],
     ["الحفظ", [
       ["حفظ", "أتمّ المطلوب", tas("hifz")],
-      ["تسميع", "كل وجه زائد", tas("hifzMore")],
       ["تكريم", "سمّع «ممتاز»", tas("best")],
       ["تراجع", "لم يحفظ", tas("hifzFail")],
     ]],
     ["المراجعة", [
       ["مراجعة", "أتمّ المطلوب", tas("murajaa")],
-      ["تسميع", "كل وجه زائد", tas("murajaaMore")],
       ["تراجع", "لم يراجع", tas("murajaaFail")],
     ]],
   ];
+  const half = nPages(r.moreMax / 2);
+  const more: [string, string, Exclude<keyof PointRules, "on">][] = [
+    ["منهجه أقل من وجه", "لكل نصف وجه زائد", "more0"],
+    ["منهجه وجه أو وجه ونصف", "لكل نصف وجه زائد", "more1"],
+    ["منهجه وجهان فأكثر", "لكل نصف وجه زائد", "more2"],
+    ["أكثر ما يُحسب في اليوم", r.moreMax ? `بالأنصاف، أي ${half}` : "لا يُحسب زائد الحفظ", "moreMax"],
+    ["المراجعة، للجميع", "لكل وجه زائد", "mMore"],
+    ["أكثر ما يُحسب من المراجعة", r.mMoreMax ? `في اليوم، أي ${nPages(r.mMoreMax)}` : "لا يُحسب زائد المراجعة", "mMoreMax"],
+  ];
   const save = async () => {
     setSaving(true);
-    const [x, y] = await Promise.all([savePointRulesAction(r, manual.map(({ t, p }) => ({ t, p }))), saveAutoPointsSettingsAction(seasonId, a)]).catch(() => [{ error: "network" }, { error: "network" }]);
+    const [x, y] = await Promise.all([savePointRulesAction({ ...r, on }, manual.map(({ t, p }) => ({ t, p }))), saveAutoPointsSettingsAction(seasonId, { ...a, isEnabled: on })]).catch(() => [{ error: "network" }, { error: "network" }]);
     setSaving(false);
     if (x.error || y.error) return void toast.error("لم تُحفظ القائمة، جرّب مرة أخرى");
     setDirty(false);
@@ -95,6 +103,32 @@ export function Rules({ seasonId, rules: r0, attendance: a0, manual: m0, onPaper
             </div>
           </section>
         ))}
+        <section className="mb-4">
+          <h2 className="text-[20px]">من زاد على المطلوب</h2>
+          <p className="mb-2 leading-snug" style={{ color: "var(--soft)" }}>
+            كلما كبر منهج الطالب كانت الزيادة أصعب عليه، فترتفع قيمتها.
+          </p>
+          <div className="list">
+            {more.map(([t, sub, k]) => (
+              <div key={k} className="li">
+                <span className="x">
+                  <b>{t}</b>
+                  <small>{sub}</small>
+                </span>
+                <Amount
+                  label={t}
+                  value={r[k] as number}
+                  plain={k === "moreMax" || k === "mMoreMax"}
+                  min={0}
+                  onChange={(n) => {
+                    setR({ ...r, [k]: n });
+                    setDirty(true);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
         <div className="wcard grid gap-2 leading-snug" style={{ color: "var(--soft)" }}>
           <p>انزل تحت الصفر ليصير خصمًا. وما قيمته صفر لا يظهر في الورقة.</p>
           <p>«المطلوب» منهج كل طالب كما وضعته، ومن سمّع أقل منه لا يأخذ نقاطًا. التعويض بلا نقاط، و«الزائد» ما فوق المطلوب والتعويض معًا.</p>
@@ -160,9 +194,9 @@ export function Rules({ seasonId, rules: r0, attendance: a0, manual: m0, onPaper
 }
 
 /** زيادة ونقص بالأزرار، أو كتابة الرقم مباشرة. الخصم بالأحمر. */
-function Amount({ label, value: v, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+function Amount({ label, value: v, onChange, min = -1000, plain }: { label: string; value: number; onChange: (n: number) => void; min?: number; plain?: boolean }) {
   const [text, setText] = useState<string | null>(null);
-  const put = (n: number) => onChange(Math.max(-1000, Math.min(1000, n)));
+  const put = (n: number) => onChange(Math.max(min, Math.min(1000, n)));
   const type = (raw: string) => {
     const t = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[−–]/g, "-");
     if (!/^[+-]?\d{0,4}$/.test(t)) return;
@@ -171,20 +205,20 @@ function Amount({ label, value: v, onChange }: { label: string; value: number; o
   };
   return (
     <>
-      <button type="button" className="sb2" aria-label={`أنقص نقاط ${label}`} onClick={() => put(v > 5 ? Math.max(5, v - 5) : v <= -5 ? v - 5 : v - 1)}>
+      <button type="button" className="sb2" aria-label={`أنقص ${plain ? "" : "نقاط "}${label}`} onClick={() => put(min === 0 && v <= 10 ? v - 1 : v > 5 ? Math.max(5, v - 5) : v <= -5 ? v - 5 : v - 1)}>
         −
       </button>
       <input
         dir="ltr"
         className="w-[56px] rounded-[12px] bg-transparent text-center text-[21px] font-bold"
         style={{ color: v < 0 ? "var(--red)" : v ? "var(--leaf)" : "var(--soft)" }}
-        aria-label={`نقاط ${label}`}
-        value={text ?? (v > 0 ? `+${v}` : String(v))}
+        aria-label={plain ? label : `نقاط ${label}`}
+        value={text ?? (v > 0 && !plain ? `+${v}` : String(v))}
         onFocus={(e) => e.target.select()}
         onChange={(e) => type(e.target.value)}
         onBlur={() => setText(null)}
       />
-      <button type="button" className="sb2" aria-label={`زد نقاط ${label}`} onClick={() => put(v >= 5 ? v + 5 : v < -5 ? Math.min(-5, v + 5) : v + 1)}>
+      <button type="button" className="sb2" aria-label={`زد ${plain ? "" : "نقاط "}${label}`} onClick={() => put(min === 0 && v < 10 ? v + 1 : v >= 5 ? v + 5 : v < -5 ? Math.min(-5, v + 5) : v + 1)}>
         +
       </button>
     </>
