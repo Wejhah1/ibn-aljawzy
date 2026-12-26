@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { parentLogoutAction, sendParentNoteAction, deleteParentNoteAction, setLeaveAction } from "./actions";
 import { PushNotificationToggleCompact } from "@/components/push-notification-toggle";
 import { hijriDateTime, hijriWeekday } from "@/lib/date";
@@ -13,12 +13,15 @@ import type { IconName } from "@/lib/id/icons";
 import { Art, circleVars, Go, Head, Icon, JuzRing, Medal, Row, Section, Shamsa, Sq, STATUS, STATUS_KEYS, type Status } from "@/components/id/ui";
 import { LeaderView, type CircleAvg, type LeaderRow } from "@/components/id/leader-view";
 import { BoardView } from "@/components/id/board";
+import { Attachment, useWaPulse } from "@/components/wa-chat";
 
 interface Note {
   id: string;
   sender: string;
   message: string;
   createdAt: string;
+  wa?: boolean;
+  mime?: string;
 }
 interface Student {
   id: string;
@@ -60,7 +63,8 @@ const DID: Record<Status, string> = { present: "حضر", late: "حضر متأخ�
 const rating = (t?: { h: number | null; m: number | null }) =>
   t && [t.h != null ? `الحفظ ${RATES[t.h]}` : "", t.m != null ? `المراجعة ${RATES[t.m]}` : ""].filter(Boolean).join("، و");
 
-export function PortalClient({ students, today, next, leaders, circles, contactPhone }: { students: Student[]; today: Day | null; next: Day | null; leaders: LeaderRow[]; circles: CircleAvg[]; contactPhone: string }) {
+export function PortalClient({ students, live, today, next, leaders, circles, contactPhone }: { students: Student[]; live: boolean; today: Day | null; next: Day | null; leaders: LeaderRow[]; circles: CircleAvg[]; contactPhone: string }) {
+  useWaPulse(live);
   const [id, setId] = useState(students[0].id);
   const [tab, setTab] = useState(0);
   const s = students.find((x) => x.id === id) ?? students[0];
@@ -80,7 +84,7 @@ export function PortalClient({ students, today, next, leaders, circles, contactP
           <LeaderView rows={leaders} circles={circles} me={s.rank ? { row: { id: `me-${s.id}`, name, circle: s.circleName, points: s.totalPoints }, rank: s.rank } : undefined} />
         </div>
       )}
-      {tab === 3 && <Messages key={s.id} s={s} />}
+      {tab === 3 && <Messages key={s.id} s={s} students={students} />}
       {tab === 4 && (
         <>
           <Head title={`بطاقة ${name}`} sub="اعرضها عند باب الحلقة إذا نسي بطاقته" i={st.i} />
@@ -111,7 +115,7 @@ function Home({ s, students, today, next, pick, go }: { s: Student; students: St
   const now = !!today;
   const t = day && s.tasmee.find((x) => x.date === day.date);
   const status = day?.status ?? null;
-  const note = [...s.notes].reverse().find((n) => n.sender === "admin");
+  const note = chatOf(students).findLast((n) => n.sender === "admin");
   const when = now ? "اليوم" : day ? `يوم ${hijriWeekday(day.date)}` : "";
   return (
     <>
@@ -338,8 +342,20 @@ function Progress({ s }: { s: Student }) {
   );
 }
 
-function Messages({ s }: { s: Student }) {
-  const [notes, setNotes] = useState(s.notes);
+/** محادثة واحدة لولي الأمر مهما كثر أبناؤه، فرسالة واتساب تأتي من جواله لا من ابن بعينه */
+const chatOf = (students: Student[]) => students.flatMap((x) => x.notes.map((n) => ({ ...n, of: x }))).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+function Messages({ s, students }: { s: Student; students: Student[] }) {
+  const many = students.length > 1;
+  // رسالته الجديدة تظهر فورًا، ثم تحل محلها النسخة المحفوظة حين تصل من الخادم
+  const [fresh, setFresh] = useState<{ on: Note[]; list: Note[] }>({ on: s.notes, list: [] });
+  const [gone, setGone] = useState<string[]>([]);
+  const saved = chatOf(students);
+  const notes = [...saved, ...(fresh.on === s.notes ? fresh.list.map((n) => ({ ...n, of: s })) : [])].filter((n) => !gone.includes(n.id));
+  const last = notes.at(-1)?.id;
+  useEffect(() => {
+    if (last) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [last]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -350,14 +366,17 @@ function Messages({ s }: { s: Student }) {
       const r = await sendParentNoteAction(s.id, message).catch(() => ({ error: "تعذّر الإرسال، تأكد من الاتصال" }));
       setError(r.error ?? "");
       if (r.error) return;
-      setNotes((n) => [...n, { id: `temp-${n.length}`, sender: "parent", message, createdAt: new Date().toISOString() }]);
+      setFresh((f) => {
+        const list = f.on === s.notes ? f.list : [];
+        return { on: s.notes, list: [...list, { id: `temp-${list.length}`, sender: "parent", message, createdAt: new Date().toISOString() }] };
+      });
       setText("");
     });
   };
-  const remove = async (id: string) => {
-    const r = await deleteParentNoteAction(s.id, id).catch(() => ({ error: "تعذّر الحذف" }));
+  const remove = async (id: string, of: string) => {
+    const r = await deleteParentNoteAction(of, id).catch(() => ({ error: "تعذّر الحذف" }));
     if (r.error) setError(r.error);
-    else setNotes((n) => n.filter((x) => x.id !== id));
+    else setGone((g) => [...g, id]);
   };
   return (
     <>
@@ -369,12 +388,14 @@ function Messages({ s }: { s: Student }) {
             const mine = n.sender === "parent";
             return (
               <div key={n.id} className="max-w-[85%] rounded-[20px] px-4 py-3" style={mine ? { background: "var(--c)", color: "#fff", justifySelf: "start" } : { background: "#fff", justifySelf: "end" }}>
-                <p className="whitespace-pre-line">{n.message}</p>
+                {n.mime && <Attachment id={n.id} mime={n.mime} />}
+                <p className="whitespace-pre-line [overflow-wrap:anywhere]">{n.message}</p>
                 <small className="flex items-center gap-3 opacity-80">
-                  {mine ? "" : "الإدارة، "}
-                  {hijriDateTime(n.createdAt)}
-                  {mine && !n.id.startsWith("temp-") && (
-                    <button type="button" className="min-h-8 underline" onClick={() => remove(n.id)}>
+                  <span>
+                    {[!mine && "الإدارة", many && `عن ${firstName(n.of.fullName)}`, n.wa && "في واتساب", hijriDateTime(n.createdAt)].filter(Boolean).join("، ")}
+                  </span>
+                  {mine && !n.wa && !n.id.startsWith("temp-") && (
+                    <button type="button" className="min-h-8 underline" onClick={() => remove(n.id, n.of.id)}>
                       احذفها
                     </button>
                   )}
@@ -391,7 +412,7 @@ function Messages({ s }: { s: Student }) {
             send();
           }}
         >
-          <input className="inp m-0! flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب رسالتك" aria-label="رسالتك" maxLength={1000} />
+          <input className="inp m-0! flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={many ? `اكتب رسالتك عن ${firstName(s.fullName)}` : "اكتب رسالتك"} aria-label="رسالتك" maxLength={1000} />
           <button type="submit" className="btn w-[54px] shrink-0 p-0!" disabled={!text.trim() || pending} aria-label="إرسال">
             <Icon name="إرسال" size={22} />
           </button>

@@ -1,15 +1,14 @@
-import { createClient } from "@/lib/supabase/server";
 import { isTrial } from "@/lib/trial";
+import { seesChat } from "@/lib/whatsapp-access";
 import { getWaNote } from "@/lib/whatsapp-inbox";
 import { fetchMedia } from "@/lib/whatsapp-trial";
 
 const INLINE = /^(image\/(jpeg|png|webp)|audio\/|video\/|application\/pdf)/;
 
-/** صورة أو صوت أرسله ولي الأمر، يمر عبر الموقع لفريق الإدارة وحده */
+/** صورة أو صوت أرسله ولي الأمر، يمر عبر الموقع لطرفي المحادثة وحدهما */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!isTrial()) return new Response(null, { status: 404 });
-  const { data: staff } = await (await createClient()).rpc("is_staff");
-  if (!staff) return new Response(null, { status: 401 });
+  if (!(await seesChat())) return new Response(null, { status: 401 });
   const media = (await getWaNote((await params).id))?.media;
   if (!media) return new Response(null, { status: 404 });
   const got = await fetchMedia(media.id, req.headers.get("range")).catch(() => null);

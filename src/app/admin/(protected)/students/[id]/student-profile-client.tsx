@@ -1,5 +1,6 @@
 "use client";
 
+import { Attachment, useWaPulse } from "@/components/wa-chat";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -494,38 +495,6 @@ function PointsTab({ enrollments, pointTransactions, currentSeason, student, onA
   );
 }
 
-/** تُحدَّث المحادثة المفتوحة وحدها حين تصل رسالة من واتساب */
-function useWaPulse(on: boolean) {
-  const router = useRouter();
-  useEffect(() => {
-    if (!on) return;
-    let last: string | null = null;
-    const look = async () => {
-      if (document.hidden) return;
-      const r = await fetch("/api/whatsapp/pulse").then((x) => (x.ok ? x.json() : null)).catch(() => null);
-      if (!r) return;
-      if (last !== null && r.mark !== last) router.refresh();
-      last = r.mark;
-    };
-    look();
-    const t = setInterval(look, 6000);
-    return () => clearInterval(t);
-  }, [on, router]);
-}
-
-function Attachment({ id, mime }: { id: string; mime: string }) {
-  const src = `/api/whatsapp/media/${id}`;
-  if (mime.startsWith("audio/")) return <audio controls preload="none" src={src} className="my-1 w-[240px] max-w-full" />;
-  // صورة من الخادم بصلاحية المستخدم، فلا تمر على محسّن الصور
-  // eslint-disable-next-line @next/next/no-img-element
-  const look = mime.startsWith("image/") ? <img src={src} alt="صورة من ولي الأمر" className="my-1 max-h-[320px] max-w-full rounded-xl" /> : <span className="font-bold underline">افتح المرفق</span>;
-  return (
-    <a href={src} target="_blank" rel="noreferrer" className="flex min-h-11 items-center">
-      {look}
-    </a>
-  );
-}
-
 function Notes({ studentId, notes, waUntil }: { studentId: string; notes: ParentNote[]; waUntil: number | null }) {
   const router = useRouter();
   useWaPulse(waUntil !== null);
@@ -581,7 +550,7 @@ function Notes({ studentId, notes, waUntil }: { studentId: string; notes: Parent
       {waUntil !== null && now !== null && (
         <p className="note mt-3.5">
           {waUntil > now
-            ? `يصل ردك إلى واتساب حتى ${hijriDateTime(new Date(waUntil))}.`
+            ? `يظهر ردك في بوابته، ويصله في واتساب حتى ${hijriDateTime(new Date(waUntil))}.`
             : `${waUntil ? "مضت 24 ساعة على آخر رسالة منه في واتساب" : "لم يراسلنا في واتساب بعد"}، فيظهر ردك في بوابته فقط.`}
         </p>
       )}

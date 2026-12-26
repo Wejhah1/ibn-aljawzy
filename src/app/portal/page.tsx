@@ -13,6 +13,9 @@ import { totalScore, type Exam, type ExamResult } from "@/lib/exam";
 import { getLeaders } from "@/lib/leaders";
 import { getOpenDays } from "@/lib/days";
 import { getProgramInfo } from "@/lib/settings";
+import { isTrial } from "@/lib/trial";
+import { MAJD } from "@/lib/trial-id";
+import { listWaNotes } from "@/lib/whatsapp-inbox";
 import { TrialStrip } from "@/components/layout/trial-strip";
 import { PortalClient } from "./portal-client";
 
@@ -102,6 +105,9 @@ export default async function ParentPortalPage() {
   const exam = saved && currentSeason && saved.date < currentSeason.start_date ? null : saved;
   const results = exam?.published ? await Promise.all(studentIds.map((id) => getDoc<ExamResult>(admin, "exam_result", `${exam.date}:${id}`))) : [];
 
+  const live = isTrial() && studentIds.includes(MAJD);
+  const waOf = new Map(live ? (await listWaNotes()).map((n) => [n.id, n]) : []);
+
   const lastDays = [...(recentDays ?? [])].reverse();
 
   if (parentNotes?.length) {
@@ -163,7 +169,7 @@ export default async function ParentPortalPage() {
         .map((m) => ({ periodLabel: m.period_label, percentage: m.percentage, statusText: m.status_text })),
       notes: (parentNotes ?? [])
         .filter((n) => n.student_id === s.id)
-        .map((n) => ({ id: n.id, sender: n.sender, message: n.message, createdAt: n.created_at })),
+        .map((n) => ({ id: n.id, sender: n.sender, message: n.message, createdAt: n.created_at, wa: !!waOf.get(n.id)?.wa, mime: waOf.get(n.id)?.media?.mime })),
     };
   });
 
@@ -172,6 +178,7 @@ export default async function ParentPortalPage() {
       <TrialStrip />
       <PortalClient
         students={studentsData}
+        live={live}
         today={days?.today ?? null}
         next={days?.next ?? null}
         contactPhone={info.contact_phone}
