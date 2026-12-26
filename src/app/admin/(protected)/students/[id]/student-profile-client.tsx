@@ -515,11 +515,18 @@ function Notes({ studentId, notes, waUntil }: { studentId: string; notes: Parent
   }, [last]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // نرد عليه حيث كتب آخر رسالة، إلا إن اختارت الإدارة غير ذلك لهذا الرد
+  const [chosen, setChosen] = useState<"wa" | "portal" | null>(null);
+  const open = waUntil !== null && now !== null && waUntil > now;
+  const theirs = notes.findLast((n) => n.sender === "parent")?.wa ? "wa" : "portal";
+  const via = open ? (chosen ?? theirs) : "portal";
   const send = async () => {
     setBusy(true);
-    const r = await sendParentNoteAdminAction(studentId, text.trim()).catch(() => ({ error: NET }));
+    const r = await sendParentNoteAdminAction(studentId, text.trim(), via).catch((): { error: string; late?: boolean } => ({ error: NET }));
     setBusy(false);
-    if (r && "error" in r && r.error) return void toast.error(r.error);
+    if (r.error) return void toast.error(r.error);
+    if (r.late) toast("انتهت مهلة واتساب، فوصل ردك في البوابة");
+    setChosen(null);
     setText("");
     router.refresh();
   };
@@ -550,14 +557,20 @@ function Notes({ studentId, notes, waUntil }: { studentId: string; notes: Parent
         })}
       </div>
       {waUntil !== null && now !== null && (
-        <p className="note mt-3.5">
-          {waUntil > now
-            ? `يظهر ردك في بوابته، ويصله في واتساب حتى ${hijriDateTime(new Date(waUntil))}.`
-            : `${waUntil ? "مضت 24 ساعة على آخر رسالة منه في واتساب" : "لم يراسلنا في واتساب بعد"}، فيظهر ردك في بوابته فقط.`}
-        </p>
+        <div className="note mt-3.5 flex flex-wrap items-center gap-x-3">
+          <span>
+            {!open && theirs === "wa" && "مضت 24 ساعة على آخر رسالة منه في واتساب، "}
+            سيصله ردك في <b>{via === "wa" ? "واتساب" : "البوابة"}</b>
+          </span>
+          {open && (
+            <button type="button" className="min-h-11 font-bold underline" onClick={() => setChosen(via === "wa" ? "portal" : "wa")}>
+              {via === "wa" ? "أرسله في البوابة بدلًا منه" : "أرسله في واتساب بدلًا منها"}
+            </button>
+          )}
+        </div>
       )}
       <div className="footb">
-        <input className="inp m-0! flex-1" style={{ width: 0 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب لولي الأمر" aria-label="رسالة لولي الأمر" />
+        <input className="inp m-0! flex-1" style={{ width: 0 }} value={text} onChange={(e) => setText(e.target.value)} placeholder={waUntil === null ? "اكتب لولي الأمر" : via === "wa" ? "رد في واتساب" : "رد في البوابة"} aria-label="رسالة لولي الأمر" />
         <button type="button" className="btn flex-none!" disabled={!text.trim() || busy} onClick={send}>
           {busy ? "لحظة" : "أرسل"}
         </button>

@@ -54,6 +54,12 @@ export function windowEnds(notes: WaNote[]) {
   return Math.max(0, ...notes.filter((n) => n.wa === "in").map((n) => Date.parse(n.created_at) + DAY));
 }
 
+/** أين كتب ولي الأمر آخر رسالة؟ نرد عليه في المكان نفسه */
+export function lastVia(notes: WaNote[]): "wa" | "portal" {
+  const [last] = notes.filter((n) => n.sender === "parent").sort((a, b) => b.created_at.localeCompare(a.created_at) || (b.seq ?? 0) - (a.seq ?? 0));
+  return last?.wa ? "wa" : "portal";
+}
+
 /** رسالة خرجت من المجمع إلى واتساب، من ردّ أو رسالة تلقائية */
 export const recordSent = (wamid: string, message: string, by: string | null = null) =>
   put({ id: idOf(wamid), student_id: MAJD, sender: "admin", sender_profile_id: by, message, is_read_by_admin: true, is_read_by_parent: false, created_at: new Date().toISOString(), wa: "sent" });

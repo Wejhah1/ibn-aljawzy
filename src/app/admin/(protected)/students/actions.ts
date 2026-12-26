@@ -253,7 +253,7 @@ export async function setStudentFlagAction(studentId: string, seasonId: string |
   return { error: error?.message };
 }
 
-export async function sendParentNoteAdminAction(studentId: string, message: string) {
+export async function sendParentNoteAdminAction(studentId: string, message: string, via?: "wa" | "portal"): Promise<{ error?: string; late?: boolean }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -261,7 +261,7 @@ export async function sendParentNoteAdminAction(studentId: string, message: stri
   if (studentId === MAJD) {
     const { data: staff } = await supabase.rpc("is_staff");
     if (!staff) return { error: "غير مصرّح" };
-    const r = await replyToMajd(message, user?.id ?? null);
+    const r = await replyToMajd(message, user?.id ?? null, via);
     if (r.error) return { error: r.error };
     if (r.sent) {
       revalidatePath(`/admin/students/${studentId}`);
@@ -272,7 +272,8 @@ export async function sendParentNoteAdminAction(studentId: string, message: stri
     .from("parent_notes")
     .insert({ student_id: studentId, sender: "admin", sender_profile_id: user?.id, message, is_read_by_admin: true });
   revalidatePath(`/admin/students/${studentId}`);
-  return { error: error?.message };
+  // اختير واتساب وانتهت مهلته قبل الإرسال
+  return { error: error?.message, late: via === "wa" };
 }
 
 export async function deleteParentNoteAdminAction(noteId: string, studentId: string) {

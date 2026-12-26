@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getDoc, putDoc } from "@/lib/docs";
 import { isTrial } from "@/lib/trial";
 import { toInternationalPhone } from "@/lib/whatsapp";
-import { listWaNotes, markFailed, recordSent, saveIncoming, windowEnds, type Incoming } from "@/lib/whatsapp-inbox";
+import { lastVia, listWaNotes, markFailed, recordSent, saveIncoming, windowEnds, type Incoming } from "@/lib/whatsapp-inbox";
 
 /**
  * واتساب الرسمي في نسخة التجربة، من رقم Meta التجريبي. لا تأخذ دوال الإرسال رقمًا:
@@ -122,12 +122,15 @@ async function keep(sent: Json, message: string, by: string | null = null) {
   if (id) await recordSent(id, message, by).catch((e) => console.error("حفظ رسالة واتساب:", e));
 }
 
-/** ردّ الإدارة على ولي أمر مجد. خارج مهلة 24 ساعة لا يُرسل، ويُعاد sent=false ليُحفظ في البوابة فقط. */
-export async function replyToMajd(message: string, by: string | null): Promise<{ sent: boolean; error?: string }> {
-  if (!isTrial()) return { sent: false };
+/**
+ * ردّ الإدارة على ولي أمر مجد. sent=false تعني أن الرد مكانه البوابة: لأنها اختيرت، أو لأن آخر رسالة منه
+ * جاءت منها (via غير محددة)، أو لأن مهلة 24 ساعة انتهت.
+ */
+export async function replyToMajd(message: string, by: string | null, via?: "wa" | "portal"): Promise<{ sent: boolean; error?: string }> {
+  if (!isTrial() || via === "portal") return { sent: false };
   try {
     const [s, notes] = await Promise.all([load(), listWaNotes()]);
-    if (!s?.token || !s.phoneId || windowEnds(notes) <= Date.now()) return { sent: false };
+    if (!s?.token || !s.phoneId || windowEnds(notes) <= Date.now() || (via ?? lastVia(notes)) !== "wa") return { sent: false };
     if (message.length > 4000) return { sent: false, error: "الرسالة طويلة، قسّمها" };
     const done = await call(open(s.token), `${s.phoneId}/messages`, { messaging_product: "whatsapp", to: toInternationalPhone(s.phone), type: "text", text: { body: message } });
     await keep(done, message, by);
