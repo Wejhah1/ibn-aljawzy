@@ -8,7 +8,7 @@ import { lastDigits } from "@/lib/phone";
 import { toEnglishDigits } from "@/lib/text";
 import { isTrial } from "@/lib/trial";
 import { prepareCode } from "@/lib/whatsapp-trial";
-import { prepareSms } from "@/lib/sms";
+import { checkSms, prepareSms } from "@/lib/sms";
 
 /**
  * رمز التحقق من جوال ولي الأمر. يعمل في نسخة التجربة فقط إلى أن يُربط رقم المجمع،
@@ -20,7 +20,9 @@ export const otpOn = () => isTrial();
 type Purpose = "login" | "join" | "desk";
 interface Code {
   id: string;
-  hash: string;
+  /** بصمة رمزنا، أو معرّف العملية عند المزوّد إن كان هو من ولّد الرمز */
+  hash?: string;
+  ext?: string;
   exp: number;
   at: number;
   sms: boolean;
@@ -41,11 +43,16 @@ async function take(prefix: string, max: number) {
   return false;
 }
 
+async function tidy(key: string) {
+  const db = createAdminClient();
+  const today = `${key}:${todayRiyadh()}:`;
+  for (const d of await listDocs(db, "otp", { prefix: `${key}:` })) if (!d.key.startsWith(today)) await deleteDoc(db, "otp", d.key);
+}
+
 async function create(purpose: Purpose, phone: string, minutes: number, sms = false) {
   const db = createAdminClient();
   const key = keyOf(purpose, phone);
-  const today = `${key}:${todayRiyadh()}:`;
-  for (const d of await listDocs(db, "otp", { prefix: `${key}:` })) if (!d.key.startsWith(today)) await deleteDoc(db, "otp", d.key);
+  await tidy(key);
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const id = randomBytes(6).toString("hex");
   await putDoc(db, "otp", key, { id, hash: mac(`otp:${key}:${id}:${code}`), exp: Date.now() + minutes * MINUTE, at: Date.now(), sms } satisfies Code);
@@ -61,13 +68,20 @@ export async function sendCode(purpose: "login" | "join", phone: string): Promis
     if (last && Date.now() - last.at < MINUTE) return { sent: true, sms: last.sms };
     const text = await prepareSms(purpose, phone);
     const sms = !!text;
-    const ready = text ?? (await prepareCode(phone));
-    if (!ready.send) return { sent: false, note: ready.error };
+    const ready: NonNullable<Awaited<ReturnType<typeof prepareSms>>> = text ?? (await prepareCode(phone));
+    if (!ready.send && !ready.start) return { sent: false, note: ready.error };
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "";
     if (!(await take(`ip:${mac(`ip:${ip}`).slice(0, 16)}:${todayRiyadh()}:`, PER_NETWORK)) || !(await take(`${key}:${todayRiyadh()}:`, SENDS_PER_DAY)))
       return { sent: false, note: "أرسلنا رموزًا كثيرة اليوم. جرّب غدًا، أو تواصل مع الإدارة" };
+    if (ready.start) {
+      const r = await ready.start();
+      if (!r.id) return { sent: false, note: r.error };
+      await tidy(key);
+      await putDoc(db, "otp", key, { id: randomBytes(6).toString("hex"), ext: r.id, exp: r.exp!, at: Date.now(), sms } satisfies Code);
+      return { sent: true, sms };
+    }
     const code = await create(purpose, phone, 10, sms);
-    const error = await ready.send(code);
+    const error = await ready.send!(code);
     if (!error) return { sent: true, sms };
     await deleteDoc(db, "otp", key);
     return { sent: false, note: error };
@@ -86,12 +100,20 @@ export async function checkCode(purposes: Purpose[], phone: string, typed: strin
   if (code.length !== 6) return { ok: false, error: "الرمز ستة أرقام" };
   const db = createAdminClient();
   let live = false;
-  for (const p of purposes) {
-    const key = keyOf(p, phone);
-    const c = await getDoc<Code>(db, "otp", key);
+  const found = await Promise.all(purposes.map(async (p) => ({ key: keyOf(p, phone), c: await getDoc<Code>(db, "otp", keyOf(p, phone)) })));
+  // رموزنا أولًا، فرمز الإدارة يعمل ولو تعطل المزوّد
+  for (const { key, c } of found.sort((a, b) => Number(!!a.c?.ext) - Number(!!b.c?.ext))) {
     if (!c || c.exp < Date.now() || !(await take(`${key}:${c.id}:`, TRIES))) continue;
+    if (c.ext) {
+      const r = await checkSms(c.ext, code).catch(() => null);
+      if (!r) return { ok: false, error: "تعذّر التأكد من الرمز، جرّب مرة أخرى" };
+      if (r.ok || r.over) await deleteDoc(db, "otp", key);
+      if (r.ok) return { ok: true };
+      if (!r.over) live = true;
+      continue;
+    }
     live = true;
-    if (!same(mac(`otp:${key}:${c.id}:${code}`), c.hash)) continue;
+    if (!c.hash || !same(mac(`otp:${key}:${c.id}:${code}`), c.hash)) continue;
     await deleteDoc(db, "otp", key);
     return { ok: true };
   }

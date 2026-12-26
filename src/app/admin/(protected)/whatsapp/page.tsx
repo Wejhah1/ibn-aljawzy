@@ -97,7 +97,7 @@ export default async function WhatsappTrialPage() {
           )}
           <Section title="رمز التحقق برسالة نصية">
             <p className="mb-3 text-[15px]" style={{ color: "var(--soft)" }}>
-              {sms.problem ?? (sms.connected ? `مربوط، والرصيد ${sms.balance ?? "غير معروف"}` : "الرمز يصل في واتساب حتى تربط Authentica")}
+              {sms.problem ?? (sms.connected ? `مربوط مع ${sms.by}${sms.balance === undefined ? "" : `، والرصيد ${sms.balance}`}` : "الرمز يصل في واتساب حتى تربط الرسائل النصية")}
             </p>
             <SmsForm connected={sms.connected} />
           </Section>

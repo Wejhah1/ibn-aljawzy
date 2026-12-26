@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveSmsAction } from "./actions";
 
-/** مفتاح Authentica. يذهب إلى الخادم فقط ولا يعود إلى المتصفح. */
+/** مفتاح توكيد أو Authentica، ويُعرف من شكله. يذهب إلى الخادم فقط ولا يعود إلى المتصفح. */
 export function SmsForm({ connected }: { connected: boolean }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +24,7 @@ export function SmsForm({ connected }: { connected: boolean }) {
       }}
     >
       <label className="fld">
-        مفتاح Authentica (API Key)
+        مفتاح توكيد (API Key)
         <input type="password" autoComplete="off" dir="ltr" required placeholder={connected ? "الصق مفتاحًا جديدًا لتغييره" : "الصقه هنا"} value={key} onChange={(e) => setKey(e.target.value)} style={{ textAlign: "right" }} />
       </label>
       {error && (
