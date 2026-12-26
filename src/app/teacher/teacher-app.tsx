@@ -460,7 +460,7 @@ export function TeacherApp({
       }
       case "saved": {
         const r = x.rate ?? { h: null, m: null };
-        const won = tasmeePoints(rules, r.h, r.m).reduce((a, p) => a + p.points, 0);
+        const won = tasmeePoints(rules, r).reduce((a, p) => a + p.points, 0);
         const next = PARTS.filter((k) => after(k) > 0);
         return full(
           <Icon name="صح" size={84} />,
@@ -496,9 +496,10 @@ export function TeacherApp({
             ) : (
               x.owe.h + x.owe.m > 0 && <p className="mt-3 rounded-full bg-white/15 px-5 py-1.5 font-bold">أتمّ تعويضه، ما شاء الله</p>
             )}
-            {won > 0 && (
+            {won !== 0 && (
               <p className="mt-2 flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 font-bold">
-                <Art k="COIN" w={30} />+{nPoints(won)}
+                <Art k="COIN" w={30} />
+                {won > 0 ? `+${nPoints(won)}` : `خُصم منه ${nPoints(won)}`}
               </p>
             )}
             <button type="button" className="btn g mt-6 w-full max-w-[380px]" style={{ minHeight: 60 }} onClick={() => go("tas")}>

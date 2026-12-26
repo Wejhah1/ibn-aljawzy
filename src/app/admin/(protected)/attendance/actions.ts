@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sendCloudApiTextMessage } from "@/lib/whatsapp-cloud-api";
 import { listDocs, putDocs } from "@/lib/docs";
 import { getRoster, getSeason, seasonClosed } from "@/lib/roster";
+import { cleanPoints } from "@/lib/points";
 import { getTeacherCircle } from "@/lib/teacher";
 import type { DayEnd } from "@/app/teacher/actions";
 import { isTrial } from "@/lib/trial";
@@ -44,10 +45,10 @@ export async function saveAutoPointsSettingsAction(seasonId: string, settings: A
     {
       season_id: seasonId,
       is_enabled: settings.isEnabled,
-      points_present: settings.pointsPresent,
-      points_late: settings.pointsLate,
-      points_excused: settings.pointsExcused,
-      points_absent: settings.pointsAbsent,
+      points_present: cleanPoints(settings.pointsPresent),
+      points_late: cleanPoints(settings.pointsLate),
+      points_excused: cleanPoints(settings.pointsExcused),
+      points_absent: cleanPoints(settings.pointsAbsent),
     },
     { onConflict: "season_id" }
   );

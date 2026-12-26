@@ -18,6 +18,8 @@ export const TRIAL_PREFIX = "trial:";
 type Row = Record<string, unknown>;
 const ATT = `${TRIAL_PREFIX}overlay:attendance`;
 const PTS = `${TRIAL_PREFIX}overlay:points`;
+/** إعداد نقاط الحضور كما ضبطه المجرّب، مفتاحه الموسم */
+const AUTO = `${TRIAL_PREFIX}overlay:attendance-points`;
 /** محادثة الطالب الوهمي في واتساب، انظر whatsapp-inbox.ts */
 export const TRIAL_NOTES = `${TRIAL_PREFIX}overlay:notes`;
 const READ_RPC = /\/rpc\/(public_|is_staff|is_admin)/;
@@ -38,9 +40,30 @@ const store = (query: string, init?: RequestInit) => {
   });
 };
 const readStore = cache(async (category: string): Promise<Row[]> => {
-  const res = await store(`?category=eq.${encodeURIComponent(category)}&select=value&order=updated_at.desc&limit=1000`);
-  return res.ok ? ((await res.json()) as { value: Row }[]).map((r) => r.value) : [];
+  // القاعدة لا تعيد أكثر من ألف صف في المرة، والنقاط التلقائية تتجاوزها في أيام
+  const out: Row[] = [];
+  for (let at = 0; ; at += 1000) {
+    const res = await store(`?category=eq.${encodeURIComponent(category)}&select=value&order=updated_at.desc,key&limit=1000&offset=${at}`);
+    if (!res.ok) return out;
+    const rows = (await res.json()) as { value: Row }[];
+    out.push(...rows.map((r) => r.value));
+    if (rows.length < 1000) return out;
+  }
 });
+const dropStore = (category: string, keys: string[]) => store(`?category=eq.${encodeURIComponent(category)}&key=in.(${keys.join(",")})`, { method: "DELETE" });
+const autoKey = (day: unknown, student: unknown) => `auto_${day}_${student}`;
+
+/** ما تفعله mark_attendance في القاعدة: تستبدل نقاط هذا اليوم لهذا الطالب ولا تضيف فوقها */
+async function trialAutoPoints(day: string, student: string, status: string) {
+  const [d] = await raw(`program_days?id=eq.${day}&select=season_id`);
+  const season = String(d?.season_id ?? "");
+  const [mine, [real]] = await Promise.all([readStore(AUTO), raw(`attendance_auto_points_settings?season_id=eq.${season}&select=*`)]);
+  const s = mine.find((r) => r.season_id === season) ?? real;
+  const points = s?.is_enabled ? Number(s[`points_${status}`] ?? 0) : 0;
+  const id = autoKey(day, student);
+  if (!points) return void (await dropStore(PTS, [id]));
+  await writeStore(PTS, [{ key: id, value: { id, student_id: student, season_id: season, points, source: "auto_attendance", reason: "نقاط تلقائية للحضور", created_by: null, created_at: new Date().toISOString(), attendance_records: { status } } }]);
+}
 const writeStore = (category: string, rows: { key: string; value: Row }[]) =>
   store("?on_conflict=category,key", {
     method: "POST",
@@ -99,7 +122,13 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
         value: { id, student_id: a.p_student_id, program_day_id: a.p_program_day_id, status: a.p_status, note: a.p_note ?? null, recorded_at: new Date().toISOString() },
       },
     ]);
+    await trialAutoPoints(a.p_program_day_id, a.p_student_id, a.p_status);
     return json(id);
+  }
+  if (table === "attendance_auto_points_settings" && method === "POST") {
+    const sent = [JSON.parse(body)].flat() as Row[];
+    await writeStore(AUTO, sent.map((r) => ({ key: String(r.season_id), value: r })));
+    return json(undefined);
   }
   if (table === "rpc/next_student_code") return json("0000"); // لا نحجز رقمًا حقيقيًا
   if (table?.startsWith("rpc/")) return json(randomUUID());
@@ -110,6 +139,7 @@ async function write(url: URL, method: string, headers: Headers, body: string): 
     const ids = url.searchParams.get("student_id")?.slice(4, -1).split(",") ?? [];
     if (day && ids.length)
       await writeStore(ATT, ids.map((s) => ({ key: `${day}:${s}`, value: { student_id: s, program_day_id: day, status: null } })));
+    if (day && ids.length) await dropStore(PTS, ids.map((s) => autoKey(day, s)));
   }
 
   if (table === "parent_notes") {
@@ -171,6 +201,10 @@ async function overlay(url: URL, res: Response, accept = ""): Promise<Response> 
     if (mine.length) out.sort((a, b) => (String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || Number(a.seq ?? 0) - Number(b.seq ?? 0)) * (desc ? -1 : 1));
     const limit = Number(url.searchParams.get("limit") ?? 0);
     return json(Array.isArray(rows) ? (limit ? out.slice(0, limit) : out) : rows, 200, { "Content-Range": res.headers.get("Content-Range") ?? "" });
+  }
+  if (table === "attendance_auto_points_settings") {
+    const mine = (await readStore(AUTO)).find((r) => allows(url, "season_id", r.season_id));
+    return mine ? json(accept.includes("pgrst.object") ? mine : [mine]) : res;
   }
   if (!["student_season_enrollments", "attendance_records", "point_transactions", "rpc/public_leaderboard"].includes(table)) return res;
   const data = await res.json();

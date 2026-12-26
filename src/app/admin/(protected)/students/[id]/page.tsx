@@ -65,7 +65,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       .order("set_at", { ascending: false }),
     supabase
       .from("point_transactions")
-      .select("id, points, source, reason, created_at, season_id, profiles(full_name)")
+      .select("id, points, source, reason, created_at, season_id, profiles(full_name), attendance_records(status)")
       .eq("student_id", id)
       .order("created_at", { ascending: false })
       .limit(100),

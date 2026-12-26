@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ID_TYPE_LABELS } from "@/lib/student-import";
 import { hijriDate, hijriDateTime, todayRiyadh } from "@/lib/date";
+import { attendanceReason } from "@/lib/points";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { levelOf, MEDALS } from "@/lib/id/levels";
 import { balance, fmt, nJuz, nPoints } from "@/lib/id/words";
@@ -64,6 +65,7 @@ interface PointTransaction {
   created_at: string;
   season_id: string;
   profiles: One<{ full_name: string }>;
+  attendance_records: One<{ status: string }>;
 }
 interface StudentFlag {
   id: string;
@@ -468,8 +470,8 @@ function PointsTab({ enrollments, pointTransactions, currentSeason, student, onA
                 {t.points}
               </b>
               <span className="x">
-                <b>{t.reason || (t.source === "auto_attendance" ? "حضور" : "بلا سبب")}</b>
-                <small>{[t.source === "auto_attendance" ? "تلقائي" : one(t.profiles)?.full_name, hijriDateTime(t.created_at)].filter(Boolean).join("، ")}</small>
+                <b>{t.source === "auto_attendance" ? attendanceReason(one(t.attendance_records)?.status) : t.reason || "بلا سبب"}</b>
+                <small>{[t.source === "auto_attendance" || t.source === "adjustment" ? "تلقائي" : one(t.profiles)?.full_name, hijriDateTime(t.created_at)].filter(Boolean).join("، ")}</small>
               </span>
               {t.source === "manual" && (
                 <Act className="lnk" run={() => removePointTransactionsAction([t.id])} done="تراجعنا عن النقاط">

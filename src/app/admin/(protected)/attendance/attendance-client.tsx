@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useSyncExternalStore } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,17 +14,13 @@ import {
   bulkMarkPresentAction,
   bulkSendWhatsappAction,
   endDayForAllAction,
-  getAutoPointsSettingsAction,
   getAttendancePrintCirclesAction,
   type AttendancePrintCircle,
-  saveAutoPointsSettingsAction,
-  type AutoPointsSettings,
 } from "./actions";
 import { AttendanceHistoryModal } from "./history-strip";
 import { fillTemplate, buildWaMeLink, type WhatsappVariables } from "@/lib/whatsapp";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { ProgramInfo } from "@/lib/settings";
-import { Input, Label } from "@/components/ui/input";
 import {
   CheckCircle2,
   XCircle,
@@ -33,9 +30,6 @@ import {
   Send,
   Loader2,
   History,
-  Trophy,
-  Settings2,
-  Info,
   Printer,
   Download,
   X,
@@ -254,7 +248,6 @@ export function AttendanceClient({
   const [summaryOpen, setSummaryOpen] = useState(openSummary);
   // نافذة الإنهاء قد تُفتح من الرابط: لا نرسمها قبل أن تستجيب الصفحة، حتى لا تضيع ضغطة
   const live = useSyncExternalStore(noop, () => true, () => false);
-  const [pointsSettingsOpen, setPointsSettingsOpen] = useState(false);
   const [studentSheet, setStudentSheet] = useState<Row | null>(null);
   const [historyFor, setHistoryFor] = useState<Row | null>(null);
   const [nameQuery, setNameQuery] = useState("");
@@ -482,9 +475,9 @@ export function AttendanceClient({
         <div className="wcard my-3">
           <div className="flex items-center justify-between gap-3">
             <b>{marked === rows.length && rows.length ? "اكتمل التحضير" : `حضّرت ${marked} من ${rows.length}`}</b>
-            <button type="button" className="lnk" onClick={() => setPointsSettingsOpen(true)}>
+            <Link href="/admin/points?tab=rules" className="lnk">
               نقاط الحضور
-            </button>
+            </Link>
           </div>
           <div className="pbar mt-2">
             {STATUS_KEYS.map((k) => (stats[k] > 0 ? <i key={k} style={{ width: `${(stats[k] / Math.max(rows.length, 1)) * 100}%`, background: STATUS[k].fg }} /> : null))}
@@ -585,7 +578,6 @@ export function AttendanceClient({
           seasonId={seasonId}
           dayId={selectedDay?.id ?? null}
           onClose={() => setSummaryOpen(false)}
-          onOpenPoints={() => setPointsSettingsOpen(true)}
           programInfo={programInfo}
           absentTemplate={absentTemplate}
           lateTemplate={lateTemplate}
@@ -598,116 +590,7 @@ export function AttendanceClient({
         <AttendanceHistoryModal seasonId={seasonId} studentId={historyFor.studentId} name={historyFor.fullName} today={todayIso} onClose={() => setHistoryFor(null)} />
       )}
 
-      {pointsSettingsOpen && <AutoPointsSettingsModal seasonId={seasonId} onClose={() => setPointsSettingsOpen(false)} />}
     </div>
-  );
-}
-
-function AutoPointsSettingsModal({ seasonId, onClose }: { seasonId: string; onClose: () => void }) {
-  const [settings, setSettings] = useState<AutoPointsSettings | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    getAutoPointsSettingsAction(seasonId).then(setSettings);
-  }, [seasonId]);
-
-  const save = async () => {
-    if (!settings) return;
-    setSaving(true);
-    setSaved(false);
-    const res = await saveAutoPointsSettingsAction(seasonId, settings).catch(() => ({ error: "network" }));
-    setSaving(false);
-    if (res.error) {
-      toast.error("تعذّر حفظ الإعدادات");
-      return;
-    }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1800);
-  };
-
-  return (
-    <Modal title="نقاط الحضور" onClose={onClose} maxWidth="480px">
-      {!settings ? (
-        <div className="flex items-center justify-center py-(--space-8)">
-          <LottieLoader size={72} />
-        </div>
-      ) : (
-        <div className="space-y-(--space-4)">
-          <label className="flex items-center justify-between rounded-(--radius-sm) border-bold border-line-strong px-(--space-4) py-(--space-3) cursor-pointer">
-            <span className="text-sm font-bold text-ink">تفعيل منح النقاط تلقائياً عند تسجيل الحضور</span>
-            <input
-              type="checkbox"
-              checked={settings.isEnabled}
-              onChange={(e) => setSettings({ ...settings, isEnabled: e.target.checked })}
-              className="h-6 w-6 accent-[var(--color-brand)]"
-            />
-          </label>
-
-          <div
-            className={`grid grid-cols-2 gap-(--space-3) transition-opacity ${
-              settings.isEnabled ? "opacity-100" : "opacity-40 pointer-events-none"
-            }`}
-          >
-            <div>
-              <Label htmlFor="pts_present">حاضر</Label>
-              <Input
-                id="pts_present"
-                type="number"
-                value={settings.pointsPresent}
-                onChange={(e) => setSettings({ ...settings, pointsPresent: Number(e.target.value) })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="pts_late">متأخر</Label>
-              <Input
-                id="pts_late"
-                type="number"
-                value={settings.pointsLate}
-                onChange={(e) => setSettings({ ...settings, pointsLate: Number(e.target.value) })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="pts_excused">بعذر</Label>
-              <Input
-                id="pts_excused"
-                type="number"
-                value={settings.pointsExcused}
-                onChange={(e) => setSettings({ ...settings, pointsExcused: Number(e.target.value) })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="pts_absent">غائب</Label>
-              <Input
-                id="pts_absent"
-                type="number"
-                value={settings.pointsAbsent}
-                onChange={(e) => setSettings({ ...settings, pointsAbsent: Number(e.target.value) })}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2 rounded-(--radius-sm) bg-info-soft px-(--space-3) py-(--space-3) text-[12px] text-ink-muted leading-relaxed">
-            <Info size={14} className="text-info shrink-0 mt-0.5" />
-            <p>
-              يمكنك استخدام أرقام سالبة (مثل -5) للخصم عند الغياب. النظام آمن تماماً: تغيير حالة الطالب لأي وقت (مثلاً من
-              حاضر إلى غائب) يستبدل نقاط الحضور التلقائية بالكامل بدل أن يضيف أو يطرح فوقها، فلا يمكن أن يتكرر أو يتراكم
-              الاحتساب مهما بدّلت الحالة. تغيير القيم هنا يُطبَّق على أي تسجيل جديد أو تعديل لاحق فقط، ولا يُعيد حساب
-              الأيام السابقة تلقائياً.
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-(--space-2)">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              إغلاق
-            </Button>
-            <Button type="button" onClick={save} disabled={saving}>
-              <Trophy size={14} /> {saving ? "جارِ الحفظ..." : saved ? "تم الحفظ ✓" : "حفظ"}
-            </Button>
-          </div>
-        </div>
-      )}
-    </Modal>
   );
 }
 
@@ -766,7 +649,6 @@ function StudentSheet({
 }
 
 function EndDayModal({
-  onOpenPoints,
   rows,
   seasonId,
   dayId,
@@ -777,7 +659,6 @@ function EndDayModal({
   dayLabel,
   dayDate,
 }: {
-  onOpenPoints: () => void;
   rows: Row[];
   seasonId: string;
   dayId: string | null;
@@ -928,9 +809,6 @@ function EndDayModal({
           <div className="flex flex-wrap items-center justify-center gap-(--space-2)">
             <Button variant="ghost" onClick={() => setPrintOpen(true)} disabled={!dayId}>
               <Printer size={16} /> طباعة الحضور
-            </Button>
-            <Button variant="ghost" className="md:hidden" onClick={onOpenPoints}>
-              <Settings2 size={16} /> نقاط الحضور
             </Button>
           </div>
         </div>

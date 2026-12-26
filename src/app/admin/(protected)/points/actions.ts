@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { putDoc } from "@/lib/docs";
 import { getSeason, seasonClosed } from "@/lib/roster";
-import type { PointRules } from "@/lib/points";
+import { cleanPoints, DEFAULT_RULES, type PointRules } from "@/lib/points";
 import { notifyPointsChanged } from "@/app/admin/notifications-actions";
 
 export interface PointsResult {
@@ -101,8 +101,8 @@ export async function savePointRulesAction(rules: PointRules) {
   const db = await createClient();
   const { data: ok } = await db.rpc("is_staff");
   if (!ok) return { error: "غير مصرّح" };
-  const n = (v: number) => Math.max(0, Math.min(1000, Math.round(Number(v) || 0)));
-  await putDoc(db, "rules", "points", { on: !!rules.on, hifz: n(rules.hifz), murajaa: n(rules.murajaa), best: n(rules.best) });
+  const { on, ...values } = { ...DEFAULT_RULES, ...rules };
+  await putDoc(db, "rules", "points", { on: !!on, ...Object.fromEntries((Object.keys(DEFAULT_RULES) as (keyof PointRules)[]).flatMap((k) => (k === "on" ? [] : [[k, cleanPoints(values[k])]]))) });
   revalidatePath("/admin/points");
   return { error: undefined };
 }

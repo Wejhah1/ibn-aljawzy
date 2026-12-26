@@ -1,4 +1,5 @@
-import { FAIL } from "@/lib/tasmee";
+import { FAIL, type Tasmee } from "@/lib/tasmee";
+import { nPages } from "@/lib/plan";
 
 /** قيم النقاط وأسبابها المشتركة بين صفحات الإدارة والمعلم. */
 export const POINT_AMOUNTS = [1, 2, 5, 10, 15, 20, 25] as const;
@@ -7,23 +8,63 @@ export const POINT_AMOUNTS_MINUS = [1, 2, 5, 10] as const;
 export const POINT_REASONS_PLUS = ["حفظ", "مراجعة", "تلاوة متقنة", "مشاركة", "سلوك حسن", "انضباط"] as const;
 export const POINT_REASONS_MINUS = ["عدم الحفظ", "سلوك", "تأخر", "إزعاج"] as const;
 
-/** نقاط التسميع التلقائية. نقاط الحضور في attendance_auto_points_settings كما كانت. */
+/** نقاط التسميع التلقائية. قيمة سالبة تعني خصمًا. نقاط الحضور في attendance_auto_points_settings. */
 export interface PointRules {
   on: boolean;
-  /** سمّع حفظًا ولم يكن «لم يحفظ» */
+  /** أتمّ ما عليه من الحفظ في منهجه */
   hifz: number;
-  /** راجع ولم يكن «لم يحفظ» */
-  murajaa: number;
+  /** كل وجه حفظ زاده على منهجه وتعويضه */
+  hifzMore: number;
+  /** «لم يحفظ» في الحفظ */
+  hifzFail: number;
   /** زيادة لمن أخذ «ممتاز» في الحفظ */
   best: number;
+  murajaa: number;
+  murajaaMore: number;
+  murajaaFail: number;
 }
-export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, murajaa: 5, best: 5 };
+export const DEFAULT_RULES: PointRules = { on: false, hifz: 10, hifzMore: 0, hifzFail: 0, best: 5, murajaa: 5, murajaaMore: 0, murajaaFail: 0 };
 
-export function tasmeePoints(rules: PointRules, h: number | null, m: number | null): { points: number; reason: string }[] {
+export const cleanPoints = (v: unknown) => Math.max(-1000, Math.min(1000, Math.round(Number(v) || 0)));
+
+/** أنواع نقاط التسميع: لكل نوع حركة واحدة على الأكثر لكل طالب في اليوم */
+export const TASMEE_KINDS = ["h", "hx", "hf", "b", "m", "mx", "mf"] as const;
+export type TasmeeKind = (typeof TASMEE_KINDS)[number];
+export interface TasmeePoint {
+  kind: TasmeeKind;
+  points: number;
+  reason: string;
+}
+
+/**
+ * ما يستحقه من تسميع اليوم. من سمّع أقل من منهجه لا يأخذ نقاط الإتمام ولا يُخصم منه.
+ * الزيادة تسدّ تعويضه أولًا، وما بقي بعدها أوجه زائدة. ومن لا منهج له يكفيه أن يسمّع.
+ */
+export function tasmeePoints(rules: PointRules, t: Pick<Tasmee, "h" | "m" | "hx" | "mx">): TasmeePoint[] {
   if (!rules.on) return [];
-  const out: { points: number; reason: string }[] = [];
-  if (h != null && h < FAIL && rules.hifz) out.push({ points: rules.hifz, reason: "حفظ اليوم" });
-  if (m != null && m < FAIL && rules.murajaa) out.push({ points: rules.murajaa, reason: "مراجعة اليوم" });
-  if (h === 0 && rules.best) out.push({ points: rules.best, reason: "تسميع ممتاز" });
+  const out: TasmeePoint[] = [];
+  const add = (kind: TasmeeKind, points: number, reason: string) => {
+    if (points) out.push({ kind, points, reason });
+  };
+  for (const k of ["h", "m"] as const) {
+    const r = t[k];
+    if (r == null) continue;
+    const [name, full, more, fail] = k === "h" ? ["الحفظ", rules.hifz, rules.hifzMore, rules.hifzFail] as const : ["المراجعة", rules.murajaa, rules.murajaaMore, rules.murajaaFail] as const;
+    if (r === FAIL) {
+      add(`${k}f`, fail, k === "h" ? "لم يحفظ درسه" : "لم يحفظ مراجعته");
+      continue;
+    }
+    const e = k === "h" ? t.hx : t.mx;
+    const n = e?.n ?? null;
+    if (!e || n === null || (n > 0 && e.p >= n)) add(k, full, `أتمّ ${name}`);
+    const extra = e && n !== null ? Math.max(0, e.p - n - e.o) : 0;
+    // نصف الوجه بنصف نقاطه، والكسر يُسقط
+    if (extra) add(`${k}x`, Math.trunc(extra * more), `زاد ${nPages(extra)} في ${name}`);
+    if (k === "h" && r === 0) add("b", rules.best, "تسميع ممتاز");
+  }
   return out;
 }
+
+const ATT = { present: "حضور", late: "حضور متأخر", excused: "استئذان", absent: "غياب بلا عذر" } as const;
+/** سبب حركة الحضور من حالة اليوم نفسه، فالقاعدة تكتب لها كلها سببًا واحدًا */
+export const attendanceReason = (status?: string | null) => ATT[status as keyof typeof ATT] ?? "حضور";

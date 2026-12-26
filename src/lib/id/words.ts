@@ -11,7 +11,8 @@ export const nPoints = (v: number) => count(Math.abs(v), "نقطة واحدة", 
 export const nDays = (v: number) => count(v, "يوم واحد", "يومان", "أيام", "يومًا");
 export const nDaysA = (v: number) => count(v, "يومًا واحدًا", "يومين", "أيام", "يومًا");
 export const nJuz = (v: number) => count(v, "جزءًا واحدًا", "جزأين", "أجزاء", "جزءًا");
-export const fmt = (v: number) => v.toLocaleString("en-US");
+/** السالب يُعزل حتى لا تنقلب إشارته وسط النص العربي */
+export const fmt = (v: number) => (v < 0 ? `\u2066${v.toLocaleString("en-US")}\u2069` : v.toLocaleString("en-US"));
 export const firstName = (full: string) => {
   const p = full.trim().split(/\s+/);
   // «عبد الله» اسم واحد

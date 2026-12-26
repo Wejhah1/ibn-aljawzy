@@ -7,6 +7,7 @@ import type { SeasonMark } from "@/lib/roster";
 import { startSeason } from "@/lib/season-carry";
 import { getTeacherCircle } from "@/lib/teacher";
 import { isTrial } from "@/lib/trial";
+import { syncDayAttendancePoints } from "@/lib/auto-points";
 import { todayRiyadh } from "@/lib/date";
 import type { Exam } from "@/lib/exam";
 
@@ -168,14 +169,27 @@ export async function getProgramDaysAction(seasonId: string): Promise<ProgramDay
   return data ?? [];
 }
 
+/** نقاط الحضور تتبع اليوم: لا نقاط ولا خصم في يوم إجازة */
+async function dayPoints(db: Db, days: { id: string; season_id: string; day_date: string }[] | null, holiday: boolean) {
+  if (isTrial()) return undefined;
+  try {
+    for (const d of (days ?? []).filter((x) => x.day_date <= todayRiyadh())) await syncDayAttendancePoints(db, d, holiday);
+  } catch (e) {
+    console.error("نقاط يوم الإجازة:", e);
+    return "حُفظت الإجازة ولم تُحدّث نقاط الحضور، أعد المحاولة";
+  }
+}
+
 export async function toggleHolidayAction(dayId: string, isHoliday: boolean, note?: string) {
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("program_days")
     .update({ is_holiday: isHoliday, note: isHoliday ? note || null : null })
-    .eq("id", dayId);
+    .eq("id", dayId)
+    .select("id, season_id, day_date");
+  const points = error ? undefined : await dayPoints(supabase, data, isHoliday);
   revalidatePath("/", "layout");
-  return { error: error?.message, trial: isTrial() };
+  return { error: error?.message ?? points, trial: isTrial() };
 }
 
 export async function markHolidayRangeAction(
@@ -193,9 +207,11 @@ export async function markHolidayRangeAction(
     .eq("season_id", seasonId)
     .gte("day_date", startDate)
     .lte("day_date", endDate)
-    .select("id");
+    .select("id, season_id, day_date");
 
   if (error) return { error: error.message };
+  const points = await dayPoints(supabase, data, true);
+  if (points) return { error: points };
 
   revalidatePath("/", "layout");
   return { count: data?.length ?? 0, trial: isTrial() };

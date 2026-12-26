@@ -19,8 +19,6 @@ export interface Tasmee {
   mx?: Heard;
   by: string;
   at: string;
-  /** حركات النقاط التلقائية، لتُستبدل إن غُيّر التقدير */
-  tx?: string[];
 }
 export interface StudentExtra {
   /** الأجزاء المحفوظة */

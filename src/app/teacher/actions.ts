@@ -7,6 +7,7 @@ import { getSeason } from "@/lib/roster";
 import { getTeacherCircle } from "@/lib/teacher";
 import { isTrial } from "@/lib/trial";
 import { DEFAULT_RULES, tasmeePoints, type PointRules } from "@/lib/points";
+import { putTasmeePoints } from "@/lib/auto-points";
 import { DEFAULT_WHATSAPP_TEMPLATES, buildWaMeLink, fillTemplate } from "@/lib/whatsapp";
 import { getProgramInfo } from "@/lib/settings";
 import { fullCircle } from "@/lib/id/circles";
@@ -62,27 +63,16 @@ export async function rateAction(date: string, studentId: string, hp: PartIn | n
       days[k] = { delta: effect(plan[k], x.r, x.p), x };
       heard[k] = { p: x.p, n: plan[k], o: before[k], f: x.f, t: x.t };
     }
-    if (old?.tx?.length) {
-      const { error } = await db.from("point_transactions").delete().in("id", old.tx).eq("source", "manual");
-      if (error) return { error: error.message };
-    }
+    const where = { season, date, student: studentId, by: uid };
     if (h === null && m === null) {
+      await putTasmeePoints(db, where, []);
       await deleteDoc(db, "tasmee", key);
       await putDoc(db, "makeup", studentId, withDay(ledger, date, {}));
     } else {
-      const pts = tasmeePoints({ ...DEFAULT_RULES, ...rules }, h, m);
-      // نحفظ التقدير أولًا بلا حركات قديمة، حتى لا تبقى نقاط بلا تقدير إن انقطع الاتصال
       const doc: Tasmee = { h, m, ...(heard.h && { hx: heard.h }), ...(heard.m && { mx: heard.m }), by: name, at: new Date().toISOString() };
       await putDoc(db, "tasmee", key, doc);
       await putDoc(db, "makeup", studentId, withDay(ledger, date, days));
-      if (pts.length) {
-        const { data, error } = await db
-          .from("point_transactions")
-          .insert(pts.map((p) => ({ student_id: studentId, season_id: season, points: p.points, reason: p.reason, source: "manual" as const, created_by: uid })))
-          .select("id");
-        if (error) return { error: error.message };
-        await putDoc(db, "tasmee", key, { ...doc, tx: (data ?? []).map((d) => d.id) });
-      }
+      await putTasmeePoints(db, where, tasmeePoints({ ...DEFAULT_RULES, ...rules }, doc));
     }
     revalidatePath("/admin");
     return {};

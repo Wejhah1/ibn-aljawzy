@@ -8,6 +8,7 @@ import type { PointLog } from "@/lib/roster";
 import { circleStyle, sortCircles } from "@/lib/id/circles";
 import { balance, fmt, nPoints, nStudents, nStudentsA } from "@/lib/id/words";
 import { Arch, Art, circleVars, Go, Head, Icon, Row, Shamsa, ShamsaSmall, Sq } from "@/components/id/ui";
+import { Seg } from "@/components/id/controls";
 import { HeadTools } from "@/components/layout/head-tools";
 import { AwardSheet, type Award } from "@/components/points/award-sheet";
 import type { AutoPointsSettings } from "../attendance/actions";
@@ -56,6 +57,7 @@ export function PointsClient({
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
+  const [kind, setKind] = useState<"all" | "manual" | "auto">("all");
   const [points, setPoints] = useState<Record<string, number>>(() => Object.fromEntries(students.map((s) => [s.id, s.points])));
   // حركات هذه الجلسة تُضاف فوق السجل القادم من الخادم
   const [mine, setMine] = useState<PointLog[]>([]);
@@ -69,6 +71,7 @@ export function PointsClient({
   const picking = !!circle || !!q;
   const shown = students.filter((s) => (q ? (s.name.includes(q) || s.code.includes(q)) && (!circle || circle.id === "all" || s.circleId === circle.id) : circle?.id === "all" || s.circleId === circle?.id));
   const log = [...mine, ...initialLog.filter((l) => !mine.some((m) => m.id === l.id))].filter((l) => !gone.has(l.id));
+  const logShown = log.filter((l) => kind === "all" || l.manual === (kind === "manual"));
   const today = initialToday + mine.filter((l) => l.points > 0 && !gone.has(l.id) && !initialLog.some((x) => x.id === l.id)).reduce((a, l) => a + l.points, 0);
 
   const open = (search: string) => {
@@ -146,9 +149,14 @@ export function PointsClient({
       <>
         <Head title="سجل النقاط" sub={`${fmt(today)} نقطة كسبها الطلاب اليوم`} onBack={back} actions={<HeadTools search={false} />} />
         <main className="pad">
-          {log.length ? (
+          {log.some((l) => !l.manual) && (
+            <div className="mb-3.5">
+              <Seg items={[["all", "الكل"], ["manual", "منحها المعلمون"], ["auto", "تلقائية"]]} value={kind} onChange={setKind} label="نوع النقاط" />
+            </div>
+          )}
+          {logShown.length ? (
             <div className="list">
-              {log.map((l) => (
+              {logShown.map((l) => (
                 <LogRow
                   key={l.id}
                   l={l}
@@ -164,7 +172,7 @@ export function PointsClient({
               ))}
             </div>
           ) : (
-            <p className="wcard text-center">لم تُمنح نقاط بعد هذا الموسم.</p>
+            <p className="wcard text-center">{log.length ? "لا حركات من هذا النوع." : "لم تُمنح نقاط بعد هذا الموسم."}</p>
           )}
         </main>
       </>
@@ -172,7 +180,7 @@ export function PointsClient({
   if (tab === "rules")
     return (
       <>
-        <Head title="النقاط التلقائية" sub="يكسبها الطالب من الحضور والتسميع" onBack={back} actions={<HeadTools search={false} />} />
+        <Head title="النقاط التلقائية" sub="تُضاف وتُخصم وحدها من الحضور والتسميع" onBack={back} actions={<HeadTools search={false} />} />
         <main className="pad">
           <Rules seasonId={seasonId} rules={rules} attendance={attendance} />
         </main>
@@ -217,7 +225,7 @@ export function PointsClient({
             </div>
             <div className="list mt-5">
               <Row start={<Art k="COIN" w={44} />} title={`${fmt(today)} نقطة اليوم`} sub="السجل: لمن، ولماذا، ومن منحها" onClick={() => open("?tab=log")} end={<Go />} />
-              <Row start={<Sq icon="إعدادات" />} title="النقاط التلقائية" sub="ما يكسبه الطالب من الحضور والتسميع" onClick={() => open("?tab=rules")} end={<Go />} />
+              <Row start={<Sq icon="إعدادات" />} title="النقاط التلقائية" sub="ما يُضاف ويُخصم من الحضور والتسميع" onClick={() => open("?tab=rules")} end={<Go />} />
             </div>
           </>
         )}

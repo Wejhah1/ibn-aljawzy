@@ -12,7 +12,7 @@ import { getPlans } from "@/lib/plan-data";
 import type { Pos } from "@/lib/id/mushaf";
 import { surahName } from "@/lib/id/surahs";
 import { circleRef, sortCircles } from "@/lib/id/circles";
-import { count, nDays, nDaysA, nStudents, shortName } from "@/lib/id/words";
+import { count, fmt, nDays, nDaysA, nStudents, shortName } from "@/lib/id/words";
 import { allReport, circleReport, studentReport, type Recite, type AllReport, type CircleRow, type DayMark, type Point } from "@/lib/id/report-boards";
 import type { Board } from "@/lib/id/boards";
 
@@ -316,7 +316,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
         bar: (rated ? mean : rate(M)) / 100,
         value: rated ? (mean ? String(mean) : "") : `${rate(M)}%`,
         days: M,
-        last: String(points.get(s.id) ?? 0),
+        last: fmt(points.get(s.id) ?? 0),
         state: away >= limit || (mean > 0 && mean < 70) ? "r" : i < 3 && (mean || rate(M)) >= 85 ? "g" : "o",
       };
     });
@@ -330,7 +330,7 @@ export async function buildReport(db: Db, o: { scope: ReportScope; kind: ReportK
         teacher: teacher(roster[0].circleId),
         title: rated ? `معدل التسميع ${avg(means)} من 100` : `نسبة الحضور ${pct}%`,
         text: `${nStudents(roster.length)}، في ${nDaysA(days.length)}`,
-        numbers: [[`${pct}%`, "الحضور"], [String([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"], ...(owing ? ([[String(owing), "عليهم تعويض"]] as [string, string][]) : [])],
+        numbers: [[`${pct}%`, "الحضور"], [fmt([...points.values()].reduce((a, b) => a + b, 0)), "نقطة"], ...(owing ? ([[String(owing), "عليهم تعويض"]] as [string, string][]) : [])],
         cols: ["الطالب", week ? "كل يوم" : "كل أسبوع", rated ? "معدل التسميع" : "نسبة الحضور", "الحضور", "النقاط"],
         rows,
         good: names(L.filter((_, i) => rows[i].state === "g").map((x) => x.s)) || "نكرّمهم في الأسبوع القادم بإذن الله",

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { todayRiyadh } from "@/lib/date";
 import { listDocs } from "@/lib/docs";
+import { attendanceReason } from "@/lib/points";
 
 type Db = SupabaseClient<Database>;
 const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
@@ -88,23 +89,29 @@ export interface PointLog {
   manual: boolean;
 }
 
-/** آخر حركات النقاط، ومجموع ما كُسب اليوم */
+/** آخر حركات النقاط، ومجموع ما كُسب اليوم. اليدوية والتلقائية تُجلبان منفصلتين، فلا تدفن التلقائية ما منحه المعلمون. */
 export async function getPointsLog(db: Db, seasonId: string, limit = 60) {
   const since = `${todayRiyadh()}T00:00:00+03:00`;
-  const [{ data: rows }, { data: today }, { data: profiles }] = await Promise.all([
-    db.from("point_transactions").select("id, student_id, points, reason, source, created_by, created_at").eq("season_id", seasonId).order("created_at", { ascending: false }).limit(limit),
+  const rowsOf = (auto: boolean) => {
+    const q = db.from("point_transactions").select("id, student_id, points, reason, source, created_by, created_at, attendance_records(status)").eq("season_id", seasonId);
+    return (auto ? q.in("source", ["auto_attendance", "adjustment"]) : q.in("source", ["manual", "achievement"])).order("created_at", { ascending: false }).limit(limit);
+  };
+  const [{ data: manual }, { data: auto }, { data: today }, { data: profiles }] = await Promise.all([
+    rowsOf(false),
+    rowsOf(true),
     db.from("point_transactions").select("id, student_id, points, created_at").eq("season_id", seasonId).gte("created_at", since).gt("points", 0).limit(1000),
     db.from("profiles").select("id, full_name"),
   ]);
+  const rows = [...(manual ?? []), ...(auto ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const who = new Map((profiles ?? []).map((p) => [p.id, p.full_name]));
   return {
     today: (today ?? []).filter((t) => new Date(t.created_at) >= new Date(since) && t.points > 0).reduce((a, t) => a + t.points, 0),
-    log: (rows ?? []).filter((r) => r.reason !== CARRIED).slice(0, limit).map<PointLog>((r) => ({
+    log: rows.filter((r) => r.reason !== CARRIED).map<PointLog>((r) => ({
       id: r.id,
       studentId: r.student_id,
       points: r.points,
-      reason: r.reason ?? (r.source === "auto_attendance" ? "حضور" : "بلا سبب"),
-      by: r.source === "auto_attendance" ? "تلقائي" : (r.created_by && who.get(r.created_by)) || "",
+      reason: r.source === "auto_attendance" ? attendanceReason(one(r.attendance_records)?.status) : (r.reason ?? "بلا سبب"),
+      by: r.source === "auto_attendance" || r.source === "adjustment" ? "تلقائي" : (r.created_by && who.get(r.created_by)) || "",
       at: r.created_at,
       manual: r.source === "manual",
     })),
