@@ -106,8 +106,6 @@ export async function inviteUserAction(_prev: FormState, formData: FormData): Pr
   if (role !== "data_entry") {
     await admin.from("profiles").update({ role }).eq("id", data.user!.id);
   }
-  const circleId = String(formData.get("circle_id") ?? "");
-  if (circleId && role !== "admin" && data.user) await putDoc(admin, "teacher", data.user.id, { circleId });
 
   revalidatePath("/admin/settings");
   return { success: true };

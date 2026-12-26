@@ -158,6 +158,7 @@ export function CirclesPageClient({
                           )
                         }
                       />
+                      <Row href="/admin/teachers" start={<Sq icon="قفل" />} title="حساب المعلم" sub="ليدخل ويحضّر حلقته" end={<Go />} />
                       <Row href={`/admin/students?circle=${circle.id}`} start={<Sq icon="طالب" />} title="طلابها" end={<Go />} />
                       <Row href={`/admin/plan?circle=${circle.id}`} start={<Sq icon="خطة" />} title="المنهج والتعويض" end={<Go />} />
                     </>

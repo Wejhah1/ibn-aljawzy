@@ -29,7 +29,7 @@ export const MENU: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/students", label: "الطلاب", sub: "الملفات والبيانات", icon: "طالب" },
       { href: "/admin/plan", label: "المنهج والتعويض", sub: "كم وجهًا على كل طالب", icon: "حفظ" },
-      { href: "/admin/circles", label: "الحلقات والمجموعات", sub: "المعلمون والدراسة عن بعد", icon: "حلقة" },
+      { href: "/admin/circles", label: "الحلقات والمجموعات", sub: "بياناتها والدراسة عن بعد", icon: "حلقة" },
       { href: "/admin/absence-search", label: "متابعة الغياب", sub: "من غاب كثيرًا", icon: "غائب" },
       { href: "/admin/registration", label: "التسجيل بالرابط", sub: "افتحه وأغلقه متى شئت", icon: "سجل" },
     ],
@@ -44,6 +44,7 @@ export const MENU: { title: string; items: NavItem[] }[] = [
   {
     title: "الموقع والإعدادات",
     items: [
+      { href: "/admin/teachers", label: "حسابات المعلمين", sub: "حساب لمعلم كل حلقة", icon: "قفل" },
       { href: "/teacher", label: "شاشة المعلم", sub: "كما يراها المعلم", icon: "معلّم" },
       { href: "/admin/posts", label: "المنشورات", sub: "آيات وأحاديث وإعلانات جاهزة", icon: "تقرير" },
       { href: "/admin/frames", label: "إطارات الصور", sub: "صور الحلقات بهويتكم", icon: "صورة" },

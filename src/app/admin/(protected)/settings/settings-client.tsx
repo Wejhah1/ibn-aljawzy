@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { toast } from "sonner";
 import { useActionState, useEffect, useState } from "react";
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
@@ -240,7 +241,10 @@ function UsersTab({ circles, teacherOf, profiles, isAdmin, currentUserId }: { ci
         </div>
       )}
       <div className="space-y-(--space-2)">
-        {profiles.map((p) => (
+        <Link href="/admin/teachers" className="mb-(--space-3) block text-[15px] font-bold text-brand underline">
+          حسابات المعلمين في صفحتها
+        </Link>
+        {profiles.filter((p) => p.role === "admin" || !teacherOf[p.id]).map((p) => (
           <Card key={p.id} className="flex items-center justify-between flex-wrap gap-(--space-2)">
             <div className="flex items-center gap-(--space-3)">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-brand-hover font-bold text-sm">
@@ -297,12 +301,12 @@ function UsersTab({ circles, teacherOf, profiles, isAdmin, currentUserId }: { ci
         ))}
       </div>
 
-      {inviteOpen && <InviteUserModal circles={circles} onClose={() => setInviteOpen(false)} />}
+      {inviteOpen && <InviteUserModal onClose={() => setInviteOpen(false)} />}
     </div>
   );
 }
 
-function InviteUserModal({ circles, onClose }: { circles: CircleOption[]; onClose: () => void }) {
+function InviteUserModal({ onClose }: { onClose: () => void }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(inviteUserAction, null);
   useEffect(() => {
     if (state?.success) onClose();
@@ -334,17 +338,6 @@ function InviteUserModal({ circles, onClose }: { circles: CircleOption[]; onClos
             <option value="data_entry">إدخال بيانات</option>
             <option value="supervisor">مشرف</option>
             <option value="admin">مدير</option>
-          </select>
-        </div>
-        <div>
-          <Label htmlFor="circle_id">إن كان معلمًا، ما حلقته؟</Label>
-          <select id="circle_id" name="circle_id" defaultValue="" className="h-11 w-full rounded-(--radius-sm) border border-line bg-surface-raised px-(--space-3) text-sm text-ink">
-            <option value="">ليس معلمًا</option>
-            {circles.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
           </select>
         </div>
         {state?.error && <p className="text-[13px] font-semibold text-danger">{state.error}</p>}
