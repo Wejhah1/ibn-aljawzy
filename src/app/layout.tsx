@@ -15,7 +15,10 @@ export const metadata: Metadata = {
   description: "حلقات القرآن الكريم للطلاب في مسجد الطرباق",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icons/altarbaq-192.png",
+    icon: [
+      { url: "/icons/altarbaq-tab-on-light.png", type: "image/png", media: "(prefers-color-scheme: light)" },
+      { url: "/icons/altarbaq-tab-on-dark.png", type: "image/png", media: "(prefers-color-scheme: dark)" },
+    ],
     apple: "/icons/altarbaq-180.png",
   },
 };
