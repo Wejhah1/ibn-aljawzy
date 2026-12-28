@@ -168,15 +168,15 @@ export const tvBoard = (L: Ranked[], sub: string): Board =>
     `<div style="position:absolute;left:-190px;top:-120px;opacity:.1">${img("SH3", 1500)}</div><div style="position:absolute;right:80px;top:54px;left:80px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:66px;line-height:1.3;color:${GOLD}">لوحة الصدارة</b><span style="font-size:26px">${esc(sub)}</span></div>${logosRow("sage", 440)}</div>
 <div style="position:absolute;left:80px;bottom:0;width:900px;height:850px">${(
       [
-        [1, 620, 280, 610, "#C3DAC6", D, 76, 145.6, 42, 34, 71],
+        [1, 620, 280, 660, "#C3DAC6", D, 76, 145.6, 42, 34, 71],
         [0, 290, 320, 760, GOLD, D, 86, 166.4, 52, 43, 88],
-        [2, 0, 280, 540, "#C98A5A", "#2A1708", 76, 145.6, 42, 34, 71],
+        [2, 0, 280, 600, "#C98A5A", "#2A1708", 76, 145.6, 42, 34, 71],
       ] as const
     )
       .filter(([k]) => L[k])
       .map(
         ([k, x, w, h, c, t, y, s, a, b, z]) =>
-          `<div style="position:absolute;left:${x}px;bottom:0;width:${w}px;height:${h}px;color:${t}">${archSvg(w, h, c)}<div style="position:absolute;left:0;right:0;top:${y}px;display:flex;flex-direction:column;align-items:center;text-align:center">${img(shamsa(L[k].circle.i), s)}<b style="font-size:${a}px;line-height:1.35;margin-top:10px">${esc(L[k].name)}</b><span>حلقة ${esc(L[k].circle.short)}</span><b style="font-size:${b}px;line-height:1.4;margin-top:4px">${fm(L[k].points)}</b><span>نقطة</span></div><b style="position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:${z}px;line-height:1.2;opacity:.9">${k + 1}</b></div>`
+          `<div style="position:absolute;left:${x}px;bottom:0;width:${w}px;height:${h}px;color:${t}">${archSvg(w, h, c)}<div style="position:absolute;left:0;right:0;top:${y}px;display:flex;flex-direction:column;align-items:center;text-align:center">${img(shamsa(L[k].circle.i), s)}<b style="font-size:${a}px;line-height:1.25;margin-top:10px;padding:0 8px;text-wrap:balance">${esc(L[k].name)}</b><span>حلقة ${esc(L[k].circle.short)}</span><b style="font-size:${b}px;line-height:1.4;margin-top:4px">${fm(L[k].points)}</b><span>نقطة</span></div><b style="position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:${z}px;line-height:1.2;opacity:.9">${k + 1}</b></div>`
       )
       .join("")}</div>
 <div style="position:absolute;right:80px;top:232px;width:780px">${L.slice(3, 10)
@@ -217,7 +217,7 @@ export const paperBoard = (L: Ranked[], sub: string, title = "أبطال الح�
       .filter(([k]) => L[k])
       .map(
         ([k, w, h, c]) =>
-          `<div style="position:relative;width:${w}px;height:${h}px">${archSvg(w, h, c)}<div style="position:absolute;left:0;right:0;top:64px;display:flex;justify-content:center">${img(shamsa(L[k].circle.i), 104)}</div><b style="position:absolute;left:10px;right:10px;top:176px;text-align:center;font-size:36px;line-height:1.35">${esc(L[k].name)}</b><span style="position:absolute;left:0;right:0;top:226px;text-align:center;font-size:24px;line-height:1.4">${fm(L[k].points)} نقطة</span><b style="position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:62px;line-height:1.3">${k + 1}</b></div>`
+          `<div style="position:relative;width:${w}px;height:${h}px">${archSvg(w, h, c)}<div style="position:absolute;left:0;right:0;top:64px;display:flex;justify-content:center">${img(shamsa(L[k].circle.i), 104)}</div><div style="position:absolute;left:10px;right:10px;top:170px;text-align:center"><b style="display:block;font-size:34px;line-height:1.2;text-wrap:balance">${esc(L[k].name)}</b><span style="display:block;margin-top:2px;font-size:24px;line-height:1.4">${fm(L[k].points)} نقطة</span></div><b style="position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:62px;line-height:1.3">${k + 1}</b></div>`
       )
       .join("")}</div><div style="position:absolute;left:60px;right:60px;top:896px;border:3px solid ${D};border-radius:22px;overflow:hidden"><div style="display:grid;grid-template-columns:74px minmax(0,1fr) 270px 170px;background:${D};color:${SAND};height:56px;align-items:center;font-weight:700;font-size:22px;text-align:center"><span>م</span><span>الاسم</span><span>الحلقة</span><span>النقاط</span></div>${L.slice(3, 10)
       .map(

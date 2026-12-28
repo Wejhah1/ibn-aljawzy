@@ -18,15 +18,10 @@ export const firstName = (full: string) => {
   // «عبد الله» اسم واحد
   return p[0] === "عبد" && p[1] ? `${p[0]} ${p[1]}` : (p[0] ?? "");
 };
-/** الاسم الأول وأول حرف من الذي يليه: لخصوصية الطلاب في الصفحات العامة */
-export const publicName = (full: string) => {
-  const f = firstName(full);
-  const rest = full.trim().slice(f.length).trim();
-  return rest ? `${f} ${rest.replace(/^ال/, "")[0]}.` : f;
-};
-/** الاسم الأول والأخير، للقوائم الضيقة */
+/** الاسم الأول واسم العائلة كاملًا، ومنه «آل فلان». به تُعرض الأسماء في الصدارة والقوائم الضيقة */
 export const shortName = (full: string) => {
   const f = firstName(full);
-  const last = full.trim().split(/\s+/).at(-1) ?? "";
+  const L = full.trim().split(/\s+/);
+  const last = L.slice(L.length > 2 && L.at(-2) === "آل" ? -2 : -1).join(" ");
   return f.includes(last) ? f : `${f} ${last}`;
 };

@@ -7,7 +7,7 @@ import type { Exam } from "@/lib/exam";
 import { hijriDate, hijriFull, hijriWeekday, todayRiyadh } from "@/lib/date";
 import { circleRef, circleStyle, fullCircle, sortCircles } from "@/lib/id/circles";
 import { paperBoard } from "@/lib/id/boards";
-import { balance, firstName, fmt, nStudents } from "@/lib/id/words";
+import { balance, fmt, nStudents, shortName } from "@/lib/id/words";
 import { Go, Head, Row, Section, ShamsaSmall, Sq } from "@/components/id/ui";
 import { BoardActions, BoardView } from "@/components/id/board";
 import { HeadTools } from "@/components/layout/head-tools";
@@ -65,8 +65,7 @@ export default async function SeasonPage({ params }: PageProps<"/admin/seasons/[
   const total = rate([...byDay.values()].flat());
   const circles = sortCircles([...new Map(roster.filter((s) => s.circleId && s.circle).map((s) => [s.circleId!, { id: s.circleId!, name: s.circle! }])).values()]);
   const top = [...roster].filter((s) => s.points > 0).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "ar")).slice(0, 10);
-  const two = (n: string) => n.split(" ").slice(0, firstName(n).includes(" ") ? 3 : 2).join(" ");
-  const paper = paperBoard(top.map((s) => ({ name: two(s.name), circle: circleRef(s.circle), points: s.points })), season.name, "أبطال الموسم", "بارك الله فيهم، ونلتقي في موسم جديد.");
+  const paper = paperBoard(top.map((s) => ({ name: shortName(s.name), circle: circleRef(s.circle), points: s.points })), season.name, "أبطال الموسم", "بارك الله فيهم، ونلتقي في موسم جديد.");
   const tests = [...new Set([...exams.filter((e) => e.value.over).map((e) => e.key), ...(latest?.over && latest.date >= season.start_date && latest.date <= season.end_date ? [latest.date] : [])])].sort().reverse();
   const view = (q: string) => `/admin/reports/view?${q}&season=${id}`;
   const numbers = [

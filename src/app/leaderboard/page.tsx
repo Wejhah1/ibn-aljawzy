@@ -17,7 +17,7 @@ export default async function PublicLeaderboardPage() {
           اعرضها على شاشة المسجد
         </Link>
         <p className="mt-2.5 text-center text-[14px]" style={{ color: "var(--soft)" }}>
-          نعرض الاسم الأول فقط، وأعلى عشرة فقط.
+          نعرض أعلى عشرة فقط.
         </p>
       </LeaderView>
     </main>

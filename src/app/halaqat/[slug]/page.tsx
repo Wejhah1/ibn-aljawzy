@@ -25,7 +25,7 @@ export default async function CirclePage({ params }: PageProps<"/halaqat/[slug]"
   const admin = createAdminClient();
   const [{ all, circles }, info, registration] = await Promise.all([getLeaders(await createClient()), getProgramInfo(admin), getOpenRegistration(admin)]);
   const s = circleStyle(circle.name);
-  // كما في الصدارة العامة: الاسم الأول فقط، ولا يُرسل معرّف الطالب
+  // كما في الصدارة العامة: الاسم الأول والعائلة، ولا يُرسل معرّف الطالب
   const top = all.filter((r) => r.circle === circle.name && r.points > 0).slice(0, 3);
   const rank = circles.findIndex((c) => c.name === circle.name);
   const avg = circles[rank]?.avg ?? 0;

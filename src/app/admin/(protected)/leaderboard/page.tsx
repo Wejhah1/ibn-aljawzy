@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getLeaders } from "@/lib/leaders";
 import { circleRef, circleStyle } from "@/lib/id/circles";
 import { paperBoard, raceBoard, tvBoard } from "@/lib/id/boards";
-import { firstName, fmt, publicName } from "@/lib/id/words";
+import { fmt, shortName } from "@/lib/id/words";
 import { REMINDERS, reminderBoard } from "@/lib/id/reminders";
 import { hijriFull, todayRiyadh } from "@/lib/date";
 import { Head, Icon, Row, Section, ShamsaSmall } from "@/components/id/ui";
@@ -14,11 +14,10 @@ export default async function LeaderboardPage() {
   const { all, circles, season } = await getLeaders(await createClient(), { full: true });
   const top = all.slice(0, 10);
   const started = (top[0]?.points ?? 0) > 0;
-  const pub = top.map((r) => ({ name: publicName(r.name), circle: circleRef(r.circle), points: r.points }));
-  const two = (n: string) => n.split(" ").slice(0, firstName(n).includes(" ") ? 3 : 2).join(" ");
+  const pub = top.map((r) => ({ name: shortName(r.name), circle: circleRef(r.circle), points: r.points }));
   const tv = tvBoard(pub, season ? `مجموع النقاط في ${season}` : "مجموع النقاط منذ بداية الموسم");
   const race = raceBoard(circles.map((c) => ({ circle: circleRef(c.name), avg: c.avg })));
-  const paper = paperBoard(top.map((r, k) => ({ ...pub[k], name: two(r.name) })), hijriFull(todayRiyadh()));
+  const paper = paperBoard(pub, hijriFull(todayRiyadh()));
   const screen = (
     <div>
       <BoardView board={started ? tv : reminderBoard(REMINDERS[0])} className="rounded-[14px]" />
