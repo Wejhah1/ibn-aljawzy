@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Theme } from "@/lib/frames/kit";
+import { Switch } from "@/components/id/controls";
 import { Icon, Section } from "@/components/id/ui";
 
 type Kit = typeof import("@/lib/frames/kit");
+/** يتذكر الجهاز آخر اختيار للباركود */
+const QR_KEY = "altarbaq-qr-frames";
 interface Photo {
   im: ImageBitmap;
   x: number;
@@ -28,8 +31,8 @@ export async function savePhoto(blob: Blob, name: string) {
   toast.success("حُفظت الصورة");
 }
 
-/** يضع الصورة في إطار الحلقات، وكل الرسم على الجهاز. actions أزرار ما بعد الإطار، وتأخذ منه الصورة الجاهزة. */
-export function FrameMaker({ photo, title: first = "", actions }: { photo?: Blob; title?: string; actions: (make: () => Promise<Blob | null>, now: { id: string; title: string }) => ReactNode }) {
+/** يضع الصورة في إطار الحلقات، وكل الرسم على الجهاز. actions أزرار ما بعد الإطار، وتأخذ منه الصورة الجاهزة. support يعرض خيار باركود دعم الحلقات. */
+export function FrameMaker({ photo, title: first = "", support = false, actions }: { photo?: Blob; title?: string; support?: boolean; actions: (make: () => Promise<Blob | null>, now: { id: string; title: string }) => ReactNode }) {
   const [kit, setKit] = useState<Kit | null>(null);
   const [frame, setFrame] = useState(0);
   const [theme, setTheme] = useState(0);
@@ -37,6 +40,7 @@ export function FrameMaker({ photo, title: first = "", actions }: { photo?: Blob
   const [sub, setSub] = useState("");
   const [sel, setSel] = useState(0);
   const [photos, setPhotos] = useState<Record<number, Photo>>({});
+  const [qr, setQr] = useState(support);
   const view = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const fingers = useRef(new Map<number, [number, number]>());
@@ -55,12 +59,15 @@ export function FrameMaker({ photo, title: first = "", actions }: { photo?: Blob
         // للخبر إطاره، وفيه مكان العنوان
         setFrame(Math.max(0, k.FR.findIndex((f) => f.id === "news")));
       }
+      try {
+        if (support && localStorage.getItem(QR_KEY) === "0") setQr(false);
+      } catch {}
       setKit(k);
     });
     return () => {
       live = false;
     };
-  }, [photo]);
+  }, [photo, support]);
 
   const F = kit?.FR[frame];
   const T = kit?.TH[theme];
@@ -88,8 +95,9 @@ export function FrameMaker({ photo, title: first = "", actions }: { photo?: Blob
         x.restore();
       });
       kit.drawFrame(x, f, kit.TH[theme], { a: title.trim(), b: sub.trim() });
+      if (qr) kit.badge(x, f, kit.TH[theme]);
     },
-    [kit, frame, theme, title, sub, photos]
+    [kit, frame, theme, title, sub, photos, qr]
   );
   useEffect(() => {
     const c = view.current;
@@ -256,6 +264,21 @@ export function FrameMaker({ photo, title: first = "", actions }: { photo?: Blob
                 </label>
               </div>
             </Section>
+            {support && (
+              <div className="flex min-h-11 items-center justify-between gap-3">
+                <span className="font-medium">باركود دعم الحلقات</span>
+                <Switch
+                  on={qr}
+                  label="باركود دعم الحلقات"
+                  onChange={(v) => {
+                    setQr(v);
+                    try {
+                      localStorage.setItem(QR_KEY, v ? "1" : "0");
+                    } catch {}
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
   );

@@ -1,6 +1,7 @@
 /* eslint-disable */
 // أدوات رسم إطارات الهوية على canvas كما هي في ملفات المجمع. الصور لا تغادر الجهاز.
 import GEO from "./geom.json";
+import { qrTile } from "./qr.js";
 // Altarbaq drawing kit: plain canvas helpers shared by the frames, the videos and the logo animation
 const K={deep:'#12392B',sage:'#C3DAC6',sand:'#F6EFE2',gold:'#DDB465',leaf:'#307036',mid:'#1D4938',rim:'#B98B35'};
 const TAU=Math.PI*2,cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
@@ -41,9 +42,13 @@ const winsOf=F=>{const c=document.createElement('canvas').getContext('2d');c.beg
 function drawFrame(x,F,T,o={}){const c=document.createElement('canvas');c.width=F.w;c.height=F.h;const g=c.getContext('2d');back_(g,T,F.w,F.h);
  g.globalCompositeOperation='destination-out';g.beginPath();F.win(g);const P=winsOf(F);g.fillStyle='#000';if(P.length>1){for(const[X,Y,W,H]of P){g.beginPath();rr(g,X,Y,W,H,34);g.fill()}}else{g.beginPath();F.win(g);g.fill()}
  if(o.key){g.globalCompositeOperation='destination-over';g.fillStyle=o.key;g.fillRect(0,0,F.w,F.h)}g.globalCompositeOperation='source-over';F.top(g,T,o,o.t||0);x.drawImage(c,0,0,x.canvas.width,x.canvas.height)}
+// support code: small. On the frame where there is room, otherwise in a corner of the photo. [x,y,on photo]
+const QRP={arch:[912,40],ring:[34,34],band:[36,36,1],grid:[68,68,1],news:[48,1172],corner:[36,36,1],story:[908,318],wide:[62,674,1]};
+function badge(x,F,T){const[X,Y,ph]=QRP[F.id],w=ph?142:120,L=T.b===K.sage||T.b===K.gold||T.b==='#FFFFFF';if(ph){x.save();x.fillStyle='#FFFFFF';x.beginPath();x.roundRect(X,Y,w,w+22,14);x.fill();x.restore();qrTile(x,X+3,Y+1,w-6);text(x,'لدعم الحلقات',X+w/2,Y+w+10,19,K.deep,{w:500})}
+ else{qrTile(x,X,Y,w,L?T.f:T.b,L?T.b:T.f);text(x,'لدعم الحلقات',X+w/2,Y+w+22,19,T.f,{w:500})}}
 
 // stand-in picture for previews: a drawn halaqah room, never a real person
 function sample(x,W,H,v=0){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,['#E8D9B8','#D8E3D2','#E6D3C0','#D3DEE6'][v]);g.addColorStop(1,['#C9AE7C','#9DB89F','#C79F80','#8FA9BC'][v]);x.fillStyle=g;x.fillRect(0,0,W,H);const n=3;for(let k=0;k<n;k++){x.fillStyle='rgba(255,255,255,.55)';x.beginPath();arch(x,W*(.08+k*.31),H*.14,W*.22,H*.42);x.fill()}x.fillStyle=['#7C2F22','#1F5A47','#5B3A22','#26405E'][v];x.beginPath();x.ellipse(W/2,H*.92,W*.62,H*.27,0,0,TAU);x.fill();x.save();x.translate(W/2,H*.8);x.scale(1,.45);line(x,-1,0,0,W*.8,'#E9CF9A',0,.6);x.restore();mark(x,W/2,H*.7,W*.24,'#4A2A12')}
 function composed(x,F,T,o,v=0){winsOf(F).forEach(([X,Y,W,H],k)=>{x.save();x.beginPath();x.rect(X,Y,W,H);x.clip();x.translate(X,Y);sample(x,W,H,(v+k)%4);x.restore()});drawFrame(x,F,T,o)}
 
-export {FR,TH,winsOf,drawFrame,sample,composed,cl};
+export {FR,TH,winsOf,drawFrame,badge,sample,composed,cl};

@@ -60,6 +60,9 @@ export const logos = (k: Tone, h: number, st = "") => {
   const m = Math.round(h * 0.68);
   return `<div style="display:flex;align-items:center;gap:${Math.round(h * 0.14)}px;flex:none;${st}">${img(`primary-${k}`, h)}<span style="width:${h > 150 ? 2 : 1.5}px;height:${Math.round(h * 0.6)}px;background:${LINE[k]};flex:none"></span>${img(`maknoon-${k}`, Math.round(m * 1.296), "", m)}</div>`;
 };
+/** باركود دعم الحلقات من public/support كما هو، وتحته سطره. st موضعه وw عرضه: 96 بكسل = 2.54 سم على الورق */
+export const support = (w: number, st: string) =>
+  `<div data-support style="position:absolute;${st};width:${w}px;text-align:center;font-weight:700;font-size:${Math.round(w * 0.145)}px;line-height:1.3">${img("/support/code-small.svg", w)}<span style="display:block;margin-top:2px;white-space:nowrap">لدعم الحلقات</span></div>`;
 const LINE: Record<Tone, string> = { green: "#B9C6BC", white: "rgba(255,255,255,.5)", sage: "rgba(195,218,198,.45)", x: "rgba(221,180,101,.5)" };
 /** الشعاران في سطر واحد، للبطاقات واللوحات العريضة. w العرض كله. */
 export const logosRow = (k: Tone, w: number, st = "") => {
@@ -182,9 +185,9 @@ export const tvBoard = (L: Ranked[], sub: string): Board =>
 <div style="position:absolute;right:80px;top:232px;width:780px">${L.slice(3, 10)
       .map(
         (r, i) =>
-          `<div style="display:flex;align-items:center;gap:20px;height:96px;border-bottom:2px solid #2B5D49;font-size:24px"><b style="width:44px;font-size:34px;color:${GOLD}">${i + 4}</b>${img(shamsa(r.circle.i, "w"), 62)}<div style="flex:1;line-height:1.35"><b style="font-size:32px">${esc(r.name)}</b><br><span style="font-size:19px">حلقة ${esc(r.circle.short)}</span></div><b style="width:130px;font-size:34px;text-align:left">${fm(r.points)}</b></div>`
+          `<div style="display:flex;align-items:center;gap:20px;height:88px;border-bottom:2px solid #2B5D49;font-size:24px"><b style="width:44px;font-size:34px;color:${GOLD}">${i + 4}</b>${img(shamsa(r.circle.i, "w"), 62)}<div style="flex:1;line-height:1.35"><b style="font-size:${r.name.length > 28 ? 26 : 32}px">${esc(r.name)}</b><br><span style="font-size:19px">حلقة ${esc(r.circle.short)}</span></div><b style="width:130px;font-size:34px;text-align:left">${fm(r.points)}</b></div>`
       )
-      .join("")}</div><div style="position:absolute;right:80px;bottom:44px;width:780px;display:flex;align-items:center;gap:16px;font-size:24px">${img("COIN", 58)}<span>كل حضور وكل تسميع يقرّبك خطوة.</span></div>`
+      .join("")}</div>${support(160, "right:80px;bottom:26px")}<div style="position:absolute;right:276px;bottom:96px;width:584px;display:flex;align-items:center;gap:16px;font-size:24px">${img("COIN", 58)}<span>كل حضور وكل تسميع يقرّبك خطوة.</span></div>`
   );
 
 export function raceBoard(v: { circle: CircleRef; avg: number }[]): Board {
@@ -195,7 +198,7 @@ export function raceBoard(v: { circle: CircleRef; avg: number }[]): Board {
     1920,
     1080,
     "background:#C3DAC6",
-    `<div style="position:absolute;right:80px;left:80px;top:50px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:62px;line-height:1.3">سباق الحلقات</b><span style="font-size:26px">بمتوسط نقاط الطالب، حتى تتساوى الحلقة الصغيرة والكبيرة</span></div>${logosRow("green", 440)}</div><div style="position:absolute;left:0;bottom:0;width:1920px;height:58px;background:${D}"></div><div style="position:absolute;left:80px;right:80px;bottom:58px;display:flex;justify-content:space-between">${V.map(({ circle: c, avg }, k) => {
+    `<div style="position:absolute;right:80px;left:80px;top:50px;display:flex;align-items:center;justify-content:space-between"><div><b style="display:block;font-size:62px;line-height:1.3">سباق الحلقات</b><span style="font-size:26px">بمتوسط نقاط الطالب، حتى تتساوى الحلقة الصغيرة والكبيرة</span></div>${logosRow("green", 440)}</div><div style="position:absolute;left:0;bottom:0;width:1920px;height:58px;background:${D}"></div>${support(160, "left:62px;bottom:74px")}<div style="position:absolute;left:80px;right:80px;bottom:58px;display:flex;justify-content:space-between;transform:scale(.885);transform-origin:100% 100%">${V.map(({ circle: c, avg }, k) => {
       const h = Math.round(492 + ((avg - mn) / (mx - mn || 1)) * 108);
       return `<div style="position:relative;width:222px;height:720px"><div style="position:absolute;bottom:0;left:0">${archSvg(222, h, c.color)}</div><div style="position:absolute;bottom:0;left:0;width:222px;height:${h - 150}px;overflow:hidden">${weave(c.i, 0.16, 86)}</div><div style="position:absolute;left:0;right:0;bottom:${h - 222}px;display:flex;justify-content:center">${img(shamsa(c.i, "w"), 138)}</div><div style="position:absolute;left:0;right:0;bottom:${h + 4}px;text-align:center"><b style="font-size:38px;line-height:1.3;${k ? "" : `color:${GOLD};background:${D};border-radius:99px;padding:2px 26px 6px`}">${k + 1}</b></div><div style="position:absolute;left:0;right:0;bottom:34px;text-align:center;color:#fff;line-height:1.4"><b style="font-size:31px">${esc(c.short)}</b><br><b style="font-size:54px;line-height:1.25">${fm(avg)}</b><br><span style="font-size:19px">نقطة لكل طالب</span></div></div>`;
     }).join("")}</div>`
@@ -222,9 +225,9 @@ export const paperBoard = (L: Ranked[], sub: string, title = "أبطال الح�
       .join("")}</div><div style="position:absolute;left:60px;right:60px;top:896px;border:3px solid ${D};border-radius:22px;overflow:hidden"><div style="display:grid;grid-template-columns:74px minmax(0,1fr) 270px 170px;background:${D};color:${SAND};height:56px;align-items:center;font-weight:700;font-size:22px;text-align:center"><span>م</span><span>الاسم</span><span>الحلقة</span><span>النقاط</span></div>${L.slice(3, 10)
       .map(
         (r, i) =>
-          `<div style="display:grid;grid-template-columns:74px minmax(0,1fr) 270px 170px;align-items:center;height:72px;${i < 6 ? "border-bottom:2px solid #7E9C89;" : ""}background:${i % 2 ? "#F1F6EF" : "#fff"};font-size:25px"><b style="font-size:32px;text-align:center">${i + 4}</b>${[esc(r.name), esc(r.circle.short), fm(r.points)].map((x, j) => `<div style="border-right:2px solid #7E9C89;height:72px;line-height:72px;padding:0 20px;white-space:nowrap;overflow:hidden;${j ? "text-align:center" : "font-weight:700"}">${x}</div>`).join("")}</div>`
+          `<div style="display:grid;grid-template-columns:74px minmax(0,1fr) 270px 170px;align-items:center;height:66px;${i < 6 ? "border-bottom:2px solid #7E9C89;" : ""}background:${i % 2 ? "#F1F6EF" : "#fff"};font-size:25px"><b style="font-size:32px;text-align:center">${i + 4}</b>${[esc(r.name), esc(r.circle.short), fm(r.points)].map((x, j) => `<div style="border-right:2px solid #7E9C89;height:66px;line-height:66px;padding:0 20px;white-space:nowrap;overflow:hidden;${j ? "text-align:center" : "font-weight:700"}">${x}</div>`).join("")}</div>`
       )
-      .join("")}</div><p style="position:absolute;left:0;right:0;bottom:26px;margin:0;text-align:center;font-size:22px">${esc(foot)}</p>`
+      .join("")}</div><p style="position:absolute;left:0;right:0;bottom:26px;margin:0;text-align:center;font-size:22px">${esc(foot)}</p>${support(100, "left:60px;bottom:22px")}`
   );
 
 /* ---------- لوحات أماكن الحلقات ---------- */

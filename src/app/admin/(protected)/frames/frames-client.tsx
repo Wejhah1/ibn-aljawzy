@@ -12,6 +12,7 @@ export function FramesClient() {
   return (
     <main className="pad">
       <FrameMaker
+        support
         actions={(make, { id, title }) => (
           <>
             <button type="button" className="btn" onClick={async () => { const b = await make(); if (b) await savePhoto(b, `altarbaq-${id}.jpg`); }}>

@@ -1,5 +1,5 @@
 import { asset, shamsa, shamsaSmall, tile, circleTitle } from "./circles";
-import { esc, img, logos, page, type Board, type CircleRef } from "./boards";
+import { esc, img, logos, page, support, type Board, type CircleRef } from "./boards";
 import { ICONS, type IconName } from "./icons";
 import { nStudents } from "./words";
 import { RATE_COLORS, RATES } from "@/lib/tasmee";
@@ -17,6 +17,10 @@ export const icon = (n: IconName, c: string, s = 19, w = 4) => {
 /** نصف اللون مع الأبيض، للقيم الأقل */
 export const soft = (hex: string) => `#${[1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("")}`;
 export const foot = (note: string, lr = 48) => `<div style="position:absolute;right:${lr}px;left:${lr}px;bottom:16px;display:flex;justify-content:space-between;font-size:12px"><span>مجمع الطرباق القرآني</span><span>${esc(note)}</span></div>`;
+/** ذيل ما يُطبع للإدارة والمعلمين، وفي زاويته باركود الدعم. لا يُستعمل في تقارير أولياء الأمور */
+export const footSupport = (note: string, lr = 48) => `<div style="position:absolute;right:${lr}px;left:${lr + 112}px;bottom:16px;display:flex;justify-content:space-between;font-size:12px"><span>مجمع الطرباق القرآني</span><span>${esc(note)}</span></div>${support(96, `left:${lr}px;bottom:14px`)}`;
+/** ما يأخذه الباركود من أسفل الورقة */
+export const SUP = 140;
 export const head = (c: CircleRef, small: string, title: string, under: string) =>
   `<div style="position:relative;height:142px;background:${c.color};color:#fff;overflow:hidden"><div aria-hidden="true" style="position:absolute;inset:0;opacity:.14;background:url(${tile(c.i)}) 0 0/86px"></div><div style="position:absolute;right:48px;top:0;height:142px;display:flex;gap:22px;align-items:center">${img(shamsa(c.i, "w"), 82)}<div style="line-height:1.4;max-width:384px"><span style="font-size:15px">${esc(small)}</span><b style="display:block;font-size:${title.length > 30 ? 22 : title.length > 21 ? 26 : 33}px;line-height:1.35">${esc(title)}</b><span style="font-size:16px">${esc(under)}</span></div></div>${logos("white", 88, "position:absolute;left:44px;top:27px")}</div>`;
 export const h2 = (t: string, s = 20) => `<b style="display:block;font-size:${s}px;line-height:1.4">${esc(t)}</b>`;
@@ -59,7 +63,7 @@ const PILL = { g: ["#DDB465", D, "للتكريم"], o: ["#E1EFDD", "#26592B", "�
 export function circleReport(o: CircleReport): Board {
   const c = o.circle;
   const G = "26px 128px 92px minmax(0,1fr) 128px 54px 100px";
-  const hh = Math.min(49, Math.floor(500 / Math.max(1, o.rows.length)));
+  const hh = Math.min(49, Math.floor(480 / Math.max(1, o.rows.length)));
   const small = hh < 30;
   const cell = small ? 7 : 9;
   return page(
@@ -80,7 +84,7 @@ export function circleReport(o: CircleReport): Board {
       ] as const
     )
       .map(([bg, ic, t, s]) => `<div style="background:${bg};border-radius:18px;padding:14px 20px;display:flex;gap:14px;align-items:center;min-height:76px">${ic}<div style="line-height:1.5">${h2(t, 18)}${esc(s)}</div></div>`)
-      .join("")}</div>${o.rows.length < 20 ? `<div style="margin-top:20px">${h2("ملاحظات", 18)}</div><div style="border-bottom:1.5px dotted ${D};height:28px"></div><div style="border-bottom:1.5px dotted ${D};height:32px"></div>` : ""}</div>${foot(o.note)}`
+      .join("")}</div>${o.rows.length < 20 ? `<div style="margin-top:20px">${h2("ملاحظات", 18)}</div><div style="border-bottom:1.5px dotted ${D};height:28px"></div><div style="border-bottom:1.5px dotted ${D};height:32px;margin-left:112px"></div>` : ""}</div>${footSupport(o.note)}`
   );
 }
 
@@ -119,7 +123,7 @@ export function circleTasmeeReport(o: CircleTasmee): Board {
   const c = o.circle;
   const month = (o.rows[0]?.days.length ?? 0) > 7;
   const G = `26px minmax(0,1fr) ${month ? 142 : 124}px ${o.plain ? "164px 164px 50px" : "122px 122px 62px 46px"}`;
-  const hh = Math.min(50, Math.floor(690 / Math.max(1, o.rows.length)));
+  const hh = Math.min(50, Math.floor(665 / Math.max(1, o.rows.length)));
   const small = hh < 30;
   const dot = month ? 6.5 : 11;
   const part = (p: CirclePart) => `<div style="min-width:0;overflow:hidden"><div style="display:flex;align-items:center;gap:6px;white-space:nowrap">${p.rate === null ? `<span style="font-size:12.5px;color:#6B7D70">لم يسمّع</span>` : `${ratePill(p.rate, small ? 11.5 : 12.5)}<b style="font-size:${small ? 12 : 13}px">${p.pages ? halves(p.pages) : ""}</b>`}</div>${p.at && !small ? `<span style="display:block;font-size:11px;line-height:1.35;white-space:nowrap">${esc(p.at)}</span>` : ""}</div>`;
@@ -135,14 +139,14 @@ export function circleTasmeeReport(o: CircleTasmee): Board {
       })
       .join("")}
 <div style="display:flex;gap:16px;margin-top:9px;font-size:12.5px;white-space:nowrap">${([[GRN, "حاضر"], ["#DDB465", "متأخر"], ["#8FA9CF", "مستأذن"], ["#D9775F", "غائب"]] as const).map(([k, t]) => `<span style="display:flex;align-items:center;gap:5px"><span style="width:11px;height:11px;border-radius:3px;background:${k}"></span>${t}</span>`).join("")}<span style="margin-right:auto">الحفظ والمراجعة والتعويض بالأوجه</span></div></div>
-<div style="position:absolute;right:44px;left:44px;bottom:48px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-size:14px">${(
+<div style="position:absolute;right:44px;left:156px;bottom:48px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-size:14px">${(
       [
         ["#DDB465", icon("تكريم", D, 34, 3), "نكرّمهم", o.good],
         ["#F8E3DD", icon("اتصال", RED, 34, 3), "نتواصل مع أهلهم", o.bad],
       ] as const
     )
       .map(([bg, ic, t, s]) => `<div style="background:${bg};border-radius:18px;padding:11px 18px;display:flex;gap:13px;align-items:center;min-height:70px;box-sizing:border-box">${ic}<div style="line-height:1.45">${h2(t, 17)}${esc(s)}</div></div>`)
-      .join("")}</div>${foot(o.note)}`
+      .join("")}</div>${footSupport(o.note, 44)}`
   );
 }
 
@@ -171,6 +175,6 @@ export function allReport(o: AllReport): Board {
       const h = Math.round(208 + ((x.value - mn) / (mx - mn || 1)) * 120);
       return `<div style="width:${w}px;display:flex;flex-direction:column;justify-content:flex-end;height:462px"><div style="position:relative;width:${w}px;height:${h}px"><svg viewBox="0 0 134 ${h}" width="${w}" height="${h}" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:0;top:0"><path d="M0 ${h}V83C0 35 40 17 67 0C94 17 134 35 134 83V${h}Z" fill="${x.circle.color}"/></svg>${img(shamsa(x.circle.i, "w"), 50, `position:absolute;left:${w / 2 - 25}px;top:46px`)}<b style="position:absolute;left:0;right:0;bottom:6px;text-align:center;color:#fff;font-size:32px;line-height:1.2">${x.value}${o.unit}</b></div><div style="text-align:center;padding-top:8px;line-height:1.55;height:78px"><b style="font-size:18px">${esc(x.circle.short)}</b><br>${x.tasmee === undefined ? `<span style="font-size:13px">${nStudents(x.students)}، حضور ${x.attendance}%</span>` : `<b style="display:inline-block;border-radius:99px;padding:0 12px;font-size:14px;background:${x.circle.tint};color:${x.circle.color}">${x.tasmee === null ? "لا تسميع" : `التسميع ${x.tasmee}`}</b>`}${x.diff === null ? "" : `<br><b style="font-size:13px;color:${x.diff < 0 ? RED : GRN}">${x.diff === 0 ? "كما هو" : `${x.diff < 0 ? "نقص" : "زاد"} ${Math.abs(x.diff)}`}</b>`}</div></div>`;
     }).join("")}</div>
-<div style="display:grid;grid-template-columns:repeat(${Math.max(1, o.cards.length)},minmax(0,1fr));gap:16px;margin-top:14px">${o.cards.map((k) => `<div style="border-radius:16px;background:${k.bg};padding:10px 16px;display:flex;gap:14px;align-items:center">${img(shamsaSmall(k.circle.i), 40)}<div style="line-height:1.45"><b style="font-size:17px">${esc(k.title)}</b><br><span style="font-size:14px">${esc(k.text)}</span></div></div>`).join("")}</div></div>`
+<div style="display:grid;grid-template-columns:repeat(${Math.max(1, o.cards.length)},minmax(0,1fr));gap:16px;margin:14px 0 0;padding-left:112px">${o.cards.map((k) => `<div style="border-radius:16px;background:${k.bg};padding:10px 16px;display:flex;gap:14px;align-items:center">${img(shamsaSmall(k.circle.i), 40)}<div style="line-height:1.45"><b style="font-size:17px">${esc(k.title)}</b><br><span style="font-size:14px">${esc(k.text)}</span></div></div>`).join("")}</div></div>${support(96, "left:44px;bottom:10px")}`
   );
 }

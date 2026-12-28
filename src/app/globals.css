@@ -290,20 +290,20 @@ a {
 /* شاشة المسجد: لا يُحمَّل الخطان إلا حين يظهر نص بهما */
 @font-face {
   font-family: "Uthmanic Hafs";
-  src: url("/maker/fonts/UthmanicHafs.ttf");
+  src: url("/posts/fonts/UthmanicHafs.ttf");
   font-display: block;
 }
 @font-face {
   font-family: "Altarbaq Hadith";
   font-weight: 700;
-  src: url("/maker/fonts/hadith-arabic.woff2");
+  src: url("/posts/fonts/hadith-arabic.woff2");
   font-display: block;
   unicode-range: U+0600-06FF, U+FB50-FEFF;
 }
 @font-face {
   font-family: "Altarbaq Hadith";
   font-weight: 700;
-  src: url("/maker/fonts/hadith-latin.woff2");
+  src: url("/posts/fonts/hadith-latin.woff2");
   font-display: block;
   unicode-range: U+0000-00FF, U+2000-206F;
 }

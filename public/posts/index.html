@@ -61,24 +61,26 @@ input[type=range]{width:100%;height:44px;accent-color:var(--deep)}
 <div><h2>الشكل</h2><div class="lay" id="lay" role="group" aria-label="الشكل"></div></div>
 <div><h2>اللون</h2><div class="sw" id="sw" role="group" aria-label="اللون"></div><p class="note" id="tn"></p></div>
 <div><h2>شعار مكنون</h2><div class="seg" id="mk" role="group" aria-label="لون شعار مكنون"></div><p class="note" id="mkn" hidden>الألوان الأصلية تظهر على الخلفيات الفاتحة فقط.</p></div>
+<div><h2>باركود دعم الحلقات</h2><div class="seg" id="qr" role="group" aria-label="باركود دعم الحلقات"></div><p class="note" id="qrn"></p></div>
 <div id="res" hidden><h2>الصورة جاهزة</h2><p class="note">إن لم تُحفظ الصورة، فاضغط عليها مطولًا واحفظها.</p><img id="out" alt="المنشور الجاهز"></div>
 </div>
 <div class="act"><p id="say" role="status" hidden></p><button class="go" id="save">احفظ أو شارك</button><button class="cp" id="copy">انسخ النص</button></div>
 </main>
-<script src="geom.js"></script><script src="core.js"></script><script src="maknoon.js"></script><script src="quran.js"></script><script src="posts.js"></script>
+<script src="geom.js"></script><script src="core.js"></script><script src="maknoon.js"></script><script src="quran.js"></script><script src="qr.js"></script><script src="posts.js"></script>
 <script>{
 const $=i=>document.getElementById(i),el=(t,a={},...k)=>{const e=document.createElement(t);for(const n in a)n in e&&n!=='list'?e[n]=a[n]:e.setAttribute(n,a[n]);e.append(...k);return e};
+let QR=true;try{QR=localStorage.getItem('altarbaq-qr')!=='0'}catch{}
 let P=null,raf=0,cat='الكل',tok=0;const cv=$('cv'),X=cv.getContext('2d');
 const mini=(c,p,w)=>{const z=SZ[p.size],b=document.createElement('canvas');b.width=z.w;b.height=z.h;drawPost(b.getContext('2d'),p);c.width=w;c.height=Math.round(w*z.h/z.w);const y=c.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(b,0,0,c.width,c.height)};
 const press=(box,on)=>[...box.children].forEach(b=>b.setAttribute('aria-pressed',on(b)));
 // ---- home
 const cats=['الكل',...new Set(POSTS.map(p=>p.g))];
 function home(){press($('cats'),b=>b.textContent===cat);$('grid').replaceChildren();const my=++tok,L=POSTS.filter(p=>cat==='الكل'||p.g===cat).map(q=>{const c=el('canvas');$('grid').append(el('button',{type:'button',onclick:()=>open_(make(q))},c,q.n));return[c,q]});
- (function next(){if(my!==tok||!L.length)return;const[c,q]=L.shift();mini(c,make(q),480);setTimeout(next)})()}
+ (function next(){if(my!==tok||!L.length)return;const[c,q]=L.shift();mini(c,{...make(q),qr:QR},480);setTimeout(next)})()}
 cats.forEach(c=>$('cats').append(el('button',{type:'button',onclick:()=>{cat=c;home()}},c)));
 document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>{const k=b.dataset.new;open_(make(k==='ayah'?{id:'ayah',kind:k,lay:'arch',t:0,q:[2,152,152]}:k==='hadith'?{...POSTS.find(p=>p.id==='h-khayr'),id:'hadith'}:{id:'post',kind:'say',lay:'news',t:0,top:'',main:'[العنوان]',src:'[التفاصيل]',rows:[['date',''],['time',''],['place','']],cta:''}))});
 // ---- editor
-function open_(p){P=p;$('home').hidden=true;$('edit').hidden=false;$('res').hidden=true;tell('');scrollTo(0,0);try{history.pushState({e:1},'')}catch{}text_();ui()}
+function open_(p){P=p;P.qr=QR;$('home').hidden=true;$('edit').hidden=false;$('res').hidden=true;tell('');scrollTo(0,0);try{history.pushState({e:1},'')}catch{}text_();ui()}
 function close_(){$('edit').hidden=true;$('home').hidden=false;home_seen()}
 const home_seen=()=>{if(!$('grid').children.length)home()};
 $('back').onclick=()=>{let ok=false;try{ok=history.state?.e}catch{}ok?history.back():close_()};addEventListener('popstate',()=>{if(!$('edit').hidden)close_()});
@@ -91,6 +93,7 @@ function ui(){const sc=P.lay==='scene';
  $('sw').replaceChildren(...(sc?[['صباح','#9CC5AC'],['غروب','#D98A4E'],['ليل','#12392B']]:TH.map(t=>[t.n,t.b])).map(([n,b],i)=>{const e=el('button',{type:'button',title:n,'aria-label':n,'aria-pressed':(sc?(P.v||0):P.t)===i,onclick:()=>{sc?P.v=i:P.t=i;ui()}});e.style.background=b;return e}));
  $('tn').textContent=sc?['صباح','غروب','ليل'][P.v||0]:TH[P.t].n;
  $('mk').replaceChildren(...[['match','بألوان المنشور'],['one','لون واحد'],['original','الألوان الأصلية']].map(([k,n])=>el('button',{type:'button','aria-pressed':P.mk===k,onclick:()=>{P.mk=k;ui()}},n)));
+ $('qr').replaceChildren(...[[true,'أظهره'],[false,'بدون']].map(([k,n])=>el('button',{type:'button','aria-pressed':P.qr===k,onclick:()=>{P.qr=QR=k;try{localStorage.setItem('altarbaq-qr',k?'1':'0')}catch{}$('grid').replaceChildren();ui()}},n)));$('qrn').textContent=P.qr?(P.size==='story'?'في الستوري أضف رابط التبرع كملصق أيضًا. الرابط ينزل مع «انسخ النص».':'رابط التبرع ينزل أيضًا مع «انسخ النص».'):'';
  $('mkn').hidden=P.mk!=='original';$('fPhoto').hidden=P.lay!=='honor';$('move').hidden=!P.img;draw();thumbs()}
 const inp=(n,v,f,area)=>{const e=area?el('textarea',{rows:area,value:v||''}):el('input',{type:'text',value:v||''});e.oninput=()=>{f(e.value);draw();thumbs()};return el('label',{},el('span',{},n),e)};
 const sel=(n,opts,v,f)=>{const s=el('select');opts.forEach(([a,b])=>s.append(el('option',{value:a},b)));s.value=v;s.onchange=()=>f(s.value);return el('label',{},el('span',{},n),s)};
@@ -112,7 +115,8 @@ $('nopic').onclick=()=>{P.img=null;ui()};[['pz','z',1],['px','px',1],['py','py',
 // ---- save, share, copy
 let sayT=0;function tell(s){clearTimeout(sayT);$('say').textContent=s;$('say').hidden=!s;if(s)sayT=setTimeout(()=>tell(''),6000)}
 const parts=()=>P.lay==='news'?[P.main,P.src,...(P.rows||[]).map(r=>r[1]),P.cta]:[P.top,P.main,P.src];
-const caption=()=>P.kind==='ayah'?`﴿${P.main}﴾\n${P.src}`:P.kind==='hadith'?`${P.top}\n«${P.main}»\n${P.src}`:parts().filter(Boolean).join('\n');
+const caption=()=>words()+(P.qr?'\n\nلدعم الحلقات:\n'+QR_URL:'');
+const words=()=>P.kind==='ayah'?`﴿${P.main}﴾\n${P.src}`:P.kind==='hadith'?`${P.top}\n«${P.main}»\n${P.src}`:parts().filter(Boolean).join('\n');
 $('save').onclick=async()=>{const gap=P.kind!=='ayah'&&parts().join(' ').match(/\[[^\]]*\]/);if(gap){tell('أكمل هذا الجزء أولًا: '+gap[0]);return}
  cancelAnimationFrame(raf);const z=SZ[P.size];cv.width=z.w;cv.height=z.h;drawPost(X,P);const blob=await new Promise(r=>cv.toBlob(r,'image/png')),name=`${P.id}-${P.size}.png`,file=new File([blob],name,{type:'image/png'}),url=URL.createObjectURL(blob);
  $('out').src=url;$('res').hidden=false;if(parent!==self)try{parent.postMessage({type:'altarbaq-post',name,blob,caption:caption()},location.origin)}catch{}

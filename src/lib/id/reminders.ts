@@ -2,7 +2,7 @@ import { esc, img, logosRow, page, weave, type Board } from "./boards";
 
 /**
  * ما يُعرض في شاشة المسجد بين لوحات النقاط. الآيات منقولة آليًا من نص مصحف المدينة في
- * public/maker/quran.js، والأذكار والأحاديث من الصحيحين وحدهما. لا يُضاف نص قبل مطابقته بمصدره.
+ * public/posts/quran.js، والأذكار والأحاديث من الصحيحين وحدهما. لا يُضاف نص قبل مطابقته بمصدره.
  */
 export interface Reminder {
   kind: "ayah" | "dhikr" | "hadith";

@@ -139,6 +139,13 @@ export default async function HomePage() {
       <footer className="hd text-center" style={{ padding: "28px 18px" }}>
         <Pattern />
         <Art k="primary-sage" w={150} alt="شعار المجمع" className="mx-auto block" style={{ marginInline: "auto" }} />
+        <a className="support mt-3" href="https://store.maknon.org.sa/rAAwplp" target="_blank" rel="noopener">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/support/code-small.svg" alt="" width={72} height={72} />
+          <span>
+            ادعم الحلقات<small>عبر جمعية مكنون</small>
+          </span>
+        </a>
         <p className="sub mt-3">
           {info.mosque_name}
           {info.address && `، ${info.address}`}

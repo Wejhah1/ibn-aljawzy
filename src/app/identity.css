@@ -275,6 +275,12 @@ button.li:hover, a.li:hover { background: #f7faf5; }
   .sheet { border-radius: 28px; padding: 16px 26px 26px; }
   .footb { margin-inline: 0; border-radius: 22px 22px 0 0; border: 1px solid var(--line); margin-bottom: -40px; }
 }
+/* سطر الدعم في ذيل الموقع: الجوال يرى الرابط وحده، والشاشة الأوسع معه الباركود */
+.support { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; color: #F6EFE2; font-weight: 700; font-size: 17px; line-height: 1.45; text-align: start; text-decoration: none; }
+.support:hover span, .support:focus-visible span { text-decoration: underline; text-underline-offset: 5px; }
+.support small { display: block; font-weight: 500; font-size: 14px; color: #C3DAC6; }
+.support img { display: none; }
+@media (min-width: 768px) { .support img { display: block; } }
 @media print {
   .hd, .ldh, .footb, .navb { display: none; }
 }

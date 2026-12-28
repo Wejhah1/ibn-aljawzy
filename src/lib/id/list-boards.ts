@@ -1,6 +1,6 @@
 import { asset, circleRef, shamsaSmall, circleTitle } from "./circles";
 import { esc, img, logos, page, type Board, type CircleRef } from "./boards";
-import { foot, head, ratePill } from "./report-boards";
+import { foot, footSupport, head, ratePill, SUP } from "./report-boards";
 import { fmt, nDays, nStudents } from "./words";
 
 /** كشوف الأسماء على ورق A4: كشف الموسم، وحضور اليوم، وأسماء الحلقة، ونتائج الاختبار. */
@@ -17,6 +17,9 @@ const W = 794;
 const H = 1123;
 const ELL = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
 
+/** ما يبقى لصفوف الجدول بين رأس الورقة وباركود الدعم */
+const ROOM = H - SUP - 142 - 18 - 74 - 39;
+
 type Col = [label: string, width: string, center?: boolean];
 const table = (cols: Col[], rows: string[][], hh: number, c: CircleRef, from = 0) => {
   const G = `display:grid;grid-template-columns:${cols.map((x) => x[1]).join(" ")};gap:0 8px;align-items:center;padding:0 12px`;
@@ -29,13 +32,13 @@ const numbers = (L: [string, string, string?][], c: CircleRef) =>
   `<div style="display:grid;grid-template-columns:repeat(${L.length},minmax(0,1fr));gap:10px;margin-bottom:14px">${L.map(([v, t, color]) => `<div style="background:${c.tint};border-radius:14px;height:60px;display:flex;align-items:center;justify-content:center;gap:9px;line-height:1.2"><b style="white-space:nowrap;font-size:${v.length > 5 ? (L.length > 4 ? 15 : 20) : 25}px;color:${color ?? c.color}">${esc(v)}</b><span style="font-size:13px">${esc(t)}</span></div>`).join("")}</div>`;
 const bar = (pct: number, color: string, bg: string, w = "100%") => `<div style="width:${w};height:9px;border-radius:99px;background:${bg};overflow:hidden"><div style="width:${pct}%;height:9px;border-radius:99px;background:${color}"></div></div>`;
 /** يقسم القائمة على الصفحات، ويضغط الصفوف قليلًا بدل صفحة أخيرة فيها أسماء معدودة */
-function split<T>(rows: T[], room: number, tall = 42, low = 26) {
+function split<T>(rows: T[], room: number, tall = 42, low = 22) {
   const most = Math.floor(room / low);
-  const per = rows.length <= most ? Math.max(1, rows.length) : Math.floor(room / 31);
+  const per = rows.length <= most ? Math.max(1, rows.length) : Math.floor(room / 27);
   const pages = Math.max(1, Math.ceil(rows.length / per));
   return Array.from({ length: pages }, (_, p) => ({ rows: rows.slice(p * per, p * per + per), from: p * per, hh: Math.min(tall, Math.floor(room / per)), page: p + 1, pages }));
 }
-const sheet = (c: CircleRef, small: string, title: string, under: string, body: string, note: string) => page(W, H, "background:#fff", `${head(c, small, title, under)}<div style="padding:18px 48px 0;font-size:14px;line-height:1.6">${body}</div>${foot(note)}`);
+const sheet = (c: CircleRef, small: string, title: string, under: string, body: string, note: string) => page(W, H, "background:#fff", `${head(c, small, title, under)}<div style="padding:18px 48px 0;font-size:14px;line-height:1.6">${body}</div>${footSupport(note)}`);
 const pageNote = (p: number, n: number) => (n > 1 ? `صفحة ${p} من ${n}` : "");
 
 /* ---------- كشف الموسم ---------- */
@@ -129,7 +132,7 @@ function list(o: SeasonSheets, rows: SeasonRow[], c: CircleRef, title: string, w
   ];
   const score = scoreOf(rows);
   const sum = (k: "present" | "late" | "excused" | "absent") => rows.reduce((n, r) => n + r[k], 0);
-  return split(rows, 808).map((p) =>
+  return split(rows, ROOM).map((p) =>
     sheet(
       c,
       `كشف الموسم، ${o.season}`,
@@ -191,7 +194,7 @@ function cover(o: SeasonSheets): Board {
         ? `<div style="display:flex;gap:3px;height:22px;border-radius:99px;overflow:hidden">${bands.filter((b) => b.n).map((b) => `<div style="flex:${b.n} 1 0;background:${b.color}"></div>`).join("")}</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:9px;font-size:13.5px;line-height:1.45">${bands.map((b) => `<div style="display:flex;gap:7px"><span style="width:11px;height:11px;border-radius:50%;margin-top:4px;flex:none;background:${b.color}"></span><div>${b.label}<br><b>${nStudents(b.n)}</b></div></div>`).join("")}</div>`
         : "لم يُسجّل حضور في هذه الفترة."
     }
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px">${top.length ? box("#E1EFDD", "الأعلى تسميعًا", top.map((r) => [r.name, String(scoreOf([r]))]), "") : box("#F5E6C8", "الأعلى نقاطًا", best.map((r) => [r.name, fmt(r.points)]), "لا نقاط بعد.")}${box("#F8E3DD", "الأكثر غيابًا", away.map((r) => [r.name, nDays(r.absent)]), "لم يغب أحد.")}</div></div>${foot(o.note)}`
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0 0;padding-left:112px">${top.length ? box("#E1EFDD", "الأعلى تسميعًا", top.map((r) => [r.name, String(scoreOf([r]))]), "") : box("#F5E6C8", "الأعلى نقاطًا", best.map((r) => [r.name, fmt(r.points)]), "لا نقاط بعد.")}${box("#F8E3DD", "الأكثر غيابًا", away.map((r) => [r.name, nDays(r.absent)]), "لم يغب أحد.")}</div></div>${footSupport(o.note)}`
   );
 }
 export function seasonSheets(o: SeasonSheets): Board[] {
@@ -216,7 +219,7 @@ export function daySheets(o: { circle: string | null; date: string; rows: { name
   const heard = o.rows.some((r) => r.h !== null || r.m !== null);
   const rated = (v: number | null, s: string | null) => (v !== null ? ratePill(v, 12.5) : `<span style="font-size:13px;color:${SOFT}">${s === "absent" || s === "excused" ? "" : heard ? "لم يسمّع" : "لم يُسجّل"}</span>`);
   const rest = o.rows.filter((r) => !r.status).length;
-  return split(o.rows, 808).map((p) =>
+  return split(o.rows, ROOM).map((p) =>
     sheet(
       c,
       "كشف الحضور والتسميع",
@@ -247,7 +250,7 @@ export function rosterSheets(o: { kind: "circle" | "group"; name: string; leader
     // عمود واحد كبير للحلقة الصغيرة، وعمودان لما زاد
     const wide = L.length <= 16;
     const half = wide ? 16 : Math.ceil(L.length / 2);
-    const hh = Math.min(58, Math.floor(900 / half));
+    const hh = Math.min(58, Math.floor((H - SUP - 170) / half));
     const col = (from: number, to: number) =>
       `<div style="display:grid;align-content:start">${L.slice(from, to)
         .map((s, i) => `<div style="display:flex;align-items:center;gap:12px;height:${hh}px;border-bottom:1px solid ${LINE};line-height:1.35"><b style="width:32px;height:32px;border-radius:50%;background:${c.tint};color:${c.color};display:flex;align-items:center;justify-content:center;font-size:14px;flex:none">${p * PER + from + i + 1}</b><b style="flex:1;min-width:0;font-size:${wide ? 20 : s.full_name.length > 28 ? 13.5 : 16.5}px;${ELL}">${esc(s.full_name)}</b><span style="font-size:13px;color:${SOFT}">${esc(s.code)}</span></div>`)

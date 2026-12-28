@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إطارات صور الحلقات</title>
+<meta name="claude:search" content="Arabic photo frame maker for a Quran centre. Pick a photo, choose one of eight branded frames and a colour, add a title, move and zoom the picture, then save the finished image for a story, post or group chat. Photos stay on the device.">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:light;--deep:#12392B;--sage:#C3DAC6;--sand:#F6EFE2;--gold:#DDB465}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sand);color:var(--deep);font:17px/1.65 'IBM Plex Sans Arabic',Tahoma,sans-serif}
+h1,h2,p{margin:0}button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #1173AE;outline-offset:3px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,430px);min-height:100vh}
+.stage{background:var(--sage);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;position:sticky;top:0;height:100vh}
+#view{max-width:100%;max-height:calc(100vh - 150px);border-radius:10px;touch-action:none;cursor:grab;display:block}
+.zoom{display:flex;align-items:center;gap:14px;width:min(420px,100%)}.zoom input{flex:1;height:44px;accent-color:var(--deep)}
+.side{padding:26px 26px 40px;display:flex;flex-direction:column;gap:24px}
+h1{font-size:30px;line-height:1.35}h2{font-size:18px;margin-bottom:10px}
+.btn{min-height:54px;border:0;border-radius:99px;padding:8px 26px;font-weight:700;cursor:pointer;background:var(--deep);color:var(--sand);width:100%}
+.btn.g{background:var(--gold);color:var(--deep)}.btn:hover{filter:brightness(1.08)}
+.fr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fr button{border:3px solid transparent;border-radius:14px;background:#fff;padding:8px 4px 4px;cursor:pointer;font-size:14px;line-height:1.5}
+.fr canvas{height:78px;max-width:100%;display:block;margin:0 auto 4px;object-fit:contain}
+.fr [aria-pressed=true]{border-color:var(--deep)}
+.sw{display:flex;flex-wrap:wrap;gap:10px}.sw button{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #9DB8A3;cursor:pointer}
+.sw [aria-pressed=true]{box-shadow:0 0 0 4px var(--deep)}#tn{font-size:15px;margin-top:8px}
+label.t{display:block;font-weight:500;margin-bottom:12px}label.t input{display:block;width:100%;min-height:50px;margin-top:4px;border:2px solid #9DB8A3;border-radius:14px;background:#fff;padding:8px 16px}
+#say{min-height:1.65em;font-weight:500}.small{font-size:14px}
+[hidden]{display:none!important}
+#out{width:100%;border-radius:10px;display:block;margin-top:10px}
+@media(max-width:820px){.app{grid-template-columns:minmax(0,1fr)}.stage{height:auto;padding:14px;z-index:2}#view{max-height:46vh}.side{padding:20px 16px 40px}h1{font-size:25px}}
+.ck{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:700;cursor:pointer}.ck input{width:26px;height:26px;margin:0;accent-color:#12392B}</style>
+</head>
+<body>
+<div class="app">
+<div class="stage"><canvas id="view" tabindex="0" role="img" aria-label="معاينة الصورة داخل الإطار. اسحب الصورة لتحريكها، أو استخدم الأسهم"></canvas>
+<div class="zoom"><label for="zoom">التكبير</label><input type="range" id="zoom" min="1" max="4" step="0.01" value="1"></div></div>
+<div class="side">
+<h1>صورتك بهوية المجمع</h1>
+<div><button class="btn g" id="pick">اختر صورة من جهازك</button><input type="file" id="file" accept="image/*" multiple hidden><p class="small" id="hint" style="margin-top:8px">الصورة تبقى على جهازك ولا تُرفع إلى أي مكان.</p></div>
+<div><h2>الإطار</h2><div class="fr" id="fr" role="group" aria-label="الإطار"></div></div>
+<div><h2>اللون</h2><div class="sw" id="sw" role="group" aria-label="اللون"></div><p id="tn"></p></div>
+<div><label class="t" for="ta">العنوان<input id="ta" maxlength="90" value="من أجواء الحلقات"></label><label class="t" for="tb">السطر الثاني<input id="tb" maxlength="70" value="بعد صلاة العصر"></label></div>
+<div><label class="ck"><input type="checkbox" id="qr" checked>باركود دعم الحلقات</label></div>
+<div><button class="btn" id="save">احفظ الصورة</button><p id="say" role="status"></p><img id="out" alt="الصورة الجاهزة، اضغط عليها مطولًا لحفظها" hidden></div>
+</div></div>
+<script src="geom.js"></script><script src="core.js"></script><script src="qr.js"></script><script src="frames.js"></script><script src="photo.js"></script>
+<script>{
+const $=i=>document.getElementById(i),st={f:0,t:0,sel:0,ph:[]},cv=$('view'),X=cv.getContext('2d');let raf=0,dl=null;
+const F=()=>FR[st.f],wins=()=>winsOf(F());
+const place=(x,p,[a,b,w,h])=>{const k=Math.max(w/p.im.width,h/p.im.height)*p.z,W=p.im.width*k,H=p.im.height*k,mx=(W-w)/2,my=(H-h)/2;p.x=cl(p.x,-mx,mx);p.y=cl(p.y,-my,my);x.drawImage(p.im,a+(w-W)/2+p.x,b+(h-H)/2+p.y,W,H)};
+function paint(x){wins().forEach((w,k)=>{x.save();x.beginPath();x.rect(...w);x.clip();const p=st.ph[k];if(p)place(x,p,w);else{x.translate(w[0],w[1]);sample(x,w[2],w[3],k%4)}x.restore()});drawFrame(x,F(),TH[st.t],{a:$('ta').value.trim(),b:$('tb').value.trim()});if($('qr').checked)badge(x,F(),TH[st.t])}
+const draw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(cv.width!==F().w||cv.height!==F().h){cv.width=F().w;cv.height=F().h}X.clearRect(0,0,cv.width,cv.height);paint(X);if(wins().length>1){const w=wins()[st.sel];X.save();X.lineWidth=8;X.strokeStyle='#1173AE';X.setLineDash([24,16]);X.beginPath();X.roundRect(w[0]+6,w[1]+6,w[2]-12,w[3]-12,28);X.stroke();X.restore()}})};
+const ui=()=>{[...$('fr').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===st.f));[...$('sw').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===st.t));$('tn').textContent=st.t>3?'لون حلقة الشيخ '+TH[st.t].n:TH[st.t].n;$('zoom').value=st.ph[st.sel]?.z||1;$('zoom').disabled=!st.ph[st.sel];$('hint').textContent=wins().length>1?'اختر حتى أربع صور. اضغط على أي خانة لتبديل صورتها أو تحريكها.':'الصورة تبقى على جهازك ولا تُرفع إلى أي مكان.';draw()};
+FR.forEach((f,k)=>{const b=document.createElement('button');b.type='button';const c=document.createElement('canvas');c.height=156;c.width=Math.round(156*f.w/f.h);b.append(c,f.n);b.onclick=()=>{st.f=k;st.sel=0;$('out').hidden=true;ui()};$('fr').append(b)});
+const thumbs=()=>FR.forEach((f,k)=>{const c=$('fr').children[k].firstChild,big=document.createElement('canvas');big.width=f.w;big.height=f.h;const x=big.getContext('2d');composed(x,f,TH[st.t],{},k%4);const y=c.getContext('2d');y.imageSmoothingQuality='high';y.clearRect(0,0,c.width,c.height);y.drawImage(big,0,0,c.width,c.height)});
+TH.forEach((t,k)=>{const b=document.createElement('button');b.type='button';b.style.background=t.b;b.setAttribute('aria-label',t.n);b.title=t.n;b.onclick=()=>{st.t=k;ui();thumbs()};$('sw').append(b)});
+$('pick').onclick=()=>$('file').click();
+const load=async files=>{const L=[...files].filter(f=>f.type.startsWith('image/')||/\.(heic|heif)$/i.test(f.name));let k=wins().length>1&&L.length===1?st.sel:0;for(const f of L.slice(0,wins().length)){try{const im=await createImageBitmap(f,{imageOrientation:'from-image'});st.ph[k++]={im,x:0,y:0,z:1};$('say').textContent=''}catch{$('say').textContent='هذه الصورة ما انفتحت. جرّب صورة بصيغة JPG أو PNG.'}}$('out').hidden=true;ui()};
+$('file').onchange=e=>{load(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();load(e.dataTransfer.files)});
+$('qr').onchange=()=>{try{localStorage.setItem('altarbaq-qr-frames',$('qr').checked?'1':'0')}catch{}$('out').hidden=true;draw()};try{$('qr').checked=localStorage.getItem('altarbaq-qr-frames')!=='0'}catch{}
+$('ta').oninput=$('tb').oninput=draw;$('zoom').oninput=e=>{const p=st.ph[st.sel];if(p){const k=e.target.value/p.z;p.z=+e.target.value;p.x*=k;p.y*=k;draw()}};
+const at=e=>{const r=cv.getBoundingClientRect(),s=cv.width/r.width;return[(e.clientX-r.left)*s,(e.clientY-r.top)*s]};const fingers=new Map();let pinch=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);fingers.set(e.pointerId,at(e));const[a,b]=at(e),k=wins().findIndex(w=>a>=w[0]&&a<=w[0]+w[2]&&b>=w[1]&&b<=w[1]+w[3]);if(k>=0&&k!==st.sel){st.sel=k;ui()}else if(k>=0&&!st.ph[k]&&fingers.size===1)$('file').click()};
+cv.onpointermove=e=>{if(!fingers.has(e.pointerId))return;const p=st.ph[st.sel],o=fingers.get(e.pointerId),n=at(e);fingers.set(e.pointerId,n);if(!p)return;if(fingers.size===2){const[u,v]=[...fingers.values()],d=Math.hypot(u[0]-v[0],u[1]-v[1]);if(pinch){p.z=cl(p.z*d/pinch,1,4);$('zoom').value=p.z}pinch=d}else{p.x+=n[0]-o[0];p.y+=n[1]-o[1]}draw()};
+cv.onpointerup=cv.onpointercancel=e=>{fingers.delete(e.pointerId);pinch=0};
+cv.onkeydown=e=>{const p=st.ph[st.sel],d={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[e.key];if(p&&d){e.preventDefault();p.x+=d[0];p.y+=d[1];draw()}};
+(window.claude?.use?claude.use('downloads'):Promise.resolve(null)).then(d=>dl=d).catch(()=>{});
+$('save').onclick=async()=>{if(!st.ph.length){$('say').textContent='اختر صورة أولًا.';return}const c=document.createElement('canvas');c.width=F().w;c.height=F().h;paint(c.getContext('2d'));const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.94));const url=URL.createObjectURL(blob);$('out').src=url;$('out').hidden=false;
+ if(dl){try{await dl.save({filename:'altarbaq-'+F().id+'.jpg',data:blob});$('say').textContent='الصورة جاهزة.';return}catch{}}$('say').textContent='الصورة جاهزة تحت. اضغط عليها مطولًا أو بالزر الأيمن، ثم احفظها.'};
+document.fonts.load('700 20px "IBM Plex Sans Arabic"','حلقة').finally(()=>document.fonts.ready.then(()=>{ui();thumbs()}));ui();thumbs();
+}</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#ta,#tb').forEach(e=>was[e.id]=v(e)));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i);if(e&&was[i]===a&&v(e)!==b){e.value=b;e.dispatchEvent(new Event('input',{bubbles:true}))}})})</script>
+</body></html>
