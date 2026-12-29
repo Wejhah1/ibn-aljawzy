@@ -12,7 +12,7 @@ import { Toaster } from "@/components/ui/toaster";
 // مؤقّتة لعمر الطلب الواحد فقط: تمنع تكرار استعلام profiles أكثر من مرة إذا استدعاه
 // أكثر من مقطع (segment) خلال نفس التنقّل، لكنها لا تنجو بين الطلبات.
 const getProfile = cache(async (supabase: Awaited<ReturnType<typeof createClient>>, userId: string) => {
-  return supabase.from("profiles").select("full_name, role").eq("id", userId).maybeSingle();
+  return supabase.from("profiles").select("full_name, role, is_active").eq("id", userId).maybeSingle();
 });
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -30,8 +30,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const [{ data: profile, error }, teacherCircle] = await Promise.all([getProfile(supabase, user.id), getTeacherCircle(supabase, user.id)]);
 
-  // حساب موقوف: لا يقرأ ملفه، فيُقال له ذلك في شاشة المعلم بدل لوحة فارغة
-  if (!profile && !error && (await supabase.auth.getUser()).data.user) redirect("/teacher");
+  // حساب موقوف: يقرأ ملفه وحده ولا يقرأ غيره، فيُقال له ذلك في شاشة المعلم بدل لوحة فارغة
+  if (!profile?.is_active && !error && (await supabase.auth.getUser()).data.user) redirect("/teacher");
   // المعلم يدخل على شاشته هو، لا على لوحة الإدارة
   if (profile?.role !== "admin" && teacherCircle) redirect("/teacher");
 
