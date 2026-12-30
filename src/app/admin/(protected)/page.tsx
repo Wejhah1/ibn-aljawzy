@@ -13,7 +13,7 @@ import { buildWaMeLink } from "@/lib/whatsapp";
 import { getProgramInfo } from "@/lib/settings";
 import { nPages, owedText } from "@/lib/plan";
 import { getPlans, makeupMessage } from "@/lib/plan-data";
-import { balance, firstName, nStudents, shortName } from "@/lib/id/words";
+import { balance, count, firstName, nStudents, shortName } from "@/lib/id/words";
 import { Arch, Art, Go, Head, Icon, Row, Section, Shamsa, Sq } from "@/components/id/ui";
 import { HeadTools, SearchBar } from "@/components/layout/head-tools";
 
@@ -171,7 +171,8 @@ export default async function DashboardPage() {
     return s ? [{ s, message: x.message }] : [];
   });
   for (const { s, message } of wrote.slice(0, 2))
-    need.push(<Row key={`note${s.id}`} href={`/admin/students/${s.id}`} start={<Sq icon="رسالة" />} title={`رسالة من ولي أمر ${shortName(s.name)}`} sub={<span className="line-clamp-1">{message}</span>} end={<Go />} />);
+    need.push(<Row key={`note${s.id}`} href={`/admin/messages/${s.id}`} start={<Sq icon="رسالة" />} title={`رسالة من ولي أمر ${shortName(s.name)}`} sub={<span className="line-clamp-1">{message}</span>} end={<Go />} />);
+  if (wrote.length > 2) need.push(<Row key="notes" href="/admin/messages" start={<Sq icon="رسالة" />} title="كل الرسائل" sub={`${count(wrote.length, "محادثة", "محادثتان", "محادثات", "محادثة")} لم تُقرأ`} end={<Go />} />);
 
   return (
     <>

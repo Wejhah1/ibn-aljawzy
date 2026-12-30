@@ -1,8 +1,6 @@
 import { notFound } from "next/navigation";
-import { isTrial } from "@/lib/trial";
 import { otpOn } from "@/lib/otp";
-import { MAJD } from "@/lib/trial-id";
-import { listWaNotes, windowEnds } from "@/lib/whatsapp-inbox";
+import { readConversation } from "@/lib/conversation";
 import { createClient } from "@/lib/supabase/server";
 import { getCircles, pickCircles } from "@/lib/roster";
 import { getDoc } from "@/lib/docs";
@@ -31,7 +29,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     circles,
     { data: groups },
     { data: currentSeason },
-    { data: parentNotes },
+    chat,
     { data: allAchievements },
     { data: allBadges },
     { data: allFlags },
@@ -54,7 +52,7 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     getCircles(supabase).then(pickCircles),
     supabase.from("groups").select("id, name").order("name"),
     supabase.from("seasons").select("id, name, start_date").eq("status", "current").maybeSingle(),
-    supabase.from("parent_notes").select("id, sender, message, created_at, is_read_by_admin").eq("student_id", id).order("created_at", { ascending: true }),
+    readConversation(supabase, id),
     supabase.from("achievements").select("id, name, points_awarded").eq("is_active", true).order("name"),
     supabase.from("badges").select("id, name").eq("is_active", true).order("name"),
     supabase.from("flags").select("id, name, severity").eq("is_active", true).order("name"),
@@ -81,20 +79,12 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     attendanceBySeasonStatus[a.season_id][a.status] = (attendanceBySeasonStatus[a.season_id][a.status] ?? 0) + 1;
   }
 
-  const wa = isTrial() && id === MAJD ? await listWaNotes() : null;
-  const waOf = new Map(wa?.map((n) => [n.id, n]));
-
-  const unread = !!parentNotes?.some((n) => n.sender === "parent" && !n.is_read_by_admin);
-  if (unread) {
-    await supabase.from("parent_notes").update({ is_read_by_admin: true }).eq("student_id", id).eq("sender", "parent");
-  }
-
   return (
     <StudentProfileClient
       juz={extra?.juz ?? null}
       plan={plans?.plan(id) ?? { h: null, m: null }}
       owe={plans?.owe(id) ?? { h: 0, m: 0 }}
-      unread={unread || toNotes}
+      unread={chat.unread || toNotes}
       whatsapp={buildWaMeLink(student.guardian_phone, fillTemplate(template?.body ?? DEFAULT_WHATSAPP_TEMPLATES.students_list_contact, { name: student.full_name, barcode: student.code, circle: circleName, program: program.program_name, mosque: program.mosque_name }))}
       student={student}
       enrollments={enrollments ?? []}
@@ -109,8 +99,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
       allBadges={allBadges ?? []}
       allFlags={allFlags ?? []}
       studentFlags={studentFlags ?? []}
-      parentNotes={(parentNotes ?? []).map((n) => ({ ...n, wa: waOf.get(n.id)?.wa, mime: waOf.get(n.id)?.media?.mime }))}
-      waUntil={wa && windowEnds(wa)}
+      parentNotes={chat.notes}
+      waUntil={chat.waUntil}
       otp={otpOn()}
       pointTransactions={pointTransactions ?? []}
     />

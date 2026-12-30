@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Sheet } from "@/components/id/controls";
 import { Go, Icon, Row, Sq } from "@/components/id/ui";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
@@ -17,6 +17,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState(false);
   const router = useRouter();
+  // في صفحات الرسائل تُقرأ الرسائل، فلا نكتفي بالعدد المحفوظ
+  const reading = usePathname().startsWith("/admin/messages");
 
   const load = async () => {
     const fresh = await getUnreadParentNotesAction();
@@ -25,8 +27,8 @@ export function NotificationBell() {
   };
 
   useEffect(() => {
-    if (!kept || Date.now() - kept.at > 60_000) load();
-  }, []);
+    if (reading || !kept || Date.now() - kept.at > 60_000) load();
+  }, [reading]);
 
   // إشعار فوري: أي رسالة جديدة من ولي أمر تظهر هنا مباشرة بدون تحديث الصفحة
   useEffect(() => {
@@ -52,7 +54,11 @@ export function NotificationBell() {
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "parent_notes", filter: "sender=eq.parent" },
           () => {
-            load();
+            // صفحة الرسائل المفتوحة تُظهرها فورًا، والمحادثة المفتوحة تجعلها مقروءة قبل العدّ
+            if (window.location.pathname.startsWith("/admin/messages")) {
+              router.refresh();
+              setTimeout(load, 1500);
+            } else load();
             setFlash(true);
             setTimeout(() => setFlash(false), 2000);
           }
@@ -64,14 +70,14 @@ export function NotificationBell() {
       cancelled = true;
       if (supabase && channel) supabase.removeChannel(channel);
     };
-  }, []);
+  }, [router]);
 
   const openNote = async (note: UnreadParentNote) => {
     setNotes((prev) => prev.filter((n) => n.id !== note.id));
     if (kept) kept = { ...kept, notes: kept.notes.filter((n) => n.id !== note.id) };
     setOpen(false);
     markNotificationReadAction(note.id);
-    router.push(`/admin/students/${note.studentId}`);
+    router.push(`/admin/messages/${note.studentId}`);
   };
 
   return (
@@ -96,6 +102,18 @@ export function NotificationBell() {
                   <Row key={n.id} start={<Sq icon="رسالة" />} title={n.studentName} sub={`${n.message}، ${hijriDateTime(n.createdAt)}`} end={<Go />} onClick={() => openNote(n)} />
                 ))}
               </div>
+            )}
+            {!reading && (
+              <button
+                type="button"
+                className="btn s w mt-3"
+                onClick={() => {
+                  setOpen(false);
+                  router.push("/admin/messages");
+                }}
+              >
+                كل الرسائل
+              </button>
             )}
           </Sheet>,
           document.body

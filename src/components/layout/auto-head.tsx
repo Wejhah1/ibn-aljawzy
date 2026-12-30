@@ -6,8 +6,8 @@ import { ALL_NAV, isActive } from "@/lib/nav";
 import { HeadTools } from "./head-tools";
 
 // صفحات ترسم رأسها بنفسها لأن فيه أكثر من العنوان
-const OWN = ["/admin", "/admin/students", "/admin/attendance", "/admin/points", "/admin/leaderboard", "/admin/exam", "/admin/registration", "/admin/posts"];
-const OWN_PREFIX = ["/admin/reports/view", "/admin/leaderboard/", "/admin/seasons/"];
+const OWN = ["/admin", "/admin/students", "/admin/attendance", "/admin/points", "/admin/leaderboard", "/admin/exam", "/admin/registration", "/admin/posts", "/admin/messages"];
+const OWN_PREFIX = ["/admin/reports/view", "/admin/leaderboard/", "/admin/seasons/", "/admin/messages/"];
 const EXTRA: [RegExp, string, string, string][] = [
   [/^\/admin\/students\/new/, "طالب جديد", "", "/admin/students"],
   [/^\/admin\/reports\/print/, "كشف الموسم", "حضور كل طالب وتسميعه ونقاطه", "/admin/reports"],
@@ -23,7 +23,7 @@ export function WaitHead() {
   const pathname = usePathname();
   if (!own(pathname)) return null;
   const item = ALL_NAV.filter((n) => isActive(n.href, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
-  return <Head title={pathname.startsWith("/admin/students/") ? "ملف الطالب" : pathname === "/admin" ? "السلام عليكم" : (item?.label ?? "")} sub={item?.sub || "\u00a0"} />;
+  return <Head title={pathname.startsWith("/admin/students/") ? "ملف الطالب" : pathname.startsWith("/admin/messages/") ? "المحادثة" : pathname === "/admin" ? "السلام عليكم" : (item?.label ?? "")} sub={item?.sub || "\u00a0"} />;
 }
 
 export function AutoHead() {

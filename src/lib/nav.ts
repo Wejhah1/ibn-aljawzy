@@ -27,6 +27,7 @@ export const MENU: { title: string; items: NavItem[] }[] = [
   {
     title: "الطلاب",
     items: [
+      { href: "/admin/messages", label: "الرسائل", sub: "محادثات أولياء الأمور", icon: "رسالة" },
       { href: "/admin/students", label: "الطلاب", sub: "الملفات والبيانات", icon: "طالب" },
       { href: "/admin/plan", label: "المنهج والتعويض", sub: "كم وجهًا على كل طالب", icon: "حفظ" },
       { href: "/admin/circles", label: "الحلقات والمجموعات", sub: "بياناتها والدراسة عن بعد", icon: "حلقة" },
